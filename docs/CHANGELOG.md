@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-11-30 · Signed by team
+
+Local macOS builds are signed with your Apple Development identity and a
+requirement by team, with hardened runtime and only the camera entitlement, so
+macOS stops asking for the camera after every build. The first launch asks once
+more. See ADR-041 and [Status](STATUS.md).
+
 ## 2026-11-30 · Core `bc11c89` and the BeatBender icon
 
 Pinned nu9ve/core at `bc11c89`. **The macOS app's icon changes** to the suite's

@@ -83,4 +83,4 @@ Appearance tests cover math/configuration, not screenshots. The authorized web-p
 
 ## Release licensing
 
-A license recommendation is not permission applied to code. Before any public paid or free release, resolve [Licensing](LICENSING.md), dependency/source obligations, exact bundled font notices and asset/brand rights. Neither local ad hoc signing nor an English README makes this a public release.
+A license recommendation is not permission applied to code. Before any public paid or free release, resolve [Licensing](LICENSING.md), dependency/source obligations, exact bundled font notices and asset/brand rights. Neither local development signing nor an English README makes this a public release.

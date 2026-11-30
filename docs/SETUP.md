@@ -69,7 +69,7 @@ If you just completed `bun run desktop:build` and verified its output:
 bun run desktop:install --no-build
 ```
 
-`bun run desktop:install --check` validates the existing source bundle without installing; see the script output for the actual bundle identity. The build output is `target/release/bundle/macos/curado.app`. Local signing is ad hoc, not Developer ID distribution/notarization.
+`bun run desktop:install --check` validates the existing source bundle without installing; see the script output for the actual bundle identity. The build output is `target/release/bundle/macos/curado.app`. Local signing uses your «Apple Development» identity with a requirement by team, so permissions persist across builds; it falls back to ad hoc without one. It is not Developer ID distribution or notarization.
 
 Quit an installed instance before replacing it. The installer refuses to interrupt it, rejects unexpected identities/symlink destinations and stages a verified copy with rollback. Library and settings keep the same app identifier. An instance launched from another checkout can capture the single-instance activation: quit that instance before opening the installed app yourself.
 

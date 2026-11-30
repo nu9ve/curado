@@ -1,5 +1,15 @@
 # Technical decisions
 
+## ADR-041 · Local builds signed by team with nu9ve_sign.py — accepted (2026-11-30)
+
+Ad hoc signing made the designated requirement the build's `cdhash`, so every install was a new app to TCC and the camera grant was asked again. The suite's `nu9ve_sign.py` (nu9ve/core practices §2.1) is now pinned and `scripts/sign-local.ts` calls it after `tauri build`.
+
+- **Identity:** `CURADO_SIGNING_IDENTITY`, then `APPLE_SIGNING_IDENTITY` or Tauri's `signingIdentity`, then `NU9VE_SIGN_IDENTITY`, then the only «Apple Development» identity in the keychain. Two candidates or none fall back to ad hoc, with a warning. The log shows a SHA-1 prefix, never the certificate name.
+- **`--team-requirement .`:** `designated => identifier "studio.curado.player" and anchor apple generic and certificate leaf[subject.OU] = <team>`. TCC and the keychain keep trusting the app across rebuilds, a renewed certificate, another Mac's Apple Development or a later Developer ID of the same team.
+- **Hardened runtime and `src-tauri/curado.entitlements`:** only `com.apple.security.device.camera`, for hand and face tracking. curado plays audio and opens no microphone. Library validation now applies; the bundle has a single executable and the stems Python runs as a separate process.
+- **The first launch** after this change asks for the camera once more (when tracking is turned on), because the requirement changed. Later builds should not.
+- **Reconsider** if a bundled helper or dylib appears (sign it with `--inner`/`--nested`), or if hardened runtime blocks something seen in the app.
+
 ## ADR-040 · The suite's Bender icon in the macOS bundle, generated at packaging — accepted (2026-11-30)
 
 `nu9ve-icon-v1` (proposal, 2026-11-29) gives every suite app two icons from one generator in nu9ve/core: the **Bender** (curado's is BeatBender, pink `#FF6F9A`, the default) and the **original** (curado's 1-bit sonidero throwback). No repository keeps generated icons: each app pins the generator and runs it while packaging.

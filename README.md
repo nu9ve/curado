@@ -89,7 +89,7 @@ bun install --frozen-lockfile
 bun run desktop:install
 ```
 
-`desktop:install` is **macOS only**. It builds and installs `~/Applications/curado.app`, verifies its local signature and registers it for Spotlight/Raycast. It does not launch the app. Quit an installed instance before updating; the installer will not stop it for you. Launcher indexing may take time. Local signing is ad hoc, not notarization.
+`desktop:install` is **macOS only**. It builds and installs `~/Applications/curado.app`, verifies its local signature and registers it for Spotlight/Raycast. It does not launch the app. Quit an installed instance before updating; the installer will not stop it for you. Launcher indexing may take time. Local signing uses your Apple Development identity (ad hoc if there is none), not notarization.
 
 For a development session on a supported build environment:
 

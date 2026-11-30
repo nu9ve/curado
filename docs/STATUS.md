@@ -1,5 +1,25 @@
 # curado status
 
+## Signed by team, no more permission prompts per build · 2026-11-30
+
+`scripts/sign-local.ts` now signs with the pinned `nu9ve_sign.py` (ADR-041):
+Apple Development, hardened runtime, the camera entitlement and a designated
+requirement by team. The pin adds `scripts/nu9ve_sign.py` (same core
+`bc11c89`).
+
+**Verified.** `bun run desktop:build` signed the 16.75 MiB bundle with the
+keychain's Apple Development identity: `TeamIdentifier=CL6T53DD56`, `flags`
+`runtime`, entitlement `com.apple.security.device.camera`, `designated =>
+identifier "studio.curado.player" and anchor apple generic and certificate
+leaf[subject.OU] = CL6T53DD56`, and `codesign --verify --deep --strict`
+passed. `spctl` rejects it, as expected without Developer ID and
+notarization. Installed with `bun run desktop:install --no-build` (binary
+SHA-256 prefix `87bd9afcc7f410c7`); the app was not opened.
+
+**Next.** Open curado, turn tracking on and accept the camera once; after the
+next build it should not ask again. Watch for anything hardened runtime
+blocks (tracking, Metal visuals, stems, MIDI, audio output).
+
 ## Core `bc11c89` and the suite's Bender icon · 2026-11-30
 
 - **Pin** moved from `bb3a16e` to `bc11c89` (79 commits). Within the paths

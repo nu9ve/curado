@@ -14,7 +14,7 @@ bun run desktop
 bun run desktop:build
 ```
 
-Output: `target/release/bundle/macos/curado.app`. Lowercase product name; identifier remains `studio.curado.player`, preserving data/preferences. Build script locally signs ad hoc and verifies resource seal, respecting a configured distribution identity. This is not notarization. Public distribution needs Developer ID, hardened runtime, a signed in-bundle helper, minimum entitlements and notarization. No microphone permission: app only plays. Current focused hotkeys need neither Accessibility nor Input Monitoring.
+Output: `target/release/bundle/macos/curado.app`. Lowercase product name; identifier remains `studio.curado.player`, preserving data/preferences. The build signs with the suite's `nu9ve_sign.py` (ADR-041): the only «Apple Development» identity in the keychain (or `CURADO_SIGNING_IDENTITY`, `APPLE_SIGNING_IDENTITY`, `NU9VE_SIGN_IDENTITY`), hardened runtime, `src-tauri/curado.entitlements` (camera only) and a designated requirement by team, so the camera grant survives rebuilds and certificate renewals. Without an identity it falls back to ad hoc and says so; then macOS asks again after every build. This is not notarization. Public distribution needs Developer ID, a signed in-bundle helper and notarization (`nu9ve_sign.py notarize`). No microphone permission: app only plays. Current focused hotkeys need neither Accessibility nor Input Monitoring.
 
 Data: `~/Library/Application Support/studio.curado.player/curado.sqlite` and `demo/`. Helper cache: `~/Library/Caches/studio.curado.player/curado visuals.app`; older `Curado Visuals.app` caches may be removed manually, not automatically. SQLite can have `-wal`/`-shm`; use a consistent SQLite backup or quit before copying.
 
