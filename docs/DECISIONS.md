@@ -1,5 +1,15 @@
 # Technical decisions
 
+## ADR-040 · The suite's Bender icon in the macOS bundle, generated at packaging — accepted (2026-11-30)
+
+`nu9ve-icon-v1` (proposal, 2026-11-29) gives every suite app two icons from one generator in nu9ve/core: the **Bender** (curado's is BeatBender, pink `#FF6F9A`, the default) and the **original** (curado's 1-bit sonidero throwback). No repository keeps generated icons: each app pins the generator and runs it while packaging.
+
+- **What changed.** The pin adds the contract, `brand/scripts`, `brand/sources` and `brand/fonts.json`. `bun run desktop:build` first runs `scripts/brand-icons.ts`, which calls `make-icons.py curado --out target/brand-icons` and writes `target/brand-icons/tauri.json`, an overlay whose `bundle.icon` points at the Bender's `.icns`, `.ico` and a 512 px PNG (resized with `magick`). The PNG is the default window and tray icon, embedded as raw RGBA, so 1024 px would add 4 MiB to the binary. `tauri build --config` applies it, so the `.app` carries the Bender. Nothing generated enters git.
+- **Why the old icons stay.** `src-tauri/icons` (from `scripts/icon.py`) remain the base config's icons for `tauri dev`, `cargo test` and Windows: `tauri-build` needs icon files at compile time, and the generator only runs on macOS (`rsvg-convert`, `magick`, `iconutil`, Pillow, fontTools; fonts download once to `~/Library/Caches/nu9ve/brand-fonts`). Replacing them in git with generated files would break the contract's §4.
+- **The accent is the icon's only.** Inside the app the identity color stays `#d66154` (theme §7); the icon's pink tells curado apart from Stalker and kyū in the Dock.
+- **Not yet.** The Appearance → Icon preference (`icon` in the theme format, §5) and showing the original in the Dock while running (§6, `NSApplication.applicationIconImage`; curado has no `NuMacShell`) are separate work. So are the monochrome menu-bar template (S8), which the generator now provides as `template-18/36.png`, the title-bar mark (optional) and the Windows `.ico` on a Windows build machine.
+- **Reconsider when** the generator runs on Windows, or a Tauri API sets the running app's Dock icon.
+
 ## ADR-039 · Long actions as nu9ve-action/1 records, and the shared state roles — accepted (2026-11-27)
 
 `nu9ve-interaction-v1` §7 now requires that an action longer than a couple of seconds is shown with one bar for the whole action, read from a `nu9ve-action-v1` record. Import, re-analysis and stem separation did not meet it: import showed a spinner, stems a line of text.

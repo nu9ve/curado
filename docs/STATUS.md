@@ -1,5 +1,49 @@
 # curado status
 
+## Core `bc11c89` and the suite's Bender icon · 2026-11-30
+
+- **Pin** moved from `bb3a16e` to `bc11c89` (79 commits). Within the paths
+  curado uses, only `nu9ve-midi` (0.1.0 → 0.2.1: CoreMIDI port, lights,
+  effects, SysEx reader; it now embeds the Launchpad Pro profile, so
+  `data/midi/novation-launchpad-pro-v2.json` joins the path list), the
+  interaction contract (§1: controller actions come from the same catalog and
+  never open a modal) and the theme contract (`icon` field, Stalker's identity)
+  changed. curado still uses only the reader, detection and the DDJ-SB
+  profile; its own CoreMIDI adapter is unchanged.
+- **`nu9ve-icon-v1`.** The pin adds the contract, `brand/scripts`,
+  `brand/sources` and `brand/fonts.json`. `bun run desktop:build` now runs
+  `bun run brand:icons` (`scripts/brand-icons.ts`), which generates the
+  BeatBender (pink `#FF6F9A`) and the original (1-bit sonidero) into
+  `target/brand-icons`, outside git, and bundles the Bender through a Tauri
+  config overlay (ADR-040). `src-tauri/icons` stay as the fallback for dev,
+  tests and Windows. Generating from the pinned copy leaves
+  `sync-core.sh --check` green.
+- **Not adopted yet:** Appearance → Icon with the `icon` preference, the
+  original in the Dock while running, the menu-bar template (S8), the
+  title-bar mark and a generated `.ico` on Windows.
+- **Interaction §1, new rule not met:** a controller action must not open a
+  modal dialog. Not audited in curado's MIDI actions.
+
+**Verified.** `bun run core:check` and `--strict` at `bc11c89`, `bun run
+build`, `cargo fmt --all -- --check`, `cargo test --workspace` (248 passed, 11
+ignored, as before the pin) and `cargo clippy --workspace --all-targets -- -D
+warnings`. `bun run check` (157 tests) passes with `bun test --timeout
+60000`; with the default 5 s the theme contract test timed out under a load
+average of 44 from other builds, with and without these changes.
+The signed 16.75 MiB bundle built with `bun run desktop:build` (was 15.73:
+the Bender `.icns` is 1.2 MB) carries `AppIcon.icns` byte-identical to the
+generated Bender (SHA-256 prefix `0886f80c6fa98883`). A first build used the
+1024 px PNG as the window and tray icon and grew the binary by 4 MiB, because
+`tauri-build` embeds it as raw RGBA, so the script now passes a 512 px copy.
+Installed with `bun run desktop:install --no-build` (binary SHA-256 prefix
+`f04eca7927b9204a`); the app was not opened.
+
+**Next.** Look at the Dock icon after the next install (with authorization),
+then the Appearance → Icon preference and the menu-bar template (S8). The
+DDJ-SB checklist, auto gain listening, a background Demucs run and system
+notifications (`nu9ve-notifications-v1`, approved by the maintainer on
+2026-11-28) remain from earlier entries.
+
 ## Long actions outside the panel and a Demucs fraction · 2026-11-27
 
 - **Title-bar indicator.** `ActionChip` in the header shows the percentage of

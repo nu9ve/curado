@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-11-30 · Core `bc11c89` and the BeatBender icon
+
+Pinned nu9ve/core at `bc11c89`. **The macOS app's icon changes** to the suite's
+Bender icon for curado (BeatBender), generated while packaging from the pinned
+generator and never committed. `nu9ve-midi` moves to 0.2.1 with no change in
+behaviour for curado. See ADR-040 and [Status](STATUS.md).
+
 ## 2026-11-27 · Long actions in the title bar and the Dock
 
 A chip in the title bar shows the percentage of running actions and opens the

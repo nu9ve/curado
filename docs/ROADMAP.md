@@ -10,7 +10,7 @@ Footer help and A/B transport fixed a concrete problem but did not complete musi
 
 | Delivery                         | Dependencies                     | Remaining verifiable completion                                                                  |
 | -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 1 · Long tracks and import       | S1                               | Done in RAM with a global limit; remaining: import progress and cancellation                     |
+| 1 · Long tracks and import       | S1                               | Done in RAM with a global limit, import progress and cancellation (ADR-039); corrupt-file corpus |
 | 2 · Smooth transport and session | S2 native clock; session storage | Smooth playhead without drift; action acknowledgement; coherent paused deck/loop restoration     |
 | 3 · Quality and recovery         | S3; device lifecycle             | Aliasing/discontinuity/limiter/RT measurements; hotplug, sleep/wake, deterministic shutdown      |
 | 4 · Everyday player              | Robust library/queue             | Editable queue, shuffle, reorderable playlists, media keys, albums/artwork and moved-file repair |
@@ -20,7 +20,7 @@ Executed three-OS CI, codec/error corpus, two-hour stress, accessibility and sig
 
 ## P0 · Before production stability
 
-1. **Long tracks (S1):** resolved in RAM with a global limit, see ADR-019. Remaining: import progress and cancellation, a corrupt-file corpus and decode time limits. Reconsider streaming only for tracks over about 90 minutes or machines without the memory.
+1. **Long tracks (S1):** resolved in RAM with a global limit, see ADR-019. Import progress and cancellation exist since 2026-11-27 (ADR-039). Remaining: a corrupt-file corpus and decode time limits. Reconsider streaming only for tracks over about 90 minutes or machines without the memory.
 2. **Native session contracts and smooth position clock (S2):** mode/track cues already persist. Finish deck loops/session, transactional transport acknowledgements and paused restoration. Do not persist incoherent snapshot positions.
 3. **Audio quality (S3):** loop/jump crossfades and the true-peak limiter exist, pending listening. Bandlimited resampler, isolator EQ, 24 dB filters and auto gain exist, measured. Remaining: listening and comparison with hardware.
 4. **OS/device resilience:** hotplug/sleep-wake, controlled reconnect without surprise volume; deterministic thread teardown/join; recoverable DB errors. Measure UI/input/DAC/callback under load.
@@ -49,7 +49,9 @@ Executed three-OS CI, codec/error corpus, two-hour stress, accessibility and sig
 - Reorderable playlists, reading file tags, albums (covers show, but are not edited or searched) and cancellable incremental scans.
 - Theme/style/mode persist; finish navigation state and validated startup output.
 - Alternate views (S6): mini exists; compact/focus/stage/floating visual and per-view size persistence remain.
-- macOS template tray icon/now-playing (S8).
+- macOS template tray icon/now-playing (S8); the suite generator already writes the template (ADR-040).
+- Appearance → Icon (BeatBender or original, `icon` in the theme) and the original in the Dock while running (`nu9ve-icon-v1` §5–6).
+- System notifications when a long action ends (`nu9ve-notifications-v1`, approved 2026-11-28; needs the Tauri notification plugin, a new dependency).
 - Media keys/macOS Now Playing, Windows SMTC, Linux MPRIS; opt-in autostart/file associations.
 - Accessibility: modal focus trap/restoration, Escape, audited contrast beyond palette math, dynamic scaling/screen reader.
 

@@ -69,8 +69,8 @@ Topics large enough to deserve a separate objective, evidence and closure, in su
 
 ## S8 · macOS template tray icon (P1 polish)
 
-- **Context:** menu bar uses colored app icon.
-- **Scope:** monochrome `icon_as_template`, playback/now-playing menu state.
+- **Context:** menu bar uses colored app icon. Since 2026-11-30 the pinned generator (`nu9ve-icon-v1` §4, ADR-040) writes the suite's monochrome template (`template-18.png`, `template-36.png`) to `target/brand-icons/curado/bender/`; §6 says the menu bar always uses it.
+- **Scope:** ship the template as a bundle resource (generated at packaging, never committed), monochrome `icon_as_template`, playback/now-playing menu state.
 - **Done when:** correct light/dark appearance; requires explicit authorization for visual validation.
 
 ## S9 · Accessibility and visual audit (P1)

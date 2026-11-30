@@ -59,6 +59,8 @@ General requirements: [Tauri prerequisites](https://v2.tauri.app/start/prerequis
 
 ## Icons and fonts
 
-`scripts/icon.py` generates 1024 px icon and `docs/assets/logo.svg` from the same geometry as `src/components/Logo.tsx`: pixel c-ring/axle, coral-to-amber dither, dark squircle. `bun tauri icon <png>` regenerates `src-tauri/icons` for supported targets, without external image-generation dependencies.
+The macOS bundle carries the suite's **Bender** icon (BeatBender), generated while packaging from the pinned nu9ve/core generator (`nu9ve-icon-v1`, ADR-040): `bun run desktop:build` runs `bun run brand:icons`, which writes the icons and a Tauri config overlay to `target/brand-icons`, outside git. That machine needs `brew install librsvg imagemagick`, Pillow and fontTools; the OFL fonts download once to the user's cache.
+
+`scripts/icon.py` still generates curado's own 1024 px icon and `docs/assets/logo.svg` from the same geometry as `src/components/Logo.tsx`: pixel c-ring/axle, coral-to-amber dither, dark squircle. `bun tauri icon <png>` regenerates `src-tauri/icons`, which remain the fallback for `tauri dev`, tests and Windows builds until the generator runs there.
 
 Fonts are bundled (`@fontsource/*` 5.3.0, Latin, OFL 1.1), never fetched at runtime. Include each family's exact notices when distributing. Signalsmith notices live in `licenses/` and the five font families' OFL texts in `licenses/fonts`; this is not a complete dependency audit. See [Licensing](LICENSING.md).
