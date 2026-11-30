@@ -1,10 +1,13 @@
 //! Versioned physical controller profiles. Profile channels are one-based, as in MIDI manuals.
 
-use crate::{Key, Kind, Mode};
+use crate::{Feedback, Key, Kind, Mode};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeSet;
 
 pub const PIONEER_DDJ_SB_V1: &str = include_str!("../../../data/midi/pioneer-ddj-sb-v1.json");
+/// The original Launchpad Pro in programmer mode, with its lights (profile v2).
+pub const NOVATION_LAUNCHPAD_PRO_V2: &str =
+    include_str!("../../../data/midi/novation-launchpad-pro-v2.json");
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -37,6 +40,12 @@ pub struct Control {
     /// ID of the primary control when this address repeats its output.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirror_of: Option<String>,
+    /// v2: `false` when the control has no light. Without it, `feedback.allControls` decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lit: Option<bool>,
+    /// v2: column and row on the controller's face, from the top-left, for drawing it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid: Option<[u32; 2]>,
 }
 
 fn identified_by_default() -> bool {
@@ -67,6 +76,16 @@ pub struct Profile {
     #[serde(default)]
     pub notes: Vec<String>,
     pub controls: Vec<Control>,
+    /// v2 only: how the lights are driven. Without it the controller has no output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback: Option<Feedback>,
+    /// v2: columns and rows of the controller's face, for [`Control::grid`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<[u32; 2]>,
+    /// v2: the control the suite reserves to change page on this model (nu9ve-surface-v1 §5), unless
+    /// `suite.json` says another or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_control: Option<String>,
 }
 
 impl Profile {
@@ -92,12 +111,34 @@ impl Profile {
         self.controls.iter().find(|c| c.key() == key)
     }
 
+    /// The primary control for a mirror; the control itself otherwise.
+    pub fn primary<'a>(&'a self, control: &'a Control) -> &'a Control {
+        control
+            .mirror_of
+            .as_deref()
+            .and_then(|id| self.control(id))
+            .unwrap_or(control)
+    }
+
+    /// Whether the control has a light this profile can drive. Mirrors never have their own.
+    pub fn is_lit(&self, control: &Control) -> bool {
+        match &self.feedback {
+            Some(feedback) if control.mirror_of.is_none() => {
+                control.lit.unwrap_or(feedback.all_controls)
+            }
+            _ => false,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
-        if self.schema_version != 1 {
+        if self.schema_version != 1 && self.schema_version != 2 {
             return Err(format!(
                 "unsupported MIDI profile version {}",
                 self.schema_version
             ));
+        }
+        if self.schema_version == 1 && self.feedback.is_some() {
+            return Err(format!("{}: feedback needs profile version 2", self.id));
         }
         if !valid_id(&self.id)
             || self.ports.is_empty()
@@ -150,6 +191,17 @@ impl Profile {
                     return Err(error("mirror must refer to another primary control"));
                 }
             }
+        }
+        if let Some(feedback) = &self.feedback {
+            feedback.validate(&self.id)?;
+        }
+        if let Some(id) = &self.page_control
+            && (self.schema_version != 2 || self.control(id).is_none_or(|c| c.mirror_of.is_some()))
+        {
+            return Err(format!(
+                "{}: pageControl must be a primary control of a version 2 profile",
+                self.id
+            ));
         }
         Ok(())
     }

@@ -55,14 +55,49 @@ del jog en segundos por paso, la dirección aplicada al valor, el rango de
 tempo, los slots, las acciones y la inicialización del mixer siguen en
 la app.
 
+## Perfil físico v2 y luces
+
+Desde el 2026-11-27 el crate lee también el **perfil v2** de [`nu9ve-controller-map-v1` §1](../../contracts/nu9ve-controller-map-v1.md#1-perfil-físico-v2): `feedback`, `grid`, `layout` y `lit`. Un perfil v1 que trae `feedback` es inválido.
+
+- `Profile::is_lit` dice si un control tiene luz (las copias `mirrorOf` nunca); `Profile::primary` da el principal de una copia. `profile::NOVATION_LAUNCHPAD_PRO_V2` es el Launchpad Pro original en modo programmer.
+- `Light` es la luz que pide una app: `Color` (los nueve del contrato), tenue y `Motion` (`Solid`, `Flash`, `Pulse`). `Light::for_state` da la luz por omisión de cada `ActionState` ([`nu9ve-surface-v1` §3](../../contracts/nu9ve-surface-v1.md#3-estados-y-luces)).
+- `Feedback::messages` da los bytes de una luz en un control; `blinks_in_software`, si hay que parpadear con un temporizador.
+- `LightBoard` es lo que el aparato muestra: `update` manda sólo lo que cambió, `forget` manda `init`, todo apagado y lo que se quiere (al conectar), `blink` es un paso del parpadeo por software, `needs_blink` dice si hace falta el temporizador `darken` apaga lo que sabe encendido y `blackout` (desde 0.2.1) manda un cuadro entero apagado, sepa o no qué estaba encendido, en un solo mensaje si junta: el último antes de cerrar un puerto.
+- `Reader` es la lectura en vivo (§4 del contrato): disparo al bajar y una vez, 14 bits con el último MSB por control (un LSB sin MSB se ignora), banda muerta con la precedencia de abajo, relativos en pasos y copias leídas como su principal.
+
+- `LightBoard::with_batches(true)` junta las luces quietas que cambian a la vez con `feedback.rgbBatch` y `feedback.paletteBatch` (mapa §1, desde 0.2.0): un cuadro, o todo apagado al conectar, en uno o dos mensajes. Una sola luz va con su mensaje de siempre, y las que se mueven nunca se juntan. Sin `with_batches`, nada cambia. `Feedback::mode_status` lee lo que el aparato dice de su modo (`Some(true)` si es el esperado) y `mode_queries` da cómo preguntarlo ([surface §4.2](../../contracts/nu9ve-surface-v1.md#42-el-aparato-que-se-va-vuelve-o-cambia-de-modo)).
+
+## Efectos
+
+`effect` es lo que el agente dibuja ([surface §4.1](../../contracts/nu9ve-surface-v1.md#41-efectos)): funciones puras, sin estado ni reloj propio.
+
+- `Effect::read` lee un mensaje `effect`: `Read::Effect` con los valores por omisión puestos, `Read::Unknown(id)` (un `kind` que no conoce: se contesta `effect_unknown`) o `Read::Invalid`. `period` es un ciclo; `seed`, FNV-1a de 32 bits del `id`.
+- `Face::new(&profile)` son los controles con luz y `grid`; `region_ids` dice dónde dibuja un efecto.
+- `intensities` y `pixels` dan cada control a `t` segundos del inicio, con la atenuación mientras se graba y la reducción de un perfil `onOff`; `blend` junta dos efectos (el canal más brillante) y `fade`, un reemplazo. `quantize` vuelve un punto una `Light` del perfil, de modo que dos cuadros que el aparato muestra igual comparan iguales.
+
+[`data/midi/effect-vectors-v1.json`](../../data/midi/effect-vectors-v1.json) lo escribe la referencia, [`scripts/effect-vectors.py`](../../scripts/effect-vectors.py), y lo pasa `tests/effect_vectors.rs`, con ±1 por canal.
+
+[`data/midi/controller-vectors-v1.json`](../../data/midi/controller-vectors-v1.json) son los casos comunes con `Nu9veMIDI`: se escriben con Swift como referencia (`NU9VE_WRITE_MIDI_VECTORS=1 swift test --filter ControllerVectors`) y los pasan los dos (`tests/controller_vectors.rs`).
+
+## Abrir el aparato
+
+- `MidiSystem` es el trait con que el dueño de un aparato lo abre, por nombre de puerto: `sources`, `open`, `close` y `send` (mensajes cortos y SysEx, en orden, al destino del mismo nombre). Las pruebas del dueño usan uno falso; `NoMidi` sirve donde no hay MIDI.
+- Todo llega por eventos a un `Sink` (`PortEvent::Connected`, `Disconnected`, `Message` y `SysEx`, los dos con `host_ns`, el reloj de host en nanosegundos), nunca por sondeo. `SysEx` trae el mensaje entero, de `F0` a `F7`, aunque llegue en varios paquetes, hasta 4 KiB (`MAX_SYSEX`): la respuesta del aparato a una consulta de modo (mapa §1 `feedback.mode`).
+- `Splitter` separa los bytes de cada fuente en mensajes de canal y SysEx enteros (`Piece`): expande el running status, guarda un SysEx a medias entre paquetes y descarta tiempo real y lo de dos bytes. `split_channel_messages` sigue para quien sólo quiere los de canal.
+- `coremidi::CoreMidi` (sólo macOS) es el adaptador, por **FFI directo** a CoreMIDI y CoreFoundation, sin crates: no suma dependencias ni licencias (`cargo deny` sigue igual). Desde 0.2.1 hay **un solo cliente por proceso**, creado la primera vez y nunca desechado (un proceso que desechaba su cliente y creaba otro recibía -2 para siempre); cada `CoreMidi` tiene su puerto de entrada en él, y soltarlo sólo desecha ese puerto. Un hilo propio crea el cliente y corre un `CFRunLoop`, donde CoreMIDI deja sus avisos; duerme en el kernel hasta que llega uno. Reintenta durante unos 3 s si el servidor MIDI está arrancando (`SERVER_STARTING`: -10839 y -304); otro fallo es un `ClientError` (`client_status` lo lee de un `io::Error`). `open` y `close` nunca llaman a `MIDIPortConnectSource` ni a `MIDIPortDisconnectSource` con el candado de los puertos abiertos tomado: esas llamadas esperan al hilo de entrada, que espera ese candado (el bloqueo mutuo del agente 0.5.0). `coremidi::VirtualPort` es un aparato virtual (fuente y destino con el mismo nombre) para las pruebas.
+- Prueba de punta a punta: `tests/coremidi.rs`, con un aparato virtual que aparece, toca dos notas en un paquete, recibe luces con un SysEx y se desconecta; un aparato que manda presión sin parar mientras otro puerto se abre y se cierra 300 veces (con el código de 0.2.0 se traba a la primera); y tres sistemas seguidos en el mismo proceso.
+
 ## Fijar y verificar
 
-En `vendor/nu9ve-core.paths`, incluir estas dos rutas:
+En `vendor/nu9ve-core.paths`, incluir estas rutas:
 
 ```text
 rust/nu9ve-midi
 data/midi/pioneer-ddj-sb-v1.json
+data/midi/novation-launchpad-pro-v2.json
 ```
+
+Desde el perfil v2, el crate embebe también el Launchpad Pro: una app que vuelve a fijar suma esa ruta.
 
 Referenciar `nu9ve-midi` por ruta desde el manifiesto consumidor. El crate
 incluye sus pruebas, la captura original y la salida esperada del replay.

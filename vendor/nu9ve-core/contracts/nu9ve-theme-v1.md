@@ -85,12 +85,13 @@ Una sola implementación por plataforma, pura y probada:
 | Opción | Valores | Por defecto |
 | --- | --- | --- |
 | Skin | Los de la [§5](#5-catálogo-de-skins) que la app soporte | El de su identidad |
-| Época | Original, Con tu color. Sólo con Macintosh y Windows 9x ([§5](#época-de-los-skins-de-época)) | Original |
+| Época | Original, Con tu color. Sólo con Macintosh y Windows 9x ([§5](#época-de-los-skins-de-época)) | Con tu color, desde el 2026-11-26 (§5) |
 | Color | Presets de la app, selector HSV y hex | El de su identidad |
 | Modo | Claro, Oscuro, Sistema | El de su identidad; Sistema si no hay razón para otro |
 | Contraste | Neutro, Tonal, Alto | Neutro |
 | Textura | Automática, Dither, Suave, Plana | Automática: la del skin |
 | Tipografía | Automática, Display, Pixel, Mono, Sistema | Automática: la del skin |
+| Ícono | Bender, Original ([nu9ve-icon-v1 §5](nu9ve-icon-v1.md#5-la-preferencia)) | Bender |
 | *Opciones de dominio* | Waveform, rampa del lienzo… | Las de la app |
 | Restablecer | Vuelve exactamente a los valores por defecto | — |
 
@@ -110,6 +111,7 @@ Una sola implementación por plataforma, pura y probada:
   "texture": "auto",
   "typography": "auto",
   "era": "original",
+  "icon": "bender",
   "app": { "waveform": "bands" }
 }
 ```
@@ -176,7 +178,7 @@ Decisión del usuario (2026-11-07). Cada app ofrece el mismo juego en tres parte
 | nove | Por definir (Atlántico / Carta náutica / Anochecer) | Por preguntar | Pendientes |
 | neuf | Por definir (cine francés) | Por preguntar | Pendientes |
 | SoundShop | Original (lienzo espectral) | Por preguntar | Pendientes |
-| Stalker | Sistema (utilidad de barra de menús) | No aplica | Opcionales en su ventana de ajustes, si la tiene |
+| Stalker | Cristal con el rojo constructivista (Красный) | Por preguntar (tiene Gótico) | Macintosh, Windows 9x y Terminal hechos (2026-11-26) |
 
 - **Debe:** el mismo skin tiene las mismas medidas, textura y fuentes por rol en todas las apps. Eso es lo que hace que se sienta como un skin compartido.
 - **Debe:** dither con la matriz Bayer 8×8 común, umbral `(m + 0.5) / 64`:
@@ -219,7 +221,7 @@ Cada app se llama «nueve» en un idioma, y ese idioma da su referencia cultural
 | **neuf** | Francés | El cine francés | Por definir | Direcciones posibles: blanco y negro de nouvelle vague, grano de película, cartela con serif Didone. El video y el preview no se tiñen |
 | **Fractos** | — | El universo de Fractos | Por tema | Todo el catálogo, sonido y háptica por tema y el lenguaje Crystal |
 | **SoundShop** | — | El sonido como lienzo | Original · lima | La pincelada de espectrograma de `BrandMark` |
-| **Stalker** | — | Utilidad de barra de menús | Sistema | Sigue al sistema; color solo para estados (grabando, problema) |
+| **Stalker** | Ruso: «Девять» (desde el 2026-11-26; sólo la identidad visual, la app sigue llamándose Stalker) | El constructivismo y la «zona» de *Stalker*, de Tarkovski | Cristal · rojo constructivista (Красный) | Presets Красный, Зона, Сепия y Бетон: rojo, negro y crema, diagonales, grotesca condensada; sin símbolos políticos, como la cruz suiza en nüün. El ícono de la barra sigue monocromo en plantilla (rojo al grabar, naranja con problemas) y nada del tema corre mientras se graba |
 
 [product.md de nove]: ../../nove/docs/product.md
 
@@ -299,4 +301,5 @@ Quién adoptó qué está en [adopción por app](../docs/adoption.md#nu9ve-theme
 Regla nueva o más estricta: añadirla, actualizar su tabla en [adopción por app](../docs/adoption.md#nu9ve-theme-v1) y avisar en cada app afectada. Cambiar la medida de un skin la cambia en todas las apps que lo soportan.
 
 - **2026-11-22:** opción **Época** (§4 y [§5](#época-de-los-skins-de-época)) para Macintosh y Windows 9x: `original`, por omisión e igual que antes, o `tinted`, con el color y el modo de la persona. Campo `era` en el formato guardado; un valor desconocido toma el de la app. No rompe nada: sin `era`, todo se ve como antes.
+- **2026-11-29:** opción **Ícono** (§4), campo `icon` en el formato guardado: `bender` (por omisión) u `original`, según [nu9ve-icon-v1](nu9ve-icon-v1.md). Un valor desconocido es `bender`. No rompe nada: sin `icon`, la app muestra el Bender.
 - **2026-11-26** (decisiones del usuario): `tinted` pasa a ser la época por omisión de la preferencia; Macintosh con `tinted` empieza en claro; sus líneas llevan el color (`line` al 65 % y 3:1 como mínimo, antes 22 %), lo que cambia `line` de Macintosh en [`theme-era-vectors-v1.json`](../data/theme-era-vectors-v1.json). Una sola fila en la ventana principal ([§8](#8-barras-del-sistema-menús-y-controles)). Cambia el aspecto por omisión de las apps al volver a fijar; la receta original no cambia.

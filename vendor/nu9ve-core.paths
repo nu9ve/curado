@@ -15,3 +15,8 @@ rust/nu9ve-jobs
 data/theme-era-vectors-v1.json
 contracts/nu9ve-action-v1.md
 data/action-examples-v1.json
+data/midi/novation-launchpad-pro-v2.json
+contracts/nu9ve-icon-v1.md
+brand/scripts
+brand/sources
+brand/fonts.json

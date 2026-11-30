@@ -1,4 +1,4 @@
-use nu9ve_midi::profile::{PIONEER_DDJ_SB_V1, Profile};
+use nu9ve_midi::profile::{NOVATION_LAUNCHPAD_PRO_V2, PIONEER_DDJ_SB_V1, Profile};
 use nu9ve_midi::{Encoding, Key, Kind, Mode};
 
 #[test]
@@ -78,7 +78,8 @@ fn rejects_duplicate_ids_and_overlapping_lsb_addresses() {
 
 #[test]
 fn validates_schema_and_accepts_decimal_or_hex_midi_numbers() {
-    let text = PIONEER_DDJ_SB_V1.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2");
+    // Version 2 adds lights; a version 1 profile must not bring them.
+    let text = PIONEER_DDJ_SB_V1.replace("\"schemaVersion\": 1", "\"schemaVersion\": 3");
     assert!(
         Profile::from_json(&text)
             .unwrap_err()
@@ -95,4 +96,61 @@ fn validates_schema_and_accepts_decimal_or_hex_midi_numbers() {
     );
     let text = PIONEER_DDJ_SB_V1.replace("\"0x33\"", "\"0x80\"");
     assert!(Profile::from_json(&text).is_err());
+    let lit = PIONEER_DDJ_SB_V1.replacen(
+        "\"controls\":",
+        "\"feedback\": {\"kind\": \"onOff\", \"allControls\": true}, \"controls\":",
+        1,
+    );
+    assert!(
+        Profile::from_json(&lit)
+            .unwrap_err()
+            .contains("feedback needs profile version 2")
+    );
+    let v2 = lit.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2");
+    let profile = Profile::from_json(&v2).unwrap();
+    let mirror = profile.control("fx1-level-copy").unwrap();
+    assert!(!profile.is_lit(mirror), "a mirror has no light of its own");
+    assert_eq!(profile.primary(mirror).id, "fx1-level");
+}
+
+#[test]
+fn the_launchpad_profile_has_the_programmer_grid_and_lights() {
+    let pad = Profile::from_json(NOVATION_LAUNCHPAD_PRO_V2).unwrap();
+    assert_eq!((pad.schema_version, pad.controls.len()), (2, 96));
+    assert_eq!(pad.layout, Some([10, 10]));
+    assert!(pad.matches("Launchpad Pro Standalone Port"));
+    assert!(!pad.matches("Launchpad Pro Live Port"));
+    let key = |kind, number| Key {
+        kind,
+        channel: 0,
+        number,
+    };
+    assert_eq!(
+        pad.control_by_key(key(Kind::Note, 11)).unwrap().id,
+        "pad-8-1"
+    );
+    assert_eq!(
+        pad.control_by_key(key(Kind::Note, 88)).unwrap().id,
+        "pad-1-8"
+    );
+    assert_eq!(pad.control_by_key(key(Kind::Cc, 91)).unwrap().id, "top-1");
+    assert_eq!(pad.control("top-1").unwrap().grid, Some([1, 0]));
+    assert_eq!(
+        pad.page_control.as_deref(),
+        Some("top-5"),
+        "Session changes page"
+    );
+    let wrong = NOVATION_LAUNCHPAD_PRO_V2
+        .replace("\"pageControl\": \"top-5\"", "\"pageControl\": \"top-9\"");
+    assert!(
+        Profile::from_json(&wrong)
+            .unwrap_err()
+            .contains("pageControl")
+    );
+    assert!(pad.controls.iter().all(|c| pad.is_lit(c)));
+    let ddj = Profile::from_json(PIONEER_DDJ_SB_V1).unwrap();
+    assert!(
+        !ddj.controls.iter().any(|c| ddj.is_lit(c)),
+        "v1 has no output"
+    );
 }
