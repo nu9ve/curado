@@ -22,4 +22,5 @@ path=rust/nu9ve-json
 path=rust/nu9ve-loudness
 path=rust/nu9ve-midi
 path=rust/nu9ve-music
+path=scripts/nu9ve_sign.py
 path=scripts/sync-core.sh
