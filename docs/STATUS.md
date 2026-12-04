@@ -540,7 +540,7 @@ The maintainer asked to try a DJ controller on Windows, control the mixer from i
 
 ## Durable XML export and contrast on raised surfaces · 2026-11-16
 
-The two suite steps for curado in [the adoption plan](https://github.com/nu9ve/core/blob/main/docs/estado.md#cada-app): `nu9ve-fs` in the export, and the contrast gaps found on raised and selected surfaces and in state colors.
+The two suite steps for curado in [the adoption plan](https://github.com/nu9ve/inner-core/blob/main/docs/estado.md#cada-app): `nu9ve-fs` in the export, and the contrast gaps found on raised and selected surfaces and in state colors.
 
 **Built:**
 
