@@ -562,7 +562,7 @@ The two suite steps for curado in [the adoption plan](https://github.com/nu9ve/i
 
 curado pins the suite theme, keyboard and interaction, macOS and Windows contracts and the theme vectors. The [Windows suite notes](SUITE-WINDOWS.md) link to the pinned copies. The TypeScript tests compare `accent` and `onAccent` for all 110 vectors in each of the five local styles and use all 11 vector bases in the existing contrast matrix. The previous white text on `#2f78d6` had 4.39:1 contrast. Pure black gives 4.78:1. The palette now chooses the better of pure black and white for both deck accents.
 
-The audio modules, synthetic music probe, stems runner and overlapping utilities are inventoried with source paths and sizes. [Suite adoption plan](https://github.com/nu9ve/core/blob/29daad8/docs/suite-adoption.md#5-curado-audio-workers-y-otras-coincidencias)
+The audio modules, synthetic music probe, stems runner and overlapping utilities are inventoried with source paths and sizes. [Suite adoption plan](https://github.com/nu9ve/core-history/blob/29daad8/docs/suite-adoption.md#5-curado-audio-workers-y-otras-coincidencias)
 
 - On macOS, `bun run check` passed 133 tests, including `bun test src/lib/theme.test.ts` (7). `bun run core:check`, `bash vendor/nu9ve-core/scripts/sync-core.sh --strict`, `bun run build`, `bun run installer:art --check`, `cargo fmt --all -- --check`, `cargo test --workspace` (231 passed, 11 ignored) and `cargo clippy --workspace --all-targets -- -D warnings` passed.
 - `bun run desktop:build` produced the 15.14 MiB macOS bundle and verified its ad hoc signature. `bun run desktop:install --no-build` installed and registered it at `~/Applications/curado.app`. The executable SHA-256 starts with `b484648417ea`. The app was left closed.
