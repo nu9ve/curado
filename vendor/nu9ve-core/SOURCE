@@ -9,6 +9,7 @@ path=contracts/macos-app-v1.md
 path=contracts/nu9ve-action-v1.md
 path=contracts/nu9ve-icon-v1.md
 path=contracts/nu9ve-interaction-v1.md
+path=contracts/nu9ve-notifications-v1.md
 path=contracts/nu9ve-theme-v1.md
 path=contracts/windows-app-v1.md
 path=data/action-examples-v1.json
