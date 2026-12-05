@@ -1,5 +1,34 @@
 # curado status
 
+## Core `5297277`, the core's new history · 2026-12-04
+
+On 2026-12-04 nu9ve/core restarted as a single public commit; the old history
+(with the previous pin `bc11c89`) lives in the private nu9ve/core-history.
+The pin moves to `5297277`, the new `main`. Every path in
+`vendor/nu9ve-core.paths` still exists, so the list is unchanged.
+
+- **What changed within curado's paths:** the six vendored crates now declare
+  `license = "MIT OR Apache-2.0"` (was `UNLICENSED`), which an open curado
+  needs; `make-icons.py` writes `mark.pdf` without a mask (curado does not use
+  the mark yet); the theme, icon, action and macOS contracts are now
+  **in force** («vigente»), and their links point to nu9ve/inner-core, where
+  the suite's coordination moved. No rule changed for curado, no Rust code
+  changed and `Cargo.lock` is untouched.
+- **Already done, the suite's row was stale:** the shared theme roles have
+  had their CSS tokens since ADR-039 (`SUITE_ROLE_TOKENS`).
+
+**Verified.** `sync-core.sh --strict` at `5297277`, `bun run check` (157
+tests), `bun run core:check`, `bun run build`, `cargo fmt --all -- --check`,
+`cargo test --workspace` (248 passed, 11 ignored, as before the pin) and
+`cargo clippy --workspace --all-targets -- -D warnings`. The app did not
+change (curado bundles no `mark.pdf`), so it was not rebuilt or reinstalled.
+
+**Next.** Open curado once to accept the camera and check the next build does
+not ask again; the DDJ-SB checklist and auto gain listening (hardware); system
+notifications at the end of a long action (needs the notification plugin, a
+new dependency); preparing the repository to open (license files, public
+links, no machine names); Appearance → Icon.
+
 ## Signed by team, no more permission prompts per build · 2026-11-30
 
 `scripts/sign-local.ts` now signs with the pinned `nu9ve_sign.py` (ADR-041):

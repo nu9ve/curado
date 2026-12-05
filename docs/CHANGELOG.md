@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-04 · Core `5297277`
+
+Pinned nu9ve/core at `5297277`, the first commit of its new public history.
+The shared crates now carry the MIT or Apache-2.0 license; the contracts curado
+follows are in force, with no new rule for it. No change in the app. See
+[Status](STATUS.md).
+
 ## 2026-11-30 · Signed by team
 
 Local macOS builds are signed with your Apple Development identity and a

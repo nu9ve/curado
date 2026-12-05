@@ -4,7 +4,7 @@ description = "ITU-R BS.1770 loudness (integrated, momentary and short-term maxi
 edition = "2024"
 rust-version = "1.89"
 version = "0.1.0"
-license = "UNLICENSED"
+license = "MIT OR Apache-2.0"
 publish = false
 
 # Sin dependencias: el cálculo es aritmética de f64 y f32 de la biblioteca estándar.

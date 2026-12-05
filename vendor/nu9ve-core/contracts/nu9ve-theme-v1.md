@@ -1,6 +1,6 @@
 # Tema visual de las apps de nu9ve v1
 
-Estado: **propuesta** (2026-11-06). Define cómo se ven las apps de nu9ve, lo que el usuario puede configurar y cómo cada app conserva su propia identidad dentro de un mismo lenguaje. Junto con [teclado e interacción v1](nu9ve-interaction-v1.md) (cómo se maneja) complementa a [apps de macOS v1](macos-app-v1.md), que trata el comportamiento: barra de título, menús, Acerca de, documentos y distribución. Igual que los demás contratos, una cosa es la regla y otra quién la adoptó: ver [adopción](#adopción). Escribir la regla no la da por adoptada.
+Estado: **vigente** desde el 2026-12-04; la usan nüün, Kyū, SoundBender, Stalker y nove ([adopción](https://github.com/nu9ve/inner-core/blob/main/docs/adoption.md)). Cambia sólo por versión. Define cómo se ven las apps de nu9ve, lo que el usuario puede configurar y cómo cada app conserva su propia identidad dentro de un mismo lenguaje. Junto con [teclado e interacción v1](nu9ve-interaction-v1.md) (cómo se maneja) complementa a [apps de macOS v1](macos-app-v1.md), que trata el comportamiento: barra de título, menús, Acerca de, documentos y distribución. Igual que los demás contratos, una cosa es la regla y otra quién la adoptó: ver [adopción](#adopción). Escribir la regla no la da por adoptada.
 
 **Debe** es obligatorio salvo que la app documente por qué no aplica. **Conviene** es lo recomendado.
 
@@ -217,6 +217,7 @@ Cada app se llama «nueve» en un idioma, y ese idioma da su referencia cultural
 | **nüün** | Suizo alemán | La navaja suiza: multiherramienta precisa, plegable, cada utilidad en su sitio | `glass` · ámbar `#FFBB5C` (actual) | Estilo tipográfico internacional: retícula, grotesca, alineación estricta. Presets posibles: ámbar (actual), rojo navaja, acero, glaciar. Las herramientas se despliegan como hojas de la navaja |
 | **curado** | — (México / Sonora) | «Curar» una selección y «curado» como algo chido: latino, de barrio | `dither` · coral `#D66154` | Rotulación a mano, sonidero, cromo lowrider (`y2k`), noche (`gothic`). Mantener sus presets y explorar nombres del barrio |
 | **kyu** | Japonés | Las cámaras profesionales japonesas | Kyū·washi (`dither` de baja densidad) · 朱 `#DB4D2E` | Presets con kanji (朱 藍 抹茶 桜 金 墨), Mincho y sello hanko. La foto siempre sobre gris neutro |
+| **jiu** | Chino | El papel, la imprenta de bloques y los tipos móviles, el bordado de Suzhou, la porcelana 青花 y la fábrica del mundo: hacer cosas reales | `glass` · 青花 cobalto `#2F5BD3` | Presets 青花 (cobalto), 宣纸 (papel), 丝 (seda), 墨 (tinta) y 印 (bermellón de sello); nubes 云纹 y el filo de una pieza de porcelana como ornamento; Song/Kai para el display. Sin símbolos políticos. El lienzo, los mockups y lo exportado no se tiñen: son del ADN de la marca ([`nu9ve-brand-v1`](nu9ve-brand-v1.md)) |
 | **nove** | Portugués | La exploración europea: navegantes portugueses, italianos, españoles | Por definir | Atlántico, Carta náutica y Anochecer ([product.md de nove]); puerto con barcos solo para ejecuciones activas, rosa de los vientos y curvas de nivel. Las gráficas no llevan textura |
 | **neuf** | Francés | El cine francés | Por definir | Direcciones posibles: blanco y negro de nouvelle vague, grano de película, cartela con serif Didone. El video y el preview no se tiñen |
 | **Fractos** | — | El universo de Fractos | Por tema | Todo el catálogo, sonido y háptica por tema y el lenguaje Crystal |
@@ -240,8 +241,20 @@ Cada app se llama «nueve» en un idioma, y ese idioma da su referencia cultural
 El comportamiento está en [macos-app-v1](macos-app-v1.md). Aquí va solo el aspecto.
 
 - **Barra de título:** a la izquierda, la marca a 20 pt y el nombre en minúsculas a 14 pt semibold con la fuente de identidad de la app. En el centro, la navegación como cápsula sobre vidrio (`GlassSurface`), con el elemento activo en `accentSoft` y semibold. A la derecha, las acciones, con un único relleno de acento. Todo con el tema de la app, también en pantalla completa.
+- **La marca en toda barra** (2026-11-30): **debe** ir antes del nombre en todos los skins, también en las barras de época, nunca sólo en el original. En Macintosh, Windows 9x y Terminal la dibuja `PeriodWindowBar` (y `PeriodCaption`) de `NuMacShell` con la marca que la app da una vez por ventana (`.windowMark { … }`): alta como el título (14 pt para 12 pt de letra), en blanco sobre el degradado de Windows 9x y en `accentText` en los demás. La app la dibuja con `.foreground` para tomar ese color. En la barra propia del original y del contraste va a 20 pt, como arriba.
+- **Superficie de la navegación** (2026-11-30, desde nüün): la cápsula de la navegación y su elemento activo **deben** dibujarse con `navigationSurface()` y `navigationItem(selected:)` de `NuMacShell`, que leen `SkinSurface(skin:roles:)` puesto una vez en la raíz (`\.skinSurface`). Así los bordes cambian por skin y modo igual en todas las apps:
+
+  | Skin | Cápsula | Radio (`pillRadius`) | `line` claro / oscuro |
+  | --- | --- | --- | --- |
+  | Cristal | Liquid Glass teñido de `canvas` al 35 % (macOS 26); antes, `surface` al 95 % con 1 pt de `line` a la mitad | cápsula | 0.55 / 0.65 |
+  | Macintosh | `surface`, 1 pt de `ink` y sombra dura de `ink` 2 pt abajo a la derecha | 4 | 1 / 1 |
+  | Windows 9x | `canvas` con el bisel en relieve de 2 px (`Win9xBevel`) | 0 | 1 / 1 |
+  | Terminal | `surface` con 1 pt de `line` | 0 | 1 / 1 |
+  | Gótico | `surface`, 1 pt de `line` y un filo interior de 0.5 pt de `accent` al 35 %, 2 pt adentro | 1 | 0.9 / 0.9 |
+
+  El activo va en semibold sobre `accentSoft`, con el mismo radio; los demás, sin relleno. Un original fuera del catálogo elige el estilo más cercano con `SkinSurface(style:…)`. En capturas fuera de pantalla, `navigationSurface(glass: false)`, porque el vidrio no se compone.
 - **Controles de ventana propios** (skins con ventana cuadrada): **deben** ir en el orden y lugar de macOS, es decir cerrar, minimizar y ampliar a la izquierda, con ×, − y + siempre visibles, para que quien nunca usó un Mac los entienda. La época cambia solo su dibujo (caja de 1 bit, bisel gris, losa gótica). Cada uno lleva nombre para VoiceOver y ayuda al pasar el puntero; Opción + ampliar entra a pantalla completa. Fractos conserva por ahora los glifos y lugares de cada época (Win9x a la derecha, cajas vacías en Macintosh) como excepción documentada.
-- **Una fila o dos en Macintosh y Windows 9x** (2026-11-26, [propuesta de nüün](../docs/period-single-bar-next.md)): **debe** usarse **una sola fila** en la ventana principal o en cualquiera con navegación, para no decir el nombre dos veces. × − +, el nombre una vez y la fila de la app van sobre la barra de la época: en Macintosh sobre las rayas, con el nombre y cada grupo en un margen de papel que las rayas no tocan; en Windows 9x sobre el degradado, con el nombre en blanco y cada grupo en un panel en relieve de la cara de la época. Las ventanas sin navegación (Ajustes, Acerca de, Ayuda) **deben** conservar las **dos filas**: la barra de la época con el nombre y, si la hay, la fila de sus acciones. Con «Con tu color», la cara de Windows 9x (botones y paneles) toma el tinte, como el resto. Terminal tiene siempre una sola fila. En `NuMacShell`: `PeriodWindowBar(singleRow: true)` y los modificadores `periodClearing()` y `periodPlate()`.
+- **Una fila o dos en Macintosh y Windows 9x** (2026-11-26, propuesta de nüün (documento retirado)): **debe** usarse **una sola fila** en la ventana principal o en cualquiera con navegación, para no decir el nombre dos veces. × − +, el nombre una vez y la fila de la app van sobre la barra de la época: en Macintosh sobre las rayas, con el nombre y cada grupo en un margen de papel que las rayas no tocan; en Windows 9x sobre el degradado, con el nombre en blanco y cada grupo en un panel en relieve de la cara de la época. Las ventanas sin navegación (Ajustes, Acerca de, Ayuda) **deben** conservar las **dos filas**: la barra de la época con el nombre y, si la hay, la fila de sus acciones. Con «Con tu color», la cara de Windows 9x (botones y paneles) toma el tinte, como el resto. Terminal tiene siempre una sola fila. En `NuMacShell`: `PeriodWindowBar(singleRow: true)` y los modificadores `periodClearing()` y `periodPlate()`.
 - **Botones:** un solo botón principal (relleno `accent`, texto `onAccent`) por vista. Los secundarios son claros sobre `surface`, con borde `line` tenue. El destructivo usa `danger`. Los radios salen del skin.
 - **Ajustes:** barra lateral con secciones; la sección activa en `accentSoft`. Apariencia e Idioma son secciones separadas.
 - **Menús (`NSMenu`) y menús contextuales:** nativos y sin tema. Los popovers propios siguen el skin.
@@ -272,7 +285,7 @@ Decisión (2026-11-06): **primero replicar, después extraer.** Todavía no hay 
 | Barra de título, arrastre y doble clic | nüün / SoundShop `TitleBarDragArea` | §8 |
 | `AppIdentity` y Acerca de | Fractos `NuMacShell` | [macos-app-v1 §5](macos-app-v1.md#5-acerca-de) |
 
-- **Más adelante:** cuando una pieza se repita igual, extraerla a un paquete (por ejemplo `NuTheme` / `NuMacShell`). Vive en `nu9ve/core/swift/` y cada app lo consume por su copia fijada ([cómo se comparte](../docs/suite-sharing.md)).
+- **Más adelante:** cuando una pieza se repita igual, extraerla a un paquete (por ejemplo `NuTheme` / `NuMacShell`). Vive en `nu9ve/core/swift/` y cada app lo consume por su copia fijada (cómo se comparte (documento retirado)).
 
 ## 11. Validación
 
@@ -294,12 +307,14 @@ Cada skin puede sonar a su época, como Fractos (`FractosSoundV2`, voces sinteti
 
 ## Adopción
 
-Quién adoptó qué está en [adopción por app](../docs/adoption.md#nu9ve-theme-v1). Cambia cuando una app avanza, sin tocar este contrato: así una app que lo fija no queda atrás por el avance de otra.
+Quién adoptó qué está en [adopción por app](https://github.com/nu9ve/inner-core/blob/main/docs/adoption.md#nu9ve-theme-v1). Cambia cuando una app avanza, sin tocar este contrato: así una app que lo fija no queda atrás por el avance de otra.
 
 ## Cambios
 
-Regla nueva o más estricta: añadirla, actualizar su tabla en [adopción por app](../docs/adoption.md#nu9ve-theme-v1) y avisar en cada app afectada. Cambiar la medida de un skin la cambia en todas las apps que lo soportan.
+Regla nueva o más estricta: añadirla, actualizar su tabla en [adopción por app](https://github.com/nu9ve/inner-core/blob/main/docs/adoption.md#nu9ve-theme-v1) y avisar en cada app afectada. Cambiar la medida de un skin la cambia en todas las apps que lo soportan.
 
 - **2026-11-22:** opción **Época** (§4 y [§5](#época-de-los-skins-de-época)) para Macintosh y Windows 9x: `original`, por omisión e igual que antes, o `tinted`, con el color y el modo de la persona. Campo `era` en el formato guardado; un valor desconocido toma el de la app. No rompe nada: sin `era`, todo se ve como antes.
 - **2026-11-29:** opción **Ícono** (§4), campo `icon` en el formato guardado: `bender` (por omisión) u `original`, según [nu9ve-icon-v1](nu9ve-icon-v1.md). Un valor desconocido es `bender`. No rompe nada: sin `icon`, la app muestra el Bender.
 - **2026-11-26** (decisiones del usuario): `tinted` pasa a ser la época por omisión de la preferencia; Macintosh con `tinted` empieza en claro; sus líneas llevan el color (`line` al 65 % y 3:1 como mínimo, antes 22 %), lo que cambia `line` de Macintosh en [`theme-era-vectors-v1.json`](../data/theme-era-vectors-v1.json). Una sola fila en la ventana principal ([§8](#8-barras-del-sistema-menús-y-controles)). Cambia el aspecto por omisión de las apps al volver a fijar; la receta original no cambia.
+- **2026-11-30:** §8: la marca va en toda barra, también en las de época (`windowMark`), y la superficie de la navegación tiene sus trazos por skin y modo (`SkinSurface`, `navigationSurface()` y `navigationItem(selected:)`), tomados de nüün. No rompe nada: una app sin marca ni superficie se ve como antes.
+- **2026-12-04:** §7: fila de **jiu** (chino, `glass` con 青花 cobalto `#2F5BD3`; decisión del usuario). Sin código: jiu no tiene shell todavía.
