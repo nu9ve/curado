@@ -3028,6 +3028,32 @@ tr:focus-within .row-load {
   gap: 6px;
   color: var(--text-secondary);
 }
+/* Settings → Avisos: a check sits beside its label, not above it. */
+.settings-body > label.settings-check,
+.notification-kinds .settings-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.settings-check input {
+  accent-color: var(--accent);
+}
+.notification-kinds {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 4px;
+  border: 0;
+}
+.notification-kinds:disabled,
+.settings-check:has(input:disabled) {
+  opacity: 0.5;
+}
+.notification-recent {
+  margin: 0;
+  padding-left: 16px;
+}
 .info-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

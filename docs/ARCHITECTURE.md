@@ -195,6 +195,8 @@ Schema v4 keeps tracks, loops and stems in `tracks`, with `kind`, `parent`, `cli
 
 `action.rs` keeps the `nu9ve-action/1` records of long actions in memory: the frontend names each one with a `progress_id`, the command that launches it writes through a `Meter`, and `action_progress` reads it. One heartbeat thread refreshes running records every 4 s; a finished record stays 10 minutes. On the frontend `lib/action.ts` validates records and computes what the view shows, and `lib/action-runs.ts` polls every 750 ms while a run is on screen. `lib/action-system.ts` mirrors the runs on the Dock or taskbar and asks for attention once when one ends unseen. The stems worker sends Demucs' `tqdm` fraction in its `separating` events (ADR-039).
 
+`notify.rs` turns an ended record into a system notification when the main window is not in front (ADR-043, `nu9ve-notifications-v1`). `Actions::on_closed` only hands the record to the notifier's thread, which applies Settings → Avisos, queues a bounded `Plan` (30 an hour, 12 h expiry, up to six attempts, one identifier per action so a retry replaces) and gives it to the platform adapter under a 15 s deadline. `notify_macos.rs` is that adapter on macOS (`UNUserNotificationCenter`, only inside an `.app`); a click comes back as `notification:open` with the validated progress id and `lib/notifications.ts` opens that action. Other systems get the `Unavailable` adapter.
+
 ## Track order
 
 `lib/sorting.ts` orders any list from the shared `sort` in the workspace, without touching what it was given. A rendered list publishes its ids in `listOrder`, so the arrows and the selector walk exactly what is on screen. With no list on screen, `browseBy` works out what it would show, without a search.

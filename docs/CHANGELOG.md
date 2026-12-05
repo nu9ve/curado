@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-04 · System notifications at the end of a long action
+
+On macOS, curado can tell you when an import, a re-analysis or a stem
+separation ends while you are in another app, or when one fails. Turn it on in
+**Configuración → Avisos**; macOS asks for permission once. Choose which ones,
+the sound, and whether to hide the detail on the lock screen. A click opens
+that action in curado. See ADR-043.
+
 ## 2026-12-04 · MIT or Apache-2.0
 
 curado's code is now licensed under MIT or Apache-2.0, at your option. The

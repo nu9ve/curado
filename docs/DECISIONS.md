@@ -1,5 +1,18 @@
 # Technical decisions
 
+## ADR-043 · System notifications when a long action ends unseen, on macOS — accepted (2026-12-04)
+
+The maintainer approved notifications at the end of a long action on 2026-11-28 and confirmed doing them on 2026-12-04. ADR-039 had left them out because they needed a channel with its own permission, settings and limits, and a new dependency.
+
+- **No plugin.** `tauri-plugin-notification` was the plan, but on desktop it goes through `notify-rust`: on macOS it uses the deprecated `NSUserNotification`, reports the permission as always granted, and gives no click callback. The contract needs all three (§3 permission state, §4 a click to the exact object). `notify_macos.rs` talks to `UNUserNotificationCenter` through `objc2-user-notifications` 0.3.2, `objc2`, `objc2-foundation` and `block2`, all already in `Cargo.lock` through Tauri: `Cargo.lock` gains only edges, no new package or version. No webview permission is added; five app commands are.
+- **Where the queue lives.** curado has no separate engine, so `notify.rs` keeps the queue in this process, as the contract allows (§1), beside the action records it copies. A copy is lost with the process, like the record.
+- **What is told** (§2): `import_done`, `analysis_done`, `stems_done` and `action_failed`, once per action when it ends, only if the main window is not focused, visible and unminimized. A cancellation is never told: the person asked for it. A failure names the action, never its message, which may hold a path or a system error. Text is cleaned of control and bidi characters, paths keep only their last part, and the length is bounded (§4).
+- **Limits** (§5): one identifier per action (`curado.action.<progress_id>`), so a retry replaces; 30 an hour, the rest withheld and counted in Settings; 12 h expiry; six attempts from 30 s to 30 min; permanent and retryable faults apart; a 15 s deadline per delivery; the last 100 finished copies kept.
+- **Settings → Avisos** (§3), stored as `notifications`: the channel, «Todo, salvo lo que desmarque» or «Sólo lo que elija» with both lists kept, the sound (system or none), «ocultar el detalle», a test notification, and the permission state with a link to System Settings when blocked. **The channel starts off**: turning it on asks macOS once. Turning it off withholds what waits. Titles follow the interface language; outcome summaries are still Spanish only.
+- **The click** (§4, §8): the delegate validates the identifier (prefix and the action id pattern) before anything navigates, shows the window and emits `notification:open`; the frontend opens that action's large view if its run is still listed. Anything else opens the app without navigating.
+- **Not done.** Windows and Linux adapters (`Unavailable` there), the theme sound (§7: «Del tema» waits for the suite's sound pack), action buttons, the reminder urgency (nothing in curado needs it) and restoring a backup (curado has none). Not seen by hand: the permission dialog, a real notification, the click with the window open and with curado in the background, «No molestar» and the lock screen.
+- **Reconsider** when curado grows a separate engine process (the queue moves there), when the suite's sound pack exists, or when the Windows build needs notifications.
+
 ## ADR-042 · curado is MIT OR Apache-2.0 — accepted (2026-12-04)
 
 The maintainer decided on 2026-12-04 that nu9ve's open code (nu9ve/core, the `nu9ve` agent and the open apps: nüün, Clipper, curado, Kyū and `ai/video`) is licensed under MIT or Apache-2.0 at the user's option, and confirmed applying it to curado in this session.

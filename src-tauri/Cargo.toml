@@ -32,6 +32,14 @@ crossbeam-queue = "0.3"
 [target.'cfg(unix)'.dependencies]
 nu9ve-jobs = { path = "../vendor/nu9ve-core/rust/nu9ve-jobs" }
 
+# System notifications through UNUserNotificationCenter (notify_macos.rs, ADR-043). All four crates were
+# already in Cargo.lock through Tauri; only the features named here are new.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+
 # Free space and volume serials (identity.rs). Already in Cargo.lock through Tauri/CPAL.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }

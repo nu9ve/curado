@@ -51,7 +51,7 @@ Executed three-OS CI, codec/error corpus, two-hour stress, accessibility and sig
 - Alternate views (S6): mini exists; compact/focus/stage/floating visual and per-view size persistence remain.
 - macOS template tray icon/now-playing (S8); the suite generator already writes the template (ADR-040).
 - Appearance → Icon (BeatBender or original, `icon` in the theme) and the original in the Dock while running (`nu9ve-icon-v1` §5–6).
-- System notifications when a long action ends (`nu9ve-notifications-v1`, approved 2026-11-28; needs the Tauri notification plugin, a new dependency).
+- System notifications when a long action ends: done on macOS (ADR-043). Windows and Linux adapters, and the suite's theme sound for them, remain.
 - Media keys/macOS Now Playing, Windows SMTC, Linux MPRIS; opt-in autostart/file associations.
 - Accessibility: modal focus trap/restoration, Escape, audited contrast beyond palette math, dynamic scaling/screen reader.
 

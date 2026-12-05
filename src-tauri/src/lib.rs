@@ -7,6 +7,9 @@ mod identity;
 mod library;
 mod memory;
 mod midi;
+mod notify;
+#[cfg(target_os = "macos")]
+mod notify_macos;
 mod playback;
 mod preferences;
 mod rekordbox;
@@ -64,6 +67,8 @@ pub struct AppState {
     stems: stems::Stems,
     /// Long actions launched from the frontend, read with `action_progress` (nu9ve-action-v1).
     actions: Arc<action::Actions>,
+    /// System notifications when an action ends unseen (nu9ve-notifications-v1, ADR-043).
+    notifier: Arc<notify::Notifier>,
     /// Latest load per slot: an older one still decoding stops and lets the newer one run.
     load_requests: [AtomicU64; curado_audio::SLOTS],
 }
@@ -972,6 +977,91 @@ fn action_progress(
 ) -> Result<serde_json::Value, String> {
     state.actions.progress(&progress_id)
 }
+/// Settings → Avisos: the settings, the system permission and what was withheld.
+#[tauri::command]
+async fn notifications_get(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<notify::Overview, String> {
+    let s = state.inner().clone();
+    work(move || Ok(s.notifier.overview())).await
+}
+/// Saves Settings → Avisos. Turning the channel on asks the system for its permission once (§3), so
+/// this may wait for the person to answer the dialog.
+#[tauri::command]
+async fn notifications_set(
+    settings: notify::Settings,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<notify::Overview, String> {
+    settings.validate()?;
+    let s = state.inner().clone();
+    work(move || {
+        let turned_on = settings.enabled && !s.notifier.settings().enabled;
+        s.db.lock().unwrap().save("notifications", &settings)?;
+        s.notifier.set(settings);
+        if turned_on {
+            s.notifier.request();
+        }
+        Ok(s.notifier.overview())
+    })
+    .await
+}
+/// The interface language changed: titles follow it. Saved only with the rest of the settings.
+#[tauri::command]
+fn notifications_language(language: String, state: tauri::State<'_, Arc<AppState>>) {
+    if matches!(language.as_str(), "es" | "en") {
+        let mut settings = state.notifier.settings();
+        if settings.language != language {
+            settings.language = language;
+            let _ = state.db.lock().unwrap().save("notifications", &settings);
+            state.notifier.set(settings);
+        }
+    }
+}
+#[tauri::command]
+fn notifications_test(state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
+    state.notifier.test()
+}
+/// Opens curado's page in the system's notification settings, for a permission that was refused.
+#[tauri::command]
+fn notifications_system_settings(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let url = format!(
+            "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id={}",
+            app.config().identifier
+        );
+        std::process::Command::new("/usr/bin/open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Err("unavailable: los avisos del sistema aún no llegan a esta plataforma".into())
+    }
+}
+/// The adapter for this system; a click shows the window and opens the action it names.
+fn notification_adapter(app: &tauri::AppHandle) -> Arc<dyn notify::Adapter> {
+    #[cfg(target_os = "macos")]
+    {
+        let handle = app.clone();
+        notify_macos::install(Box::new(move |progress_id| {
+            if let Some(window) = handle.get_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            let _ = handle.emit("notification:open", progress_id);
+        }))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Arc::new(notify::Unavailable)
+    }
+}
 /// Asks a running action to stop, the way its own work stops (engine §6.2).
 #[tauri::command]
 fn action_cancel(progress_id: String, state: tauri::State<'_, Arc<AppState>>) -> bool {
@@ -1587,6 +1677,28 @@ pub fn run() {
                 .setting::<preferences::Theme>("theme")
                 .filter(|t| t.validate().is_ok())
                 .unwrap_or_default();
+            let notifications = db
+                .setting::<notify::Settings>("notifications")
+                .filter(|n| n.validate().is_ok())
+                .unwrap_or_default();
+            let watching = app.handle().clone();
+            let notifier = notify::Notifier::new(
+                notifications,
+                notification_adapter(app.handle()),
+                Box::new(move || {
+                    watching.get_window("main").is_some_and(|w| {
+                        w.is_focused().unwrap_or(false)
+                            && w.is_visible().unwrap_or(false)
+                            && !w.is_minimized().unwrap_or(false)
+                    })
+                }),
+            );
+            notifier.spawn()?;
+            let actions = Arc::new(action::Actions::default());
+            {
+                let notifier = notifier.clone();
+                actions.on_closed(Arc::new(move |record| notifier.closed(record)));
+            }
             let (output, error) = match output::start(None, None) {
                 Ok(o) => (Some(o), None),
                 Err(e) => (None, Some(e)),
@@ -1617,7 +1729,8 @@ pub fn run() {
                 pcm: Default::default(),
                 devices: Default::default(),
                 stems: Default::default(),
-                actions: Arc::default(),
+                actions,
+                notifier,
                 load_requests: Default::default(),
             });
             app.manage(state.clone());
@@ -1765,6 +1878,11 @@ pub fn run() {
                 stems_cancel,
                 action_progress,
                 action_cancel,
+                notifications_get,
+                notifications_set,
+                notifications_language,
+                notifications_test,
+                notifications_system_settings,
                 stems_choose_python,
                 stems_choose_folder,
                 stems_set_limit,
@@ -1822,6 +1940,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<Arc<AppState>>();
                 state.running.store(false, Ordering::Relaxed);
+                state.notifier.stop();
                 state.stems.cancel();
                 stems::wait_until_idle(&state.stems, Duration::from_secs(2));
                 state.flush_cues();

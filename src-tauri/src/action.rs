@@ -105,10 +105,13 @@ struct Entry {
     updated: SystemTime,
     cancel: Arc<AtomicBool>,
 }
+/// Told about every record that ends, after its closing is written (system notifications).
+pub type Closed = Arc<dyn Fn(&Record) + Send + Sync>;
 #[derive(Default)]
 pub struct Actions {
     entries: Mutex<HashMap<String, Entry>>,
     beating: AtomicBool,
+    closed: Mutex<Option<Closed>>,
 }
 
 /// `^[a-z0-9][a-z0-9._:-]{0,127}$`, the id pattern of nu9ve-data §4.1.
@@ -252,6 +255,23 @@ impl Actions {
         }
         entry.cancel.store(true, Ordering::SeqCst);
         Some(entry.record.action.clone())
+    }
+    /// Who hears of each record that ends. It runs on the action's thread with no lock held, so it
+    /// must only hand the record on.
+    pub fn on_closed(&self, listener: Closed) {
+        *self.closed.lock().unwrap() = Some(listener);
+    }
+    fn tell_closed(&self, id: &str) {
+        let record = self
+            .entries
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|entry| entry.record.clone());
+        let listener = self.closed.lock().unwrap().clone();
+        if let (Some(record), Some(listener)) = (record, listener) {
+            listener(&record);
+        }
     }
     fn edit(&self, id: &str, change: impl FnOnce(&mut Record, &str)) {
         let now = SystemTime::now();
@@ -415,6 +435,7 @@ impl Meter {
             r.cancellable = false;
             r.current = None;
         });
+        self.actions.tell_closed(&self.id);
     }
 }
 impl Drop for Meter {

@@ -88,6 +88,7 @@ import { Logo, Wordmark } from './components/Logo';
 import { WebExplorer } from './components/WebExplorer';
 import { ActionChip, ActionPanel } from './components/ActionProgress';
 import { connectSystemProgress } from './lib/action-system';
+import { connectNotificationClicks, tellNotificationLanguage } from './lib/notifications';
 import { runAction, useActionRuns } from './lib/action-runs';
 import { listen } from '@tauri-apps/api/event';
 import { setHapticsEnabled } from './lib/haptics';
@@ -103,7 +104,8 @@ import { clampSplit, DEFAULT_WORKSPACE, useWorkspace } from './lib/workspace';
 import type { SidePanel, Workspace } from './lib/workspace';
 
 export default function App() {
-  useLanguage();
+  const language = useLanguage();
+  useEffect(() => tellNotificationLanguage(language), [language]);
   const [workspace, updateWorkspace] = useWorkspace();
   useEffect(() => setHapticsEnabled(workspace.haptics), [workspace.haptics]);
   const [library, setLibrary] = useState<LibraryData>({
@@ -123,6 +125,8 @@ export default function App() {
   const actionRuns = useActionRuns();
   // The Dock or taskbar mirrors long actions, and asks for attention once when one ends unseen.
   useEffect(() => connectSystemProgress(), []);
+  // A click on a system notification opens the action it names (nu9ve-notifications-v1).
+  useEffect(() => connectNotificationClicks(), []);
   const [loading, setLoading] = useState<number[]>([]);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [newPlaylist, setNewPlaylist] = useState(false);

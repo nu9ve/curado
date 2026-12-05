@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { X, Radio, Keyboard, SlidersHorizontal, Trash2, Palette } from 'lucide-react';
+import { X, Radio, Keyboard, SlidersHorizontal, Trash2, Palette, Bell } from 'lucide-react';
 import { MidiSettings } from './MidiSettings';
+import { NotificationsSettings } from './NotificationsSettings';
 import { StemsSettings } from './StemsSettings';
 import { ThemePanel } from './ThemePanel';
 import { call, native, useSnapshot } from '../lib/bridge';
@@ -104,6 +105,7 @@ export function Settings({
             ['audio', 'Audio', SlidersHorizontal],
             ['keyboard', tr('Teclado', 'Keyboard'), Keyboard],
             ['midi', 'MIDI', Radio],
+            ['notifications', tr('Avisos', 'Notifications'), Bell],
           ].map(([id, label, Icon]) => (
             <button
               key={id as string}
@@ -283,6 +285,7 @@ export function Settings({
           </div>
         )}
         {tab === 'midi' && <MidiSettings onError={onError} />}
+        {tab === 'notifications' && <NotificationsSettings onError={onError} />}
       </section>
     </div>
   );

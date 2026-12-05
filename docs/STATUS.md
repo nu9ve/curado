@@ -1,5 +1,36 @@
 # curado status
 
+## System notifications on macOS · 2026-12-04
+
+`nu9ve-notifications-v1` for long actions (ADR-043): `notify.rs` (catalog,
+settings, plan, queue with limits and a sending thread with a deadline) and
+`notify_macos.rs` (`UNUserNotificationCenter`, a click delegate, only inside an
+`.app`). `Actions::on_closed` hands each ended record to it. Settings has a new
+**Avisos** tab. The contract is now pinned
+(`contracts/nu9ve-notifications-v1.md`, same core `5297277`).
+
+**Verified.** `bun run check` (161 tests, 4 new), `bun run core:check`, `bun run
+build`, `cargo fmt --all -- --check`, `cargo test --workspace --locked` (262
+passed, 14 new, 11 ignored) and `cargo clippy --workspace --all-targets
+--locked -- -D warnings`. The Rust tests drive the queue and the notifier with
+a fake adapter: only what nobody watches is sent, a source turned off queues
+nothing, a refused permission withholds with its reason, a stalled adapter
+times out without blocking, retries replace and the limit withholds.
+`bun run desktop:build` signed the 16.97 MiB bundle by team (hardened
+runtime, `codesign --verify --deep --strict` passed); the binary links
+`UserNotifications.framework`. Installed with `bun run desktop:install
+--no-build` (binary SHA-256 prefix `1216576f6d9ef97d`); the app was not
+opened.
+
+**Not verified by hand** (no visual app test without a new instruction): the
+permission dialog when turning the channel on, a real notification after an
+import or separation with curado in the background, the click with the window
+open and closed, «No molestar», the lock screen with and without «ocultar el
+detalle», and System Settings with notifications blocked for curado.
+
+**Next.** That checklist on the Mac. Windows and Linux adapters; the theme
+sound when the suite's sound pack exists.
+
 ## Licensed MIT OR Apache-2.0, ready-to-open pass · 2026-12-04
 
 The maintainer confirmed the suite's license for curado (ADR-042):
