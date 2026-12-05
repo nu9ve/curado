@@ -1,5 +1,10 @@
 # Change history
 
+## 2026-12-04 · MIT or Apache-2.0
+
+curado's code is now licensed under MIT or Apache-2.0, at your option. The
+names and icons remain trademarks. See ADR-042 and [Licensing](LICENSING.md).
+
 ## 2026-12-04 · Core `5297277`
 
 Pinned nu9ve/core at `5297277`, the first commit of its new public history.

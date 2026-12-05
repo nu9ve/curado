@@ -22,7 +22,7 @@ For ongoing development, read **Status → Architecture → Roadmap → Sessions
 | [QUALITY](QUALITY.md)             | Release gates and missing evidence                                 |
 | [ROADMAP](ROADMAP.md)             | Priorities and dependencies                                        |
 | [SESSIONS](SESSIONS.md)           | Dedicated work topics and completion criteria                      |
-| [LICENSING](LICENSING.md)         | License options, paid/free distribution and unresolved obligations |
+| [LICENSING](LICENSING.md)         | MIT OR Apache-2.0, paid/free distribution and obligations not done |
 | [CHANGELOG](CHANGELOG.md)         | Changes and lessons by session                                     |
 
 Before changing code, read [AGENTS.md](../AGENTS.md). Start a session by choosing a verifiable priority and reading its dependencies. Close it by recording evidence, limits and a specific next step. Documentation is maintained explicitly; it does not update itself.

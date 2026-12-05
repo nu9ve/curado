@@ -2,6 +2,7 @@
 name = "curado-midi"
 version = "0.1.0"
 edition = "2021"
+license = "MIT OR Apache-2.0"
 
 # Shared MIDI decoding and curado-specific presets. See docs/MIDI.md.
 [dependencies]

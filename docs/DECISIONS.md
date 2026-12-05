@@ -1,5 +1,15 @@
 # Technical decisions
 
+## ADR-042 · curado is MIT OR Apache-2.0 — accepted (2026-12-04)
+
+The maintainer decided on 2026-12-04 that nu9ve's open code (nu9ve/core, the `nu9ve` agent and the open apps: nüün, Clipper, curado, Kyū and `ai/video`) is licensed under MIT or Apache-2.0 at the user's option, and confirmed applying it to curado in this session.
+
+- **What changed.** `LICENSE-MIT` and `LICENSE-APACHE`, the same texts as nu9ve/core, holder «The nu9ve authors», 2026. `license = "MIT OR Apache-2.0"` in the three Rust packages and in `package.json`, which stays `private`. Both READMEs, Licensing, Quality, Roadmap and AGENTS now say so.
+- **Trademarks.** The names curado and nu9ve, their logos and icons are not covered; a fork takes its own name and icon, as in nu9ve/core's README.
+- **Why both.** The pinned nu9ve/core crates carry the same pair since `5297277`, so code can move between curado and the core without relicensing. Apache-2.0 adds the patent grant; MIT stays the short option.
+- **Not done.** Contribution terms (the core uses DCO without CLA; curado has not decided), the assembled third-party notices and source instructions for a release (Symphonia is MPL-2.0), and opening the repository itself, which the suite does with a new single-commit history.
+- **Reconsider** only by the maintainer's decision; grants already made cannot be withdrawn from their recipients.
+
 ## ADR-041 · Local builds signed by team with nu9ve_sign.py — accepted (2026-11-30)
 
 Ad hoc signing made the designated requirement the build's `cdhash`, so every install was a new app to TCC and the camera grant was asked again. The suite's `nu9ve_sign.py` (nu9ve/core practices §2.1) is now pinned and `scripts/sign-local.ts` calls it after `tauri build`.

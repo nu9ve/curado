@@ -1,14 +1,12 @@
 # Licensing and distribution decisions
 
-**Status: no project license selected.** This document compares options; it does not grant a license or replace a `LICENSE` file. The maintainer wants broad freedom, including commercial forks, and is considering free downloads, donations and paid editions. The recommendation below reflects that preference.
+**Status: licensed under MIT OR Apache-2.0** since 2026-12-04 (ADR-042). curado's own code may be used under either [MIT](../LICENSE-MIT) or [Apache-2.0](../LICENSE-APACHE), at the user's option. The copyright holder is «The nu9ve authors», as in nu9ve/core. This is the suite's choice for all of its open code (nu9ve/core, the `nu9ve` agent and the open apps, curado among them), so a piece can move between curado and the core without relicensing.
 
-## Recommendation: MIT, with brand rules decided separately
+## Why MIT or Apache-2.0
 
-MIT is a good fit if curado should be easy to use, modify, redistribute and include in commercial work. It requires preserving copyright/license notices and allows others to distribute closed modifications. It does not require forks to send changes back. See the [MIT text and summary](https://choosealicense.com/licenses/mit/).
+The maintainer wants broad freedom, including commercial forks, and is considering free downloads, donations and paid editions. Both licenses allow that. MIT is short and needs only the notice kept. Apache-2.0 adds an express patent grant and says that it grants no trademark rights (§6). Offering both, as the Rust ecosystem does, lets a user or another project take whichever fits. See the [MIT text and summary](https://choosealicense.com/licenses/mit/) and the [Apache-2.0 text](https://www.apache.org/licenses/LICENSE-2.0) and [summary](https://choosealicense.com/licenses/apache-2.0/).
 
-The same permissions apply to other people: they could sell their own curado-based build. An open license cannot promise the author an exclusive market for the code it grants others permission to use. Keep the official release identity clear through an independently decided name/logo policy; no trademark registration or brand policy is asserted here.
-
-Apache-2.0 is the other permissive option worth considering if an explicit contributor patent grant matters. It adds patent provisions, notice/change requirements and does not grant trademark rights. It is longer than MIT but still permits commercial and closed derivatives. [Apache-2.0 text](https://www.apache.org/licenses/LICENSE-2.0) and [summary](https://choosealicense.com/licenses/apache-2.0/).
+The same permissions apply to other people: they could sell their own curado-based build. An open license cannot promise the author an exclusive market for the code it grants others permission to use. The names curado and nu9ve, their logos and icons are trademarks the license does not cover; a fork takes its own name and icon.
 
 ## Free downloads, donations and paid versions
 
@@ -38,15 +36,14 @@ For curado, a straightforward starting model would be **MIT source + free local 
 
 [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) explains its file-level scope; [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html) defines its conditions. Do not add “no commercial use” to MIT and continue calling the result MIT. Dual licensing requires sufficient rights from all relevant owners; choosing it later is not a substitute for managing contributions now.
 
-## What is unresolved in this repository
+## What is still open
 
-1. **Project license and holder:** confirm MIT or another choice, the copyright holder's actual credited identity and year. `nu9ve.xyz` is an author link, not evidence of legal entity/ownership.
-2. **Contribution terms:** decide how outside contributions are accepted and whether future relicensing/proprietary editions need additional permissions. A DCO or CLA is a separate choice, not currently installed policy.
-3. **Brand and assets:** define permission for curado's name/logo, screenshot and original demo material separately if desired. A code license should not accidentally imply rights to third-party music or provider branding.
-4. **Dependency obligations:** complete the license inventory for the locked Rust/JS trees and shipped assets, keep required texts/notices and provide covered source where required.
-5. **Paid distribution:** choose product boundaries, pricing, support/refund terms, signing/notarization and the actual download/update channel before announcing a paid edition.
+1. **Contribution terms:** nu9ve/core accepts contributions under DCO (`Signed-off-by`) with no CLA. Whether curado follows the same rule, and adds a `CONTRIBUTING.md`, is not decided.
+2. **Brand and assets:** the trademark note above covers names, logos and icons. Screenshots and original demo material have no separate grant; the code license does not grant rights to third-party music or provider branding.
+3. **Dependency obligations:** complete the license inventory for the locked Rust/JS trees and shipped assets, keep required texts/notices and provide covered source where required.
+4. **Paid distribution:** choose product boundaries, pricing, support/refund terms, signing/notarization and the actual download/update channel before announcing a paid edition.
 
-There is no top-level `LICENSE` and neither Rust package currently declares a license field. `package.json` is private and has no project license declaration. Do not add an SPDX identifier or an “open source” badge before the maintainer applies a license. Public visibility alone is not general permission to reuse code; platform terms can grant narrower rights. [No-license explanation](https://choosealicense.com/no-permission/).
+The three Rust packages and `package.json` declare `MIT OR Apache-2.0`; `package.json` stays `private` because nothing is published to a registry.
 
 ## Existing third-party material
 
@@ -65,6 +62,6 @@ Using an MPL dependency does not automatically require licensing every separate 
 
 The five font families' license texts are bundled from `licenses/fonts` since 2026-11-11, copied from their Fontsource packages. Existing bundled notices do not yet cover the whole dependency inventory; the current build is not a licensing-complete public release.
 
-## Applying the decision later
+## Before a public release
 
-Once explicitly chosen: add the exact license text with confirmed holder/year, align both Rust package metadata and JS metadata, update README statements, decide asset/brand/contribution terms, assemble third-party notices/source instructions, and check the actual distributable. Record the choice in DECISIONS and STATUS. This documentation session intentionally does not perform those licensing changes.
+Assemble third-party notices and source instructions (Symphonia's MPL-2.0 above all), check the actual distributable carries `LICENSE-MIT`, `LICENSE-APACHE` and the notices, and meet [Quality](QUALITY.md). The suite opens a repository with a new history of a single commit; the full history stays private.

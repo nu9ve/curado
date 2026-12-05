@@ -129,6 +129,6 @@ Son prioridades activas, no opciones ocultas. Lo que sigue está en [Roadmap](do
 
 ## Licencia y créditos
 
-Hecho por [nu9ve](https://nu9ve.xyz). **La licencia del código propio aún está pendiente.** Publicar el repo no equivale a dar permiso general para reutilizarlo; las dependencias conservan sus licencias.
+Hecho por [nu9ve](https://nu9ve.xyz). El código propio de curado se licencia bajo [MIT](LICENSE-MIT) o [Apache-2.0](LICENSE-APACHE), a elección de quien lo use, como el resto del código abierto de nu9ve. Las dependencias, las fuentes y la copia fijada de [nu9ve/core](vendor/nu9ve-core/SOURCE) conservan sus licencias.
 
-La recomendación actual es MIT, que permite forks comerciales. Puedes combinar descargas gratis, donaciones y versiones oficiales de paga. Esa recomendación no aplica una licencia: la comparación y decisiones pendientes están en [Licensing](docs/LICENSING.md).
+Los nombres curado y nu9ve, sus logotipos e íconos son marcas: la licencia cubre el código, no su uso para identificar otro producto. Un fork lleva su propio nombre e ícono. Las obligaciones de las dependencias y lo que falta para una release pública están en [Licensing](docs/LICENSING.md).

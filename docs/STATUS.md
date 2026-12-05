@@ -1,5 +1,29 @@
 # curado status
 
+## Licensed MIT OR Apache-2.0, ready-to-open pass · 2026-12-04
+
+The maintainer confirmed the suite's license for curado (ADR-042):
+`LICENSE-MIT` and `LICENSE-APACHE` (holder «The nu9ve authors», as in
+nu9ve/core), `license = "MIT OR Apache-2.0"` in the three Rust packages and
+`package.json`, and a trademark note in both READMEs. Licensing, Quality,
+Roadmap and AGENTS no longer say the license is pending.
+
+A pass over the tracked files for what a public repository must not carry:
+one absolute path with the user's home in an old entry became
+`~/Applications/curado.app`. Paid apps (SoundShop/SoundBender, nove) appear by
+name only, without links, as the suite's rule asks. Links to nu9ve/inner-core
+and nu9ve/core-history stay: they are private, as in the core.
+
+**Verified.** `bun run check` (157 tests), `bun run core:check`, `bun run
+build`, `cargo fmt --all -- --check`, `cargo test --workspace --locked` (248
+passed, 11 ignored) and `cargo clippy --workspace --all-targets --locked -- -D
+warnings`; `Cargo.lock` unchanged. Only package metadata changed in the app,
+so it was not rebuilt or reinstalled.
+
+**Still open before opening.** Contribution terms (DCO or not), third-party
+notices and source instructions in the bundle, and the maintainer making the
+repository public with a new single-commit history.
+
 ## Core `5297277`, the core's new history · 2026-12-04
 
 On 2026-12-04 nu9ve/core restarted as a single public commit; the old history
@@ -1126,7 +1150,7 @@ Capability uses **webviews: [main]**, not window selection (which would include 
 
 Resolved Tauri 2.12.5 enables `unstable` for `Window::add_child`, with no dependency/lockfile update (ADR-012). Audio stays outside native mixer, no script injection. Code/contracts only; actual layout/focus/cookies/login/playback unverified.
 
-Evidence: `bun run check` **24 TS tests**; `cargo test --workspace --locked` **42 Rust** (27 engine +15 app); clippy -D warnings, formatting/diff checks passed. Frontend and ARM64 `.app` **13.48 MiB**, verified ad hoc signature, not notarized. Installed/registered `/Users/nu9ve/Applications/curado.app`; executable SHA-256 `6244aa4761012a314267bce70b140fc43bae827a5aeebdecbb8538d14c685182`. Not launched; Spotlight/Raycast launch/indexing unverified.
+Evidence: `bun run check` **24 TS tests**; `cargo test --workspace --locked` **42 Rust** (27 engine +15 app); clippy -D warnings, formatting/diff checks passed. Frontend and ARM64 `.app` **13.48 MiB**, verified ad hoc signature, not notarized. Installed/registered `~/Applications/curado.app`; executable SHA-256 `6244aa4761012a314267bce70b140fc43bae827a5aeebdecbb8538d14c685182`. Not launched; Spotlight/Raycast launch/indexing unverified.
 
 ## Previous web-launcher session · 2026-10-26
 

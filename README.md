@@ -153,6 +153,6 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 
 ## License and credits
 
-Made by [nu9ve](https://nu9ve.xyz). **The project license has not been selected yet.** A public repository alone does not grant a general license to reuse its code. Dependencies retain their own licenses.
+Made by [nu9ve](https://nu9ve.xyz). curado's own code is licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option, like the rest of nu9ve's open code. Dependencies, fonts and the pinned [nu9ve/core](vendor/nu9ve-core/SOURCE) copy keep their own licenses.
 
-The current recommendation is MIT for permissive use, including commercial forks. Free downloads, donations and paid official editions can coexist; no license is applied by this recommendation. See [Licensing](docs/LICENSING.md) for the decision, dependency obligations and release checklist.
+The names curado and nu9ve and their logos and icons are trademarks: the license covers the code, not their use to identify another product. A fork takes its own name and icon. See [Licensing](docs/LICENSING.md) for dependency obligations and what a public release still needs.
