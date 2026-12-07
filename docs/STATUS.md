@@ -1,5 +1,25 @@
 # curado status
 
+## Command ids, the deck as an argument · 2026-12-07
+
+`src/lib/commands.ts` (ADR-045): curado's 73 action kinds as a
+`nu9ve-commands/1` catalog, one stable id each (`deck.play_pause`,
+`mixer.crossfader`, `fx.beat_on`…) with the deck, sample or beat FX unit as an
+argument, as the maintainer chose. `toCommand` and `toAction` convert. The
+commands contract, its examples and `scripts/commands-examples.py` join the
+pinned paths (same core `a1453d6`). Nothing imports it in the app yet, so the
+bundle is unchanged and was not rebuilt.
+
+**Verified.** `bun run check` (171 tests, 10 new: the contract's 29 examples,
+the catalog valid in Spanish and English, the reference `--validate` through
+the pinned script, every engine kind covered, and every action from keys,
+MIDI learning, mixer keys and the DDJ-SB preset going to a command and back),
+`bun run core:check`, `bun run build`, `bun run format:check`. No Rust changed.
+
+**Next.** The DDJ-SB preset in command ids (`nu9ve-controller-map-v1`); the
+keyboard panel reading titles and groups from the catalog; `run` and `mcp`
+when curado has an engine method to serve.
+
 ## The action record's rules from `nu9ve-progress` · 2026-12-07
 
 `action.rs` drops its own copy of the `nu9ve-action-v1` rules and uses the

@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-07 · Commands with stable names
+
+Every action curado takes now has a name that will not change, such as
+`deck.play_pause` with the deck as an argument, so controller maps and other
+tools of the suite can refer to it. Nothing changes on screen. See ADR-045.
+
 ## 2026-12-07 · Long actions on the suite's shared rules
 
 The progress of an import, a re-analysis or a stem separation now follows

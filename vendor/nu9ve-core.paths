@@ -23,3 +23,6 @@ brand/scripts
 brand/sources
 brand/fonts.json
 scripts/nu9ve_sign.py
+contracts/nu9ve-commands-v1.md
+data/commands-examples-v1.json
+scripts/commands-examples.py

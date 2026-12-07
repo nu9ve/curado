@@ -1,5 +1,16 @@
 # Technical decisions
 
+## ADR-045 · Command ids with the deck as an argument — accepted (2026-12-07)
+
+`nu9ve-commands-v1` asks each app for its commands as data, with ids that never change, so controller maps, flows and an agent can name them. curado's actions are `{slot, kind, value}`, with the same kind on either deck. The maintainer chose (the suite's question 59, as recommended) one command per kind, with the deck as an argument, over one id per deck.
+
+- **Ids.** A domain and the action in snake_case: `deck.play_pause`, `deck.hot_cue`, `loop.auto`, `mixer.crossfader`, `headphones.cue`, `fx.beat_on`, `sampler.trigger`, `mix.play_pause` (both decks), `library.load`. The table is `COMMAND_SPECS` in `src/lib/commands.ts`, one row per kind; a new kind gets a new id and a gone one keeps its own.
+- **Arguments.** `deck` (`a` or `b`, slots 0 and 1), `sample` (1–8, slots 2–9), `unit` for beat FX (`a`, `b` or `master`, slots 0–2) and `value` where the action's value matters. An action without a target goes on slot 0: the engine ignores its slot (the sampler level came on 0 from the keys and on 2 from learning). `toCommand` and `toAction` convert, and every action the app sends (keys, MIDI learning, mixer keys, the DDJ-SB preset and its init) goes there and back unchanged. The engine also takes deck controls on sample slots (gain, play); no part of curado sends them, so the catalog does not offer them.
+- **Levels.** Playing and mixing touch neither the library nor a document, and the same command undoes them: `show`. What saves into the library without an undo is `act`: saving or deleting a hot cue, saving a loop cue, saving a loop to the library (commands §1, minor version of 2026-12-07).
+- **No `run` or `mcp` yet.** curado serves no engine methods (`engine_info`), so the catalog says what exists; titles come from the interface's labels, in its language, and the revision is a hash of the commands. `keys` is left out: a command has a key per deck and per value, which one string cannot say.
+- **Checked.** `catalogProblem` ports the reference's check and passes the 29 examples; the pinned `commands-examples.py --validate` accepts curado's catalog; every kind the engine's `Action::validate` takes has a command.
+- **Next.** The DDJ-SB preset in command ids, with its lights as `onOff` once seen on the device (`nu9ve-controller-map-v1`); the keyboard panel and an MCP server can read the same catalog.
+
 ## ADR-044 · The record's rules from the pinned nu9ve-progress — accepted (2026-12-07)
 
 `action.rs` had its own copy of what `nu9ve-action-v1` §1 and §3 ask of a record. nu9ve/core now has that core as `nu9ve-progress` (born from nüün's and nove's producers), so curado pins it and keeps only its store.

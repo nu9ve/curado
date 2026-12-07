@@ -177,6 +177,8 @@ Mode `all` runs both Vision requests on each frame. `Follower` adds `z`, relativ
 
 ## Keyboard and pointer together
 
+`lib/commands.ts` is the catalog of commands (`nu9ve-commands/1`, ADR-045): one stable id per action kind, with the deck, sample or beat FX unit as an argument, and `toCommand`/`toAction` to go between a command and the action the app sends.
+
 `keyIsForTheMix` in `lib/keyboard.ts` decides who owns a key: fields keep all of them, a control reached with Tab keeps Space, Enter and arrows, and focus left by a click claims nothing. `:focus-visible` cannot decide this, since browsers turn it on at the first key pressed, so `reachedWithTab` tracks it: Tab sets it, a pointer press clears it. Controls check the same thing in their own key handlers. `App` counts pointers down, so `matchKey` can ignore a modifier that means nothing during a drag, and blurs whatever held focus when something else is pressed.
 
 ## Pad modes of its own
