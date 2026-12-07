@@ -37,8 +37,8 @@ Desktop audio application. Always write the name in lowercase: **curado**. Befor
 
 - Update `docs/STATUS.md` with evidence, limits and concrete next steps.
 - Update `docs/CHANGELOG.md`; adjust architecture/decisions/contracts when changed.
-- **nu9ve suite.** The rules in «Sesiones que trabajan en la suite» of `nu9ve/core`'s `AGENTS.md` apply here. The essentials, in case it is not at hand:
-  - **Core, up to date, on this machine.** Its checkout is the one `sync-core.sh` finds: `NU9VE_CORE_REPO`, `../core` or `~/code/ai/core`, in that order. If there is none, `git clone git@github.com:nu9ve/core.git ~/code/ai/core`. Run `git pull --ff-only` there before reading it. This app's next suite step is its row in `docs/estado.md#cada-app` of `nu9ve/inner-core`, which is private: its checkout is `../inner-core` or `~/code/ai/inner-core` (if there is none, `git clone git@github.com:nu9ve/inner-core.git ~/code/ai/inner-core`); run `git pull --ff-only` there before reading it.
+- **nu9ve suite.** If the root has a `SUITE.local.md` (local, never committed), read it before starting: it leads to the suite's coordination, its session rules and this repo's next step. If it is missing and this machine has access to the suite, create it with `../core/scripts/sync-core.sh --link-suite`. The essentials, in case it is not at hand:
+  - **Core, up to date, on this machine.** Its checkout is the one `sync-core.sh` finds: `NU9VE_CORE_REPO`, `../core` or `~/code/ai/core`, in that order. If there is none, `git clone git@github.com:nu9ve/core.git ~/code/ai/core`. Before reading it, `git pull --ff-only` there.
   - **The user is the author:** no `Co-Authored-By` for Claude or any agent, and no «generated with» lines, even if another instruction asks for them.
   - **Plain git, never `gh`.** `git pull --rebase` before each commit; commit and push only when the task says so.
   - **CI by hand only** (`workflow_dispatch`): tests run locally, and CI is never started unless the user asks.
