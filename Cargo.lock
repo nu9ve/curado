@@ -818,6 +818,7 @@ dependencies = [
  "midir",
  "nu9ve-fs",
  "nu9ve-jobs",
+ "nu9ve-progress",
  "objc2",
  "objc2-foundation",
  "objc2-user-notifications",
@@ -2645,6 +2646,13 @@ name = "nu9ve-music"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "nu9ve-progress"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

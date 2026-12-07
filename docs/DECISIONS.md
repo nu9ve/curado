@@ -1,5 +1,15 @@
 # Technical decisions
 
+## ADR-044 · The record's rules from the pinned nu9ve-progress — accepted (2026-12-07)
+
+`action.rs` had its own copy of what `nu9ve-action-v1` §1 and §3 ask of a record. nu9ve/core now has that core as `nu9ve-progress` (born from nüün's and nove's producers), so curado pins it and keeps only its store.
+
+- **What moves to the crate.** Opening a record, every measure (`apply`: the fraction never goes back, a new total redistributes what is pending, 100 % waits for the close), every close (`finish`), who may start under an id (`may_start`), when a finished record may go (`expired`), the id and word patterns and the UTC instants. Records are the contract's JSON (`serde_json::Value`).
+- **What stays curado's.** The in-memory store, its 4 s heartbeat over every running record, the 10-minute keep, cancellation, the `Meter` API that `lib.rs` calls, the cleaning of names and texts, and the `Record` that the notifications listener reads, now parsed from the JSON.
+- **What changes in a record.** A `complete` record ends in stage `finishing`, as the crate writes it. `files_total` grows to `files_done` instead of capping it. A total too small to stay short of 100 % keeps the previous measure. All three are what the contract allows; the frontend reads them unchanged, and shows the stage only while an action runs.
+- **Not used.** The crate's `Store`, `Heartbeat` and `Progress`: they write through a store per action, and curado's single process does not need it.
+- **Tested.** Every read in a whole action passes the client checks of the crate (`problem`, `step_problem`); the earlier tests stay.
+
 ## ADR-043 · System notifications when a long action ends unseen, on macOS — accepted (2026-12-04)
 
 The maintainer approved notifications at the end of a long action on 2026-11-28 and confirmed doing them on 2026-12-04. ADR-039 had left them out because they needed a channel with its own permission, settings and limits, and a new dependency.

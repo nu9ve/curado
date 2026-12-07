@@ -12,6 +12,7 @@ data/midi/pioneer-ddj-sb-v1.json
 rust/nu9ve-loudness
 rust/nu9ve-music
 rust/nu9ve-jobs
+rust/nu9ve-progress
 data/theme-era-vectors-v1.json
 contracts/nu9ve-action-v1.md
 contracts/nu9ve-notifications-v1.md

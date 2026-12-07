@@ -1,5 +1,28 @@
 # curado status
 
+## The action record's rules from `nu9ve-progress` · 2026-12-07
+
+`action.rs` drops its own copy of the `nu9ve-action-v1` rules and uses the
+pinned `nu9ve-progress` crate (ADR-044): open, measure, close, `may_start`,
+`expired`, ids and instants. The store, heartbeat, keep time, cancellation and
+the `Meter` API stay curado's, so `lib.rs` and the frontend do not change.
+`rust/nu9ve-progress` joins `vendor/nu9ve-core.paths` (same core `a1453d6`);
+`Cargo.lock` gains only that path crate.
+
+**Verified.** `bun run check` (161 tests), `bun run core:check`, `bun run
+build`, `cargo fmt --all -- --check`, `cargo test --workspace` (262 passed,
+1 new: every read of a whole action passes the crate's `problem` and
+`step_problem`; one old test of curado's own instant formatter left with it)
+and `cargo clippy --workspace --all-targets -- -D warnings`.
+
+**Intermittent, not from this change.** Three `tracking::tests` lifecycle
+tests (a shell-script helper must say `running` within 3 s) failed twice
+right after a rebuild and then passed 8 times in a row; without this change
+they passed 4 of 4. They look load-sensitive. Not fixed here.
+
+**Not verified by hand:** an import, a re-analysis and a separation in the
+app with the new record (no visual app test without a new instruction).
+
 ## Core `a1453d6`, the core speaks only of itself · 2026-12-07
 
 The pin moves from `5297277` to `a1453d6`. Paths unchanged. Within curado's

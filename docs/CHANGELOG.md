@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-07 · Long actions on the suite's shared rules
+
+The progress of an import, a re-analysis or a stem separation now follows
+the rules nu9ve/core shares with the other apps. Nothing changes on screen.
+See ADR-044.
+
 ## 2026-12-07 · Core `a1453d6`
 
 Pinned nu9ve/core at `a1453d6`: documentation in the shared contracts and a

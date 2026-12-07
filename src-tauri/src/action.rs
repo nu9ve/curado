@@ -1,31 +1,41 @@
 //! Long actions and their progress, as `nu9ve-action/1` records (vendor/nu9ve-core/contracts/nu9ve-action-v1.md).
 //!
 //! Whoever launches an action names it with a `progress_id`; the action writes its record through a
-//! [`Meter`] and the frontend reads it with the `action_progress` command. Records live in memory: an
-//! action and the reader share this process, so a record is never seen half written, and a finished one
-//! is kept for [`KEEP_FINISHED`] so a view that comes back still sees how it ended.
-use serde::Serialize;
+//! [`Meter`] and the frontend reads it with the `action_progress` command. The rules of the record (open,
+//! measure, close, who may start) are the pinned `nu9ve-progress`; curado keeps only where records live:
+//! in memory, because an action and the reader share this process, so a record is never seen half
+//! written. A finished one is kept for [`KEEP_FINISHED`] so a view that comes back still sees how it ended.
+use nu9ve_progress::{self as progress, End, Measure, Start};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-pub const CONTRACT: &str = "nu9ve-action/1";
 /// §2: a finished record is served at least this long after its last write.
 pub const KEEP_FINISHED: Duration = Duration::from_secs(10 * 60);
 /// §3.3: a running record is written at least every 10 s; this beats well inside that.
 pub const HEARTBEAT: Duration = Duration::from_secs(4);
-const MAX_LOG: usize = 60;
-const MAX_WARNINGS: usize = 20;
+pub use progress::valid_id;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Unit {
     Files,
     Items,
     Work,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+impl Unit {
+    fn word(self) -> &'static str {
+        match self {
+            Unit::Files => "files",
+            Unit::Items => "items",
+            Unit::Work => "work",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum State {
     Running,
@@ -33,76 +43,39 @@ pub enum State {
     Failed,
     Cancelled,
 }
-#[derive(Clone, Debug, Serialize)]
-pub struct Counter {
-    pub index: u64,
-    pub count: u64,
-    pub label: String,
-}
-#[derive(Clone, Debug, Serialize)]
-pub struct Current {
-    pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub action: Option<String>,
-}
-#[derive(Clone, Debug, Serialize)]
-pub struct LogEntry {
-    pub at: String,
-    pub kind: String,
-    pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-}
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Warning {
     pub code: String,
     pub message: String,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Outcome {
     pub summary: String,
+    #[serde(default)]
     pub warnings: Vec<Warning>,
+    #[serde(default)]
     pub receipt: Option<String>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Failure {
     pub code: String,
     pub message: String,
 }
-#[derive(Clone, Debug, Serialize)]
+/// What a listener reads of a record that ended; the record itself is the JSON of the contract.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Record {
-    pub contract: &'static str,
     pub progress_id: String,
     pub action: String,
+    #[serde(default)]
     pub label: String,
     pub state: State,
-    pub stage: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub phase: Option<Counter>,
-    pub overall_done: u64,
-    pub overall_total: Option<u64>,
-    pub unit: Unit,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub files_done: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub files_total: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub current: Option<Current>,
-    pub log: Vec<LogEntry>,
-    pub cancellable: bool,
-    pub started_at: String,
-    pub progressed_at: String,
-    pub updated_at: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub outcome: Option<Outcome>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub error: Option<Failure>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub resumable: Option<bool>,
 }
 struct Entry {
-    record: Record,
-    updated: SystemTime,
+    record: Value,
     cancel: Arc<AtomicBool>,
 }
 /// Told about every record that ends, after its closing is written (system notifications).
@@ -114,22 +87,8 @@ pub struct Actions {
     closed: Mutex<Option<Closed>>,
 }
 
-/// `^[a-z0-9][a-z0-9._:-]{0,127}$`, the id pattern of nu9ve-data §4.1.
-pub fn valid_id(id: &str) -> bool {
-    let bytes = id.as_bytes();
-    (1..=128).contains(&bytes.len())
-        && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
-        && bytes.iter().all(|&b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b':' | b'-')
-        })
-}
 fn valid_word(word: &str) -> bool {
-    let bytes = word.as_bytes();
-    (1..=64).contains(&bytes.len())
-        && bytes[0].is_ascii_lowercase()
-        && bytes
-            .iter()
-            .all(|&b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    progress::valid_action(word)
 }
 /// At most `limit` characters, never empty, without NUL.
 fn short(text: &str, limit: usize) -> String {
@@ -139,29 +98,6 @@ fn short(text: &str, limit: usize) -> String {
     } else {
         clean
     }
-}
-/// RFC 3339 in UTC with `Z` and milliseconds.
-pub fn instant(time: SystemTime) -> String {
-    let since = time.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let seconds = since.as_secs();
-    let (days, rest) = ((seconds / 86_400) as i64, seconds % 86_400);
-    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
-        rest / 3600,
-        rest / 60 % 60,
-        rest % 60,
-        since.subsec_millis()
-    )
 }
 
 impl Actions {
@@ -178,48 +114,27 @@ impl Actions {
         if !valid_id(id) || !valid_word(action) {
             return Err("invalid_params: progress_id no válido".into());
         }
-        let now = SystemTime::now();
-        let stamp = instant(now);
+        let now = progress::now_utc();
+        let label = short(label, 200);
+        let mut start = Start::new(id, action, "preparing", unit.word());
+        start.cancellable = cancellable;
+        start.label = Some(&label);
+        let mut record =
+            progress::open(&start, &now).map_err(|code| format!("invalid_params: {code}"))?;
+        // curado's records always carry their log, empty at first.
+        record["log"] = json!([]);
         let cancel = Arc::new(AtomicBool::new(false));
         {
             let mut entries = self.entries.lock().unwrap();
-            entries.retain(|_, entry| {
-                entry.record.state == State::Running
-                    || now.duration_since(entry.updated).unwrap_or_default() < KEEP_FINISHED
-            });
-            if entries
-                .get(id)
-                .is_some_and(|entry| entry.record.state == State::Running)
-            {
-                return Err("action_running: esa acción ya está en curso".into());
-            }
+            let keep = KEEP_FINISHED.as_secs_f64();
+            entries.retain(|_, entry| !progress::expired(&entry.record, &now, keep));
+            // This process runs every action it knows of, so a running record is alive.
+            progress::may_start(entries.get(id).map(|e| &e.record), &now, Some(true))
+                .map_err(|_| "action_running: esa acción ya está en curso".to_string())?;
             entries.insert(
                 id.into(),
                 Entry {
-                    record: Record {
-                        contract: CONTRACT,
-                        progress_id: id.into(),
-                        action: action.into(),
-                        label: short(label, 200),
-                        state: State::Running,
-                        stage: "preparing".into(),
-                        phase: None,
-                        overall_done: 0,
-                        overall_total: None,
-                        unit,
-                        files_done: None,
-                        files_total: None,
-                        current: None,
-                        log: Vec::new(),
-                        cancellable,
-                        started_at: stamp.clone(),
-                        progressed_at: stamp.clone(),
-                        updated_at: stamp,
-                        outcome: None,
-                        error: None,
-                        resumable: None,
-                    },
-                    updated: now,
+                    record,
                     cancel: cancel.clone(),
                 },
             );
@@ -234,27 +149,24 @@ impl Actions {
     }
     /// The data of an `action_progress` reply: the record, or `unknown` for an id with none (§2). A read:
     /// it changes nothing.
-    pub fn progress(&self, id: &str) -> Result<serde_json::Value, String> {
+    pub fn progress(&self, id: &str) -> Result<Value, String> {
         if !valid_id(id) {
             return Err("invalid_params: progress_id no válido".into());
         }
         let entries = self.entries.lock().unwrap();
-        Ok(match entries.get(id) {
-            Some(entry) => serde_json::to_value(&entry.record).map_err(|e| e.to_string())?,
-            None => {
-                serde_json::json!({"contract": CONTRACT, "progress_id": id, "state": "unknown"})
-            }
-        })
+        Ok(entries
+            .get(id)
+            .map_or_else(|| progress::unknown(id), |entry| entry.record.clone()))
     }
     /// Asks a running, cancellable action to stop. Returns its `action` when it was asked.
     pub fn cancel(&self, id: &str) -> Option<String> {
         let entries = self.entries.lock().unwrap();
         let entry = entries.get(id)?;
-        if entry.record.state != State::Running || !entry.record.cancellable {
+        if !progress::is_running(&entry.record) || entry.record["cancellable"] != true {
             return None;
         }
         entry.cancel.store(true, Ordering::SeqCst);
-        Some(entry.record.action.clone())
+        entry.record["action"].as_str().map(str::to_owned)
     }
     /// Who hears of each record that ends. It runs on the action's thread with no lock held, so it
     /// must only hand the record on.
@@ -267,22 +179,28 @@ impl Actions {
             .lock()
             .unwrap()
             .get(id)
-            .map(|entry| entry.record.clone());
+            .and_then(|entry| serde_json::from_value::<Record>(entry.record.clone()).ok());
         let listener = self.closed.lock().unwrap().clone();
         if let (Some(record), Some(listener)) = (record, listener) {
             listener(&record);
         }
     }
-    fn edit(&self, id: &str, change: impl FnOnce(&mut Record, &str)) {
-        let now = SystemTime::now();
-        let stamp = instant(now);
+    /// A measure into a running record. A finished record does not run again (§3.4).
+    fn measure(&self, id: &str, change: impl FnOnce(&Value) -> Measure) {
+        let now = progress::now_utc();
         if let Some(entry) = self.entries.lock().unwrap().get_mut(id) {
-            if entry.record.state != State::Running {
-                return; // §3.4: a finished record does not run again.
+            let measure = change(&entry.record);
+            if let Ok(next) = progress::apply(&entry.record, &measure, &now) {
+                entry.record = next;
             }
-            change(&mut entry.record, &stamp);
-            entry.record.updated_at = stamp;
-            entry.updated = now;
+        }
+    }
+    fn finish(&self, id: &str, end: &End) {
+        let now = progress::now_utc();
+        if let Some(entry) = self.entries.lock().unwrap().get_mut(id) {
+            if let Ok(next) = progress::finish(&entry.record, end, &now) {
+                entry.record = next;
+            }
         }
     }
     /// One thread for every running record, so a slow step still shows a living action (§3.3).
@@ -299,16 +217,14 @@ impl Actions {
                     return;
                 };
                 let mut entries = actions.entries.lock().unwrap();
-                if !entries.values().any(|e| e.record.state == State::Running) {
+                if !entries.values().any(|e| progress::is_running(&e.record)) {
                     actions.beating.store(false, Ordering::SeqCst);
                     return;
                 }
-                let now = SystemTime::now();
-                let stamp = instant(now);
+                let stamp = progress::now_utc();
                 for entry in entries.values_mut() {
-                    if entry.record.state == State::Running {
-                        entry.record.updated_at = stamp.clone();
-                        entry.updated = now;
+                    if progress::is_running(&entry.record) {
+                        entry.record["updated_at"] = json!(stamp);
                     }
                 }
             });
@@ -325,82 +241,106 @@ pub struct Meter {
     cancel: Arc<AtomicBool>,
     closed: bool,
 }
+/// What is done so far: a measure that only changes something else keeps it.
+fn done(record: &Value) -> u64 {
+    record["overall_done"].as_u64().unwrap_or(0)
+}
+/// The record's own total: `apply` moves the measure against the total it is given.
+fn total(record: &Value) -> Option<u64> {
+    record["overall_total"].as_u64()
+}
+fn same(record: &Value) -> Measure {
+    Measure {
+        done: done(record),
+        total: total(record),
+        ..Measure::default()
+    }
+}
 impl Meter {
     pub fn cancelled(&self) -> bool {
         self.cancel.load(Ordering::SeqCst)
     }
     /// A shared stage, or `curado.<stage>` for one of curado's own.
     pub fn stage(&self, stage: &str) {
-        self.actions.edit(&self.id, |r, _| r.stage = stage.into());
+        self.actions.measure(&self.id, |r| Measure {
+            stage: Some(stage.into()),
+            ..same(r)
+        });
     }
     pub fn phase(&self, index: u64, count: u64, label: &str) {
         let count = count.max(1);
-        let phase = Counter {
-            index: index.clamp(1, count),
-            count,
-            label: short(label, 200),
-        };
-        self.actions.edit(&self.id, |r, _| r.phase = Some(phase));
+        let phase =
+            json!({"index": index.clamp(1, count), "count": count, "label": short(label, 200)});
+        self.actions.measure(&self.id, |r| Measure {
+            phase: Some(phase),
+            ..same(r)
+        });
     }
-    /// Sets or changes the total without moving the fraction back (§3.3): what is done is scaled up to
-    /// the same share of the new total when it shrinks the fraction.
+    /// Sets or changes the total without moving the fraction back (§3.3): a new total redistributes
+    /// what is pending.
     pub fn total(&self, total: Option<u64>) {
-        self.actions.edit(&self.id, |r, _| {
-            if let (Some(old), Some(new)) = (r.overall_total.filter(|&t| t > 0), total) {
-                let scaled = (r.overall_done as u128 * new as u128).div_ceil(old as u128) as u64;
-                r.overall_done = r.overall_done.max(scaled);
-            }
-            r.overall_total = total;
-            r.overall_done = running_cap(r.overall_done, total);
+        self.actions.measure(&self.id, |r| Measure {
+            total,
+            done: done(r),
+            ..Measure::default()
         });
     }
     /// Moves the measure to `done`, never back, and short of 100 % while running.
     pub fn reach(&self, done: u64) {
-        self.actions.edit(&self.id, |r, stamp| {
-            let done = running_cap(done, r.overall_total);
-            if done > r.overall_done {
-                r.overall_done = done;
-                r.progressed_at = stamp.into();
-            }
+        self.actions.measure(&self.id, |r| Measure {
+            done,
+            total: total(r),
+            ..Measure::default()
         });
     }
     pub fn files(&self, done: u64, total: u64) {
-        self.actions.edit(&self.id, |r, _| {
-            r.files_total = Some(total);
-            r.files_done = Some(done.min(total));
+        self.actions.measure(&self.id, |r| Measure {
+            files_done: Some(done.min(total)),
+            files_total: Some(total),
+            ..same(r)
         });
     }
     /// The file in hand, by its name only.
     pub fn current(&self, name: Option<&str>, action: Option<&str>) {
-        let current = name.map(|name| Current {
-            name: short(&name.replace(['/', '\\'], "∕"), 255),
-            action: action.map(str::to_owned),
+        let current = match name {
+            Some(name) => {
+                let mut current = json!({"name": short(&name.replace(['/', '\\'], "∕"), 255)});
+                if let Some(action) = action {
+                    current["action"] = json!(action);
+                }
+                current
+            }
+            None => Value::Null,
+        };
+        self.actions.measure(&self.id, |r| Measure {
+            current: Some(current),
+            ..same(r)
         });
-        self.actions.edit(&self.id, |r, _| r.current = current);
     }
     pub fn log(&self, kind: &str, name: &str, text: Option<&str>) {
         if !valid_word(kind) {
             return;
         }
-        self.actions.edit(&self.id, |r, stamp| {
-            if r.log.len() == MAX_LOG {
-                r.log.remove(0);
+        let mut entry = json!({"at": progress::now_utc(), "kind": kind, "name": name});
+        if let Some(text) = text {
+            entry["text"] = json!(short(text, 500));
+        }
+        self.actions.measure(&self.id, |r| {
+            let mut log = r["log"].as_array().cloned().unwrap_or_default();
+            log.push(entry);
+            Measure {
+                log: Some(log),
+                ..same(r)
             }
-            r.log.push(LogEntry {
-                at: stamp.into(),
-                kind: kind.into(),
-                name: name.into(),
-                text: text.map(|t| short(t, 500)),
-            });
         });
     }
     pub fn complete(mut self, summary: &str, warnings: Vec<Warning>) {
-        let outcome = outcome(summary, warnings);
-        self.close(State::Complete, |r| {
-            if let Some(total) = r.overall_total {
-                r.overall_done = total;
-            }
-            r.outcome = Some(outcome);
+        let summary = short(summary, 500);
+        let warnings = warnings.iter().map(warning).collect();
+        self.close(&End::Complete {
+            summary: &summary,
+            warnings,
+            receipt: None,
         });
     }
     pub fn fail(mut self, code: &str, message: &str, done: Option<&str>, resumable: bool) {
@@ -409,68 +349,47 @@ impl Meter {
         } else {
             "internal_error"
         };
-        let error = Failure {
-            code: code.into(),
-            message: short(message, 500),
-        };
-        let done = done.map(|summary| outcome(summary, Vec::new()));
-        self.close(State::Failed, |r| {
-            r.error = Some(error);
-            r.outcome = done;
-            r.resumable = Some(resumable);
+        let message = short(message, 500);
+        let done = done.map(|summary| short(summary, 500));
+        self.close(&End::Failed {
+            code,
+            message: &message,
+            resumable,
+            summary: done.as_deref(),
         });
     }
     pub fn cancelled_with(mut self, done: Option<&str>) {
-        let done = done.map(|summary| outcome(summary, Vec::new()));
-        self.close(State::Cancelled, |r| {
-            r.outcome = done;
-            r.resumable = Some(false);
+        let done = done.map(|summary| short(summary, 500));
+        self.close(&End::Cancelled {
+            summary: done.as_deref(),
+            resumable: false,
         });
     }
-    fn close(&mut self, state: State, change: impl FnOnce(&mut Record)) {
+    fn close(&mut self, end: &End) {
         self.closed = true;
-        self.actions.edit(&self.id, |r, _| {
-            change(r);
-            r.state = state;
-            r.cancellable = false;
-            r.current = None;
-        });
+        self.actions.finish(&self.id, end);
         self.actions.tell_closed(&self.id);
     }
 }
 impl Drop for Meter {
     fn drop(&mut self) {
         if !self.closed {
-            let message = "La acción terminó sin escribir su cierre";
-            self.close(State::Failed, |r| {
-                r.error = Some(Failure {
-                    code: "internal_error".into(),
-                    message: message.into(),
-                });
-                r.resumable = Some(false);
+            self.close(&End::Failed {
+                code: "internal_error",
+                message: "La acción terminó sin escribir su cierre",
+                resumable: false,
+                summary: None,
             });
         }
     }
 }
-fn running_cap(done: u64, total: Option<u64>) -> u64 {
-    match total {
-        Some(total) if total > 0 => done.min(total - 1),
-        _ => done,
-    }
-}
-fn outcome(summary: &str, mut warnings: Vec<Warning>) -> Outcome {
-    warnings.truncate(MAX_WARNINGS);
-    for warning in &mut warnings {
-        if !valid_word(&warning.code) {
-            warning.code = "warning".into();
-        }
-        warning.message = short(&warning.message, 500);
-    }
-    Outcome {
-        summary: short(summary, 500),
-        warnings,
-        receipt: None,
-    }
+fn warning(warning: &Warning) -> Value {
+    let code = if valid_word(&warning.code) {
+        warning.code.as_str()
+    } else {
+        "warning"
+    };
+    json!({"code": code, "message": short(&warning.message, 500)})
 }
 
 #[cfg(test)]
@@ -480,12 +399,47 @@ mod tests {
         actions.progress(id).unwrap()
     }
     #[test]
-    fn instants_are_rfc3339_utc() {
-        assert_eq!(instant(UNIX_EPOCH), "1970-01-01T00:00:00.000Z");
-        let t = UNIX_EPOCH + Duration::from_millis(1_795_716_131_250);
-        assert_eq!(instant(t), "2026-11-26T18:02:11.250Z");
-        let leap = UNIX_EPOCH + Duration::from_secs(951_782_400);
-        assert_eq!(instant(leap), "2000-02-29T00:00:00.000Z");
+    fn every_read_passes_the_clients_checks() {
+        let actions = Arc::new(Actions::default());
+        let meter = actions
+            .begin("separate-1", "separate", "Separando", Unit::Work, true)
+            .unwrap();
+        let mut before = read(&actions, "separate-1");
+        let mut check = |actions: &Actions| {
+            let after = read(actions, "separate-1");
+            assert_eq!(progress::problem(&after, "separate-1"), None, "{after}");
+            assert_eq!(
+                progress::step_problem(&before, &after),
+                None,
+                "{before} → {after}"
+            );
+            before = after;
+        };
+        check(&actions);
+        meter.total(Some(100));
+        meter.stage("analyzing");
+        meter.phase(1, 3, "Cargando el modelo");
+        meter.reach(30);
+        check(&actions);
+        meter.files(1, 4);
+        meter.current(Some("/Music/a.wav"), Some("analyze"));
+        meter.log("separated", "a.wav", Some("vocals"));
+        check(&actions);
+        meter.stage("curado.writing_stems");
+        meter.reach(99);
+        meter.current(None, None);
+        check(&actions);
+        meter.complete(
+            "4 stems",
+            vec![Warning {
+                code: "Bad Code".into(),
+                message: String::new(),
+            }],
+        );
+        check(&actions);
+        let record = read(&actions, "separate-1");
+        assert_eq!(record["overall_done"], 100);
+        assert_eq!(record["outcome"]["warnings"][0]["code"], "warning");
     }
     #[test]
     fn ids_follow_the_data_pattern() {
@@ -501,7 +455,7 @@ mod tests {
         let actions = Arc::new(Actions::default());
         assert_eq!(
             read(&actions, "nada-1"),
-            serde_json::json!({"contract": CONTRACT, "progress_id": "nada-1", "state": "unknown"})
+            serde_json::json!({"contract": progress::CONTRACT, "progress_id": "nada-1", "state": "unknown"})
         );
         assert!(actions.progress("Bad Id").is_err());
         assert!(actions
