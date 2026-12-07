@@ -14,6 +14,9 @@ build`, `cargo fmt --all -- --check`, `cargo test --workspace` (262 passed,
 1 new: every read of a whole action passes the crate's `problem` and
 `step_problem`; one old test of curado's own instant formatter left with it)
 and `cargo clippy --workspace --all-targets -- -D warnings`.
+`bun run desktop:install` built and signed the 17.02 MiB bundle (signature
+verified) and installed it (binary SHA-256 prefix `8d4bce640acc4bc2`); the
+app was not opened.
 
 **Intermittent, not from this change.** Three `tracking::tests` lifecycle
 tests (a shell-script helper must say `running` within 3 s) failed twice
