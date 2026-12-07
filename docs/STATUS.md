@@ -1,5 +1,18 @@
 # curado status
 
+## Core `a1453d6`, the core speaks only of itself · 2026-12-07
+
+The pin moves from `5297277` to `a1453d6`. Paths unchanged. Within curado's
+paths: the contracts lose their «Adopción» sections and their links to the
+private coordination (who adopts what now lives only there); `make-icons.py`
+checks for Pillow and fontTools and exits with a clear message instead of a
+trace; `sync-core.sh` gains `--link-suite`. No rule changed for curado, no Rust
+code changed and `Cargo.lock` is untouched.
+
+**Verified.** `sync-core.sh --check` at `a1453d6`, `bun run check` (161
+tests), `bun run core:check`. The app did not change, so it was not rebuilt or
+reinstalled.
+
 ## System notifications on macOS · 2026-12-04
 
 `nu9ve-notifications-v1` for long actions (ADR-043): `notify.rs` (catalog,

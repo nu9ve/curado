@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-07 · Core `a1453d6`
+
+Pinned nu9ve/core at `a1453d6`: documentation in the shared contracts and a
+clearer error from the icon generator when Pillow or fontTools is missing. No
+change in the app. See [Status](STATUS.md).
+
 ## 2026-12-04 · System notifications at the end of a long action
 
 On macOS, curado can tell you when an import, a re-analysis or a stem

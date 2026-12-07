@@ -53,4 +53,4 @@ Las 13 de curado, y `tests/vectors.rs`, que sintetiza las señales de los vector
 
 ## Quién lo usa
 
-Nadie todavía. curado es la app de origen: cambia su `beat.rs` y su `music.rs` por este crate en un cambio propio. SoundBender lo usaría desde su motor en Rust (`soundbender-core`) en lugar de `TempoAnalysis` y `ChromaAnalysis`, a través de `soundbender-ffi`. Clipper analiza en Python. [Adopción por app](https://github.com/nu9ve/inner-core/blob/main/docs/adoption.md#nu9ve-music).
+Nadie todavía. curado es la app de origen: cambia su `beat.rs` y su `music.rs` por este crate en un cambio propio. SoundBender lo usaría desde su motor en Rust (`soundbender-core`) en lugar de `TempoAnalysis` y `ChromaAnalysis`, a través de `soundbender-ffi`. Clipper analiza en Python. Adopción por app.
