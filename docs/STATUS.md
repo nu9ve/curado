@@ -1,5 +1,30 @@
 # curado status
 
+## Touch voices, Click's Trigger FX view on the RX3, Shift rolls, the view kept · 2026-12-08
+
+Touch units are now voices (ADR-052 amended): four per channel, two on the
+master, so several Trigger FX, grid touches or XY touches play together and
+each release ends only its kind (`fxTouchEnd` kind + 1, 0 all). Snapshot
+`touchKinds` (bit per kind) lights the grid, the Trigger FX pads and the
+waveform chips. While the grid's Click is held the RX3 pads show Trigger FX,
+then return to the chosen mode. Shift layers on the 16 roll pads roll a
+quarter (min 1/16). The last view and list are saved (`curado.view.v1`); a
+device view reopens once that device appears. Shift Up/Down and the
+Biblioteca page use the list shown, a device's playlists and tracks included
+(`parseKeyName` reads its keys).
+
+**Verified.** `cargo test --workspace` (new: two touch kinds at once, ending
+one, four voices full, 0 ends all, argument limits; grid release values),
+clippy, fmt, `bun run check` (new: two held Trigger FX, XY ending its own
+kind, saved view parsing, device playlists in steps and map), `bun run build`,
+`bun run core:check`.
+
+**Not verified.** How stacked touches sound, the RX3 switch with a real Click,
+reopening a device view with the device plugged in late.
+
+**Next.** Try two touches and Click on the Launchpad; if 120 MB of effect
+lines matters, give touch voices shorter lines.
+
 ## The Launchpad's library page and Shift on Up/Down for playlists · 2026-12-08
 
 A seventh page, **Biblioteca** (cyan, shown alone and with a mixer): rows 1–2

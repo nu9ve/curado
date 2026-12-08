@@ -16,7 +16,7 @@ test('pressing harder means more, from a level that is already audible', () => {
   expect(triggerDepth(5)).toBe(1);
 });
 
-test('holding runs it on the touch unit and letting go ends it, with nothing to give back', () => {
+test('holding runs it on the touch unit and letting go ends only that kind', () => {
   const { sent, trigger, send } = setup();
   trigger.press(3, false, false, send);
   expect(sent).toEqual([
@@ -25,8 +25,8 @@ test('holding runs it on the touch unit and letting go ends it, with nothing to 
   ]);
   sent.length = 0;
   trigger.lift(3, send);
-  expect(sent).toEqual([['fxTouchEnd', 0]]);
-  expect(trigger.active()).toBeNull();
+  expect(sent).toEqual([['fxTouchEnd', 4]]);
+  expect(trigger.holds(3)).toBe(false);
 });
 
 test('it never sends a Beat FX unit command', () => {
@@ -43,20 +43,25 @@ test('Shift keeps it until pressed again', () => {
   const { sent, trigger, send } = setup();
   trigger.press(3, true, false, send);
   trigger.lift(3, send);
-  expect(trigger.active()).toBe(3);
+  expect(trigger.latched(3)).toBe(true);
   sent.length = 0;
   trigger.press(3, false, true, send);
-  expect(sent).toEqual([['fxTouchEnd', 0]]);
-  expect(trigger.active()).toBeNull();
+  expect(sent).toEqual([['fxTouchEnd', 4]]);
+  expect(trigger.holds(3)).toBe(false);
 });
 
-test('a second pad while one is held takes over, and lifting the first does not end it', () => {
+test('two pads held at once both play, and each lift ends its own', () => {
   const { sent, trigger, send } = setup();
   trigger.press(3, false, false, send);
   trigger.press(4, false, true, send);
+  expect(trigger.holds(3) && trigger.holds(4)).toBe(true);
   sent.length = 0;
   trigger.lift(3, send);
-  expect(sent).toEqual([]);
+  expect(sent).toEqual([['fxTouchEnd', 4]]);
+  expect(trigger.holds(4)).toBe(true);
   trigger.lift(4, send);
-  expect(sent).toEqual([['fxTouchEnd', 0]]);
+  expect(sent).toEqual([
+    ['fxTouchEnd', 4],
+    ['fxTouchEnd', 5],
+  ]);
 });

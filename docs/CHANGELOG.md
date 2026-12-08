@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-08 · Several touch effects at once, and Click shows them on the RX3
+
+Hold two or more Trigger FX at once and they all sound, on the screen and on
+the Launchpad: each stops when you let go of its own pad. While Click is held
+on the Launchpad, the RX3 pads switch to Trigger FX, lit as they play, and go
+back to cues (or whatever was there) when you let go. Shift on a roll pad
+rolls a quarter as long. curado reopens on the view and playlist you left,
+device memories included, and Shift with Up or Down steps through the
+playlists of the memory you are in instead of the local ones.
+
 ## 2026-12-08 · Browse the library from the Launchpad
 
 A new Launchpad page, **Biblioteca**, picks playlists from its top two rows

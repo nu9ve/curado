@@ -94,7 +94,8 @@ export function xyRelease(mode: XYMode): XYMove[] {
     case 'recycler':
     case 'gate':
     case 'pitch':
-      return [{ kind: 'fxTouchEnd', value: 0 }];
+      // Only its own kind, so a Trigger FX held at the same time plays on.
+      return [{ kind: 'fxTouchEnd', value: BEAT_MODE_KIND[mode]! + 1 }];
     case 'beat':
       return [{ kind: 'beatFxOn', value: 0 }];
     case 'eq':

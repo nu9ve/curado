@@ -131,8 +131,121 @@ pub struct ChannelFx {
     /// depth and one division, kept on each unit's settings (ADR-052).
     pub slots: [BeatFx; FX_SLOTS],
     /// Momentary effects (Trigger FX, a grid touch, Echo Out) play here, so they never take
-    /// the channel's unit or its slots.
-    pub touch: BeatFx,
+    /// the channel's unit or its slots. Several can sound at once.
+    pub touch: Touch,
+}
+/// Touch voices on each music channel: one per pad of a row of four, so held pads all sound.
+pub const TOUCH_VOICES: usize = 4;
+/// The master's touch voices: the XY pad's surfaces and nothing else play there.
+pub const MASTER_TOUCH_VOICES: usize = 2;
+
+/// Momentary effects, each on a voice of its own, chained in voice order. A held kind keeps
+/// its voice; a new kind takes a voice that is off, the one last playing that kind first, so its
+/// tail carries on; with every voice busy, the one started longest ago changes kind. Voices are
+/// made with the engine, never in the callback.
+pub struct Touch {
+    voices: Vec<BeatFx>,
+    /// When each voice started, by a count of starts.
+    started: Vec<u64>,
+    starts: u64,
+}
+impl Touch {
+    pub fn new(sr: u32, voices: usize) -> Self {
+        Self {
+            voices: (0..voices.max(1)).map(|_| BeatFx::new(sr)).collect(),
+            started: vec![0; voices.max(1)],
+            starts: 0,
+        }
+    }
+    /// Starts a kind, or keeps it if it already plays. A new voice takes `from`'s division,
+    /// depth and tempo.
+    pub fn start(&mut self, kind: BeatKind, from: BeatSettings) -> &mut BeatFx {
+        let on = |v: &BeatFx| v.settings().on;
+        let index = self
+            .voices
+            .iter()
+            .position(|v| on(v) && v.settings().kind == kind)
+            .or_else(|| {
+                self.voices
+                    .iter()
+                    .position(|v| !on(v) && v.settings().kind == kind)
+            })
+            .or_else(|| self.voices.iter().position(|v| !on(v)))
+            .unwrap_or_else(|| {
+                (0..self.voices.len())
+                    .min_by_key(|&i| self.started[i])
+                    .unwrap_or(0)
+            });
+        let voice = &mut self.voices[index];
+        let current = voice.settings();
+        if !(current.on && current.kind == kind) {
+            self.starts += 1;
+            self.started[index] = self.starts;
+            let settings = if current.on {
+                BeatSettings { kind, ..current }
+            } else {
+                BeatSettings {
+                    kind,
+                    on: true,
+                    ..from
+                }
+            };
+            voice.set(settings);
+        }
+        &mut self.voices[index]
+    }
+    /// Stops feeding one kind, or every voice with none; what they hold rings out.
+    pub fn end(&mut self, kind: Option<BeatKind>) {
+        for voice in &mut self.voices {
+            let settings = voice.settings();
+            if settings.on && kind.is_none_or(|k| k == settings.kind) {
+                voice.set(BeatSettings {
+                    on: false,
+                    ..settings
+                });
+            }
+        }
+    }
+    /// A change of depth or division reaches every voice.
+    pub fn adjust(&mut self, change: impl Fn(&mut BeatSettings)) {
+        for voice in &mut self.voices {
+            let mut settings = voice.settings();
+            change(&mut settings);
+            voice.set(settings);
+        }
+    }
+    /// The kinds playing now, one bit each.
+    pub fn kinds_on(&self) -> u16 {
+        self.voices
+            .iter()
+            .map(BeatFx::settings)
+            .filter(|s| s.on)
+            .fold(0, |bits, s| bits | 1 << s.kind.index())
+    }
+    /// What the meters show: the voice started last that still plays, or the last started.
+    pub fn shown(&self) -> BeatSettings {
+        let latest = |on: bool| {
+            (0..self.voices.len())
+                .filter(|&i| !on || self.voices[i].settings().on)
+                .max_by_key(|&i| self.started[i])
+        };
+        let index = latest(true).or_else(|| latest(false)).unwrap_or(0);
+        self.voices[index].settings()
+    }
+    pub fn voices(&mut self) -> impl Iterator<Item = &mut BeatFx> {
+        self.voices.iter_mut()
+    }
+    pub fn set_clock(&mut self, track_frames_per_beat: f32, beats: Option<f64>) {
+        for voice in &mut self.voices {
+            voice.set_clock(track_frames_per_beat, beats);
+        }
+    }
+    pub fn process(&mut self, mut input: [f32; 2]) -> [f32; 2] {
+        for voice in &mut self.voices {
+            input = voice.process(input);
+        }
+        input
+    }
 }
 /// Effect slots per music channel.
 pub const FX_SLOTS: usize = 3;
@@ -152,14 +265,14 @@ impl ChannelFx {
                 });
                 unit
             }),
-            touch: BeatFx::new(sr),
+            touch: Touch::new(sr, TOUCH_VOICES),
         }
     }
     /// Every post-fader unit, in signal order, for clocking and switching off.
     pub fn units(&mut self) -> impl Iterator<Item = &mut BeatFx> {
         std::iter::once(&mut self.beat)
             .chain(self.slots.iter_mut())
-            .chain(std::iter::once(&mut self.touch))
+            .chain(self.touch.voices())
     }
 }
 pub struct Effects {

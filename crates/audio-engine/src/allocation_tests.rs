@@ -269,7 +269,7 @@ fn callback_does_not_allocate_or_free_even_when_replacing_clips() {
         }
         render(12);
         for unit in 0..crate::BEAT_UNITS {
-            handle.control(unit, C::TouchEnd).unwrap();
+            handle.control(unit, C::TouchEnd(None)).unwrap();
         }
         render(2);
     }

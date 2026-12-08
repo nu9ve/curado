@@ -1,16 +1,19 @@
 import { expect, test } from 'bun:test';
-import { gridLibrary, libraryMap, MAP_SIZE, nextPlaylist, trackFit } from './grid-library';
-import type { Track } from './types';
+import {
+  gridLibrary,
+  libraryMap,
+  MAP_SIZE,
+  nextPlaylist,
+  parseKeyName,
+  trackFit,
+} from './grid-library';
 
-const track = (id: number, bpm: number | null, tonic: number | null, minor = true) =>
-  ({
-    id,
-    title: `t${id}`,
-    music:
-      bpm === null && tonic === null
-        ? null
-        : { bpm, key: tonic === null ? null : { tonic, minor } },
-  }) as unknown as Track;
+const track = (id: number, bpm: number | null, tonic: number | null, minor = true) => ({
+  id,
+  title: `t${id}`,
+  bpm,
+  key: tonic === null ? null : { tonic, minor },
+});
 const master = { bpm: 124, key: { tonic: 9, minor: true } };
 
 test('a track fits the master by key and tempo, one of them, or neither', () => {
@@ -37,11 +40,21 @@ test('the map pages the list by its size and marks the selected track', () => {
 });
 
 test('playlists light by being there and shown, and step round the ends', () => {
-  const playlists = [{ id: 7 }, { id: 8 }];
-  const view = gridLibrary(playlists, 'playlist:8', [], true, 'key');
+  const playlists = [7, 8];
+  const view = gridLibrary(playlists, 8, [], true, 'key');
   expect(view.playlists.slice(0, 3)).toEqual([1, 2, 0]);
   expect(view.sort).toBe(2);
-  expect(nextPlaylist(playlists, 'playlist:8', 1)).toBe(7);
-  expect(nextPlaylist(playlists, 'all', -1)).toBe(8);
-  expect(nextPlaylist([], 'all', 1)).toBeNull();
+  expect(nextPlaylist(playlists, 8, 1)).toBe(7);
+  expect(nextPlaylist(playlists, null, -1)).toBe(8);
+  expect(nextPlaylist([], null, 1)).toBeNull();
+});
+
+test('keys from a device read in Camelot or by name', () => {
+  expect(parseKeyName('8A')).toEqual({ tonic: 9, minor: true });
+  expect(parseKeyName('Am')).toEqual({ tonic: 9, minor: true });
+  expect(parseKeyName('F#m')).toEqual({ tonic: 6, minor: true });
+  expect(parseKeyName('D♭')).toEqual({ tonic: 1, minor: false });
+  expect(parseKeyName('12B')).toEqual({ tonic: 4, minor: false });
+  expect(parseKeyName('')).toBeNull();
+  expect(parseKeyName('X')).toBeNull();
 });

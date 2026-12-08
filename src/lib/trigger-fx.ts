@@ -9,29 +9,28 @@ export const triggerDepth = (level: number) =>
   Math.round((LOWEST + (1 - LOWEST) * Math.max(0, Math.min(1, level))) * 1000) / 1000;
 
 export function createTrigger() {
-  let active: number | null = null;
-  let latched = false;
-  const finish = (send: Send) => {
-    active = null;
-    latched = false;
-    send('fxTouchEnd', 0);
+  // Several kinds may be held at once: each plays on its own touch voice (ADR-052).
+  const held = new Map<number, boolean>();
+  const finish = (kind: number, send: Send) => {
+    held.delete(kind);
+    send('fxTouchEnd', kind + 1);
   };
   return {
-    active: () => active,
-    latched: () => latched,
-    /** `touching` is whether the engine reports the touch unit on now. */
+    /** Whether this kind was pressed here and not yet lifted or toggled off. */
+    holds: (kind: number) => held.has(kind),
+    latched: (kind: number) => held.get(kind) === true,
+    /** `touching` is whether the engine reports this kind playing now. */
     press(kind: number, latch: boolean, touching: boolean, send: Send) {
-      if (active === kind && latched && touching) {
-        finish(send);
+      if (held.get(kind) === true && touching) {
+        finish(kind, send);
         return;
       }
-      active = kind;
-      latched = latch;
+      held.set(kind, latch);
       send('fxTouch', kind);
       send('fxTouchDepth', triggerDepth(0));
     },
     lift(kind: number, send: Send) {
-      if (active === kind && !latched) finish(send);
+      if (held.get(kind) === false) finish(kind, send);
     },
   };
 }

@@ -36,8 +36,8 @@ import {
   useMasterSound,
   setSessionMode,
 } from './lib/bridge';
-import { gridLibrary, libraryMap, nextPlaylist } from './lib/grid-library';
-import type { MasterSound } from './lib/grid-library';
+import { gridLibrary, libraryMap, nextPlaylist, parseKeyName } from './lib/grid-library';
+import type { MapTrack, MasterSound } from './lib/grid-library';
 import type {
   DeviceExport,
   DeviceInfo,
@@ -107,7 +107,13 @@ import { deviceValue, libraryValue, nextSort, sortTracks } from './lib/sorting';
 import type { SortColumn } from './lib/sorting';
 import { TrackInfo } from './components/TrackInfo';
 import { BeatFxPanel, ColorFxPanel, FxSlotsPanel } from './components/Performance';
-import { clampSplit, DEFAULT_WORKSPACE, useWorkspace } from './lib/workspace';
+import {
+  clampSplit,
+  DEFAULT_WORKSPACE,
+  readSavedView,
+  saveView,
+  useWorkspace,
+} from './lib/workspace';
 import type { SidePanel, Workspace } from './lib/workspace';
 
 export default function App() {
@@ -121,10 +127,17 @@ export default function App() {
     collections: [],
     banks: [],
   });
-  const [view, setView] = useState('all');
+  // The last list opened comes back; one on a device waits for that device to appear.
+  const [view, setView] = useState(() => {
+    const saved = readSavedView();
+    return saved && !parseDeviceView(saved.view) ? saved.view : 'all';
+  });
+  const pendingView = useRef(readSavedView());
   const mode = useMode();
   const [keys, setKeys] = useState(DEFAULT_KEYS);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(() =>
+    parseDeviceView(readSavedView()?.view ?? '') ? null : (readSavedView()?.selected ?? null),
+  );
   const [settings, setSettings] = useState(false);
   const [mini, setMini] = useState(false);
   const [helpExpanded, setHelpExpanded] = useState(false);
@@ -322,6 +335,28 @@ export default function App() {
   const [deviceLibraries, setDeviceLibraries] = useState<Record<string, DeviceExport>>({});
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [deviceSelected, setDeviceSelected] = useState<number | null>(null);
+  // A list saved on a device opens once that device is plugged in, unless another was chosen.
+  useEffect(() => {
+    const saved = pendingView.current;
+    const onDevice = saved && parseDeviceView(saved.view);
+    if (!saved || !onDevice) {
+      pendingView.current = null;
+      return;
+    }
+    if (view !== 'all') {
+      pendingView.current = null;
+      return;
+    }
+    if (devices.some((d) => d.id === onDevice.device)) {
+      pendingView.current = null;
+      setView(saved.view);
+      setDeviceSelected(saved.selected);
+    }
+  }, [devices, view]);
+  useEffect(() => {
+    if (pendingView.current || view === 'web') return;
+    saveView({ view, selected: parseDeviceView(view) ? deviceSelected : selected });
+  }, [view, selected, deviceSelected]);
   // Listed on opening each device, so a drive exported again while plugged in is picked up.
   const openDevice = activeDevice?.rekordbox ? activeDevice.id : null;
   useEffect(() => {
@@ -623,8 +658,23 @@ export default function App() {
     (onDevice ? setDeviceSelected : setSelected)(listed[next]);
   };
   /** The local list as the panel orders it, for the grid's map: device lists have no map. */
-  const listedTracks = (): Track[] => {
-    if (deviceView) return [];
+  /** The open list as the panel orders it, from the library or the open device, for the map. */
+  const listedTracks = (): MapTrack[] => {
+    if (deviceView) {
+      if (!openedLibrary) return [];
+      const byId = new Map(openedLibrary.tracks.map((t) => [t.id, t]));
+      const ids =
+        listOrder.current ??
+        sortTracks(
+          tracksInSection(openedLibrary.tracks, openedLibrary.playlists, deviceView.section),
+          workspace.sort,
+          deviceValue,
+        ).map((t) => t.id);
+      return ids.flatMap((id) => {
+        const t = byId.get(id);
+        return t ? [{ id, title: t.title, bpm: t.bpm || null, key: parseKeyName(t.key) }] : [];
+      });
+    }
     const byId = new Map(localLibrary.tracks.map((t) => [t.id, t]));
     const active = library.playlists.find((p) => `playlist:${p.id}` === view);
     const collection = library.collections.find((c) => `collection:${c.id}` === view);
@@ -641,13 +691,31 @@ export default function App() {
         workspace.sort,
         libraryValue,
       ).map((t) => t.id);
-    return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+    return ids.flatMap((id) => {
+      const t = byId.get(id);
+      return t
+        ? [{ id, title: t.title, bpm: t.music?.bpm ?? null, key: t.music?.key ?? null }]
+        : [];
+    });
   };
+  /** The open source's playlists, in its order, and the one shown: the library's or the device's. */
+  const sourcePlaylists = deviceView
+    ? deviceRows.filter(({ node }) => !node.folder).map(({ node }) => node)
+    : library.playlists;
+  const shownPlaylist = deviceView
+    ? deviceView.section.kind === 'playlist'
+      ? deviceView.section.id
+      : null
+    : (library.playlists.find((p) => `playlist:${p.id}` === view)?.id ?? null);
+  const playlistIds = sourcePlaylists.map((p) => p.id);
+  const chosen = deviceView ? deviceSelected : selected;
   const master: MasterSound = JSON.parse(masterKey);
-  const map = libraryMap(listedTracks(), selected, fitOnly, master);
+  const listed = listedTracks();
+  const map = libraryMap(listed, chosen, fitOnly, master);
+  const mapTitles = map.ids.map((id) => listed.find((t) => t.id === id)?.title ?? '');
   const gridView = gridLibrary(
-    library.playlists,
-    view,
+    playlistIds,
+    shownPlaylist,
     map.codes,
     fitOnly,
     workspace.sort?.column ?? null,
@@ -659,15 +727,17 @@ export default function App() {
   }, [gridViewKey]);
   const showPlaylist = (id: number | null | undefined) => {
     if (id == null) return;
-    setView(`playlist:${id}`);
-    notify(library.playlists.find((p) => p.id === id)?.name ?? '');
+    setView(
+      deviceView ? deviceViewId(deviceView.device, { kind: 'playlist', id }) : `playlist:${id}`,
+    );
+    notify(sourcePlaylists.find((p) => p.id === id)?.name ?? '');
   };
   const libraryKey = (kind: string, slot: number, value: number) => {
-    if (kind === 'playlistMove') showPlaylist(nextPlaylist(library.playlists, view, value));
-    else if (kind === 'playlistPick') showPlaylist(library.playlists[value]?.id);
+    if (kind === 'playlistMove') showPlaylist(nextPlaylist(playlistIds, shownPlaylist, value));
+    else if (kind === 'playlistPick') showPlaylist(playlistIds[value]);
     else if (kind === 'listPick') {
       const id = map.ids[value];
-      if (id !== undefined) setSelected(id);
+      if (id !== undefined) (deviceView ? setDeviceSelected : setSelected)(id);
     } else if (kind === 'listTop') browseBy(-1e9);
     else if (kind === 'listCompatible') setFitOnly((on) => !on);
     else if (kind === 'listSort') {
@@ -676,13 +746,14 @@ export default function App() {
         sort: workspace.sort?.column === column ? null : { column, descending: false },
       });
     } else if (kind === 'listLoadSync') {
-      if (selected === null || deviceView) return;
-      void load(slot, selected).then(() => control(slot, 'sync', 1).catch(onError));
+      if (chosen === null) return;
+      const loading = deviceView ? loadDeviceTrack(slot, chosen) : load(slot, chosen);
+      void loading?.then(() => control(slot, 'sync', 1).catch(onError));
     }
   };
   const loadDeviceTrack = (slot: number, track: number) => {
     if (!activeDevice) return;
-    void loadWith(slot, () =>
+    return loadWith(slot, () =>
       call<number | null>('device_load_track', { slot, device: activeDevice.id, track }),
     );
   };
@@ -1067,9 +1138,8 @@ export default function App() {
           ) : mode === 'mix' ? (
             <MixView
               library={library}
-              mapTracks={map.ids.map(
-                (id) => localLibrary.tracks.find((t) => t.id === id)?.title ?? '',
-              )}
+              mapTracks={mapTitles}
+              gridPlaylists={sourcePlaylists.map((p) => p.name)}
               keys={keys}
               onError={onError}
               loading={loading}
@@ -1242,6 +1312,7 @@ function NavItem({
 function MixView({
   library,
   mapTracks,
+  gridPlaylists,
   keys,
   onError,
   loading,
@@ -1264,6 +1335,8 @@ function MixView({
   library: LibraryData;
   /** What each pad of the grid's library map holds. */
   mapTracks: string[];
+  /** The names of the playlists the library page's pads take, from the open source. */
+  gridPlaylists: string[];
   keys: KeyBinding[];
   onError: (e: unknown) => void;
   loading: number[];
@@ -1619,7 +1692,7 @@ function MixView({
                 <KeyboardGuide keys={keys} onTrigger={onTrigger} />
               )}
               {workspace.panel === 'midi' && (
-                <MidiGuide playlists={library.playlists.map((p) => p.name)} mapTracks={mapTracks} />
+                <MidiGuide playlists={gridPlaylists} mapTracks={mapTracks} />
               )}
             </div>
           </aside>

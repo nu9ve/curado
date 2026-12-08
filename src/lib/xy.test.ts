@@ -28,7 +28,7 @@ test('every value a point sets is one the engine accepts', () => {
     beatFxBeats: [0.0625, 32],
     beatFxOn: [0, 1],
     fxTouch: [0, 15],
-    fxTouchEnd: [0, 0],
+    fxTouchEnd: [0, 16],
     fxTouchDepth: [0, 1],
     fxTouchBeats: [0.0625, 32],
     low: [0, 2],
@@ -72,7 +72,7 @@ test('the new surfaces play their effect on the touch unit and let go of it', ()
     const moves = xyMoves(mode, 0.5, 0.5);
     expect(moves[0]).toEqual({ kind: 'fxTouch', value: kind });
     expect(moves.every((m) => m.kind.startsWith('fxTouch'))).toBe(true);
-    expect(xyRelease(mode)).toEqual([{ kind: 'fxTouchEnd', value: 0 }]);
+    expect(xyRelease(mode)).toEqual([{ kind: 'fxTouchEnd', value: kind + 1 }]);
     expect(usesBeatFx(mode) && usesTouch(mode)).toBe(true);
   }
   // BEAT FX stays the dial's own effect, on its unit.

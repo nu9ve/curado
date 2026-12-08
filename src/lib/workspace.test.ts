@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test';
-import { clampSplit, DEFAULT_WORKSPACE, MAX_SPLIT, MIN_SPLIT, parseWorkspace } from './workspace';
+import {
+  clampSplit,
+  DEFAULT_WORKSPACE,
+  MAX_SPLIT,
+  MIN_SPLIT,
+  parseSavedView,
+  parseWorkspace,
+} from './workspace';
 
 test('a stored workspace survives bad or partial data field by field', () => {
   for (const text of [null, undefined, '', 'not json', '3', 'null'])
@@ -26,4 +33,17 @@ test('deck displays default to Camelot and remember the alternate notation', () 
 test('mixing starts with the rail and listening with the full sidebar', () => {
   expect(DEFAULT_WORKSPACE.railMix).toBe(true);
   expect(DEFAULT_WORKSPACE.railPlayer).toBe(false);
+});
+
+test('the saved list reads back, and anything else is no list', () => {
+  expect(parseSavedView('{"view":"playlist:3","selected":12}')).toEqual({
+    view: 'playlist:3',
+    selected: 12,
+  });
+  expect(parseSavedView('{"view":"device:USB:playlist:4","selected":"x"}')).toEqual({
+    view: 'device:USB:playlist:4',
+    selected: null,
+  });
+  for (const text of [null, '', 'nope', '{"view":""}', '{"view":3}', '[]'])
+    expect(parseSavedView(text)).toBeNull();
 });

@@ -1653,12 +1653,33 @@ fn a_touch_plays_on_its_own_and_leaves_the_unit_and_slots_as_they_were() {
         (3, true, 0.3)
     );
     assert!(s.fx_slots[0].slots[0].on && s.fx_slots[0].slots[0].kind == 1);
-    // A second press while held changes the kind and keeps what was set.
+    // A second kind while held sounds with the first, and the depth reaches both.
     h.control(0, Control::TouchFx(6)).unwrap();
+    h.control(0, Control::TouchDepth(1.)).unwrap();
     render(&mut r, 512);
     let s = h.snapshot();
     assert_eq!((s.touch_fx[0].kind, s.touch_fx[0].depth), (6, 1.));
-    h.control(0, Control::TouchEnd).unwrap();
+    assert_eq!(s.touch_kinds[0], 1 << 7 | 1 << 6);
+    // The same kind again keeps its voice.
+    h.control(0, Control::TouchFx(7)).unwrap();
+    render(&mut r, 512);
+    assert_eq!(h.snapshot().touch_kinds[0], 1 << 7 | 1 << 6);
+    // Letting go of one leaves the other sounding.
+    h.control(0, Control::TouchEnd(Some(7))).unwrap();
+    render(&mut r, 512);
+    let s = h.snapshot();
+    assert_eq!(s.touch_kinds[0], 1 << 6);
+    assert!(s.touch_fx[0].on && s.touch_fx[0].kind == 6);
+    // Four kinds fill the voices; a fifth takes the one started longest ago.
+    for kind in [1, 14, 15, 3] {
+        h.control(0, Control::TouchFx(kind)).unwrap();
+    }
+    render(&mut r, 512);
+    assert_eq!(
+        h.snapshot().touch_kinds[0],
+        1 << 1 | 1 << 14 | 1 << 15 | 1 << 3
+    );
+    h.control(0, Control::TouchEnd(None)).unwrap();
     render(&mut r, 4800);
     let s = h.snapshot();
     assert!(!s.touch_fx[0].on);
@@ -1681,7 +1702,7 @@ fn the_master_has_a_touch_of_its_own() {
     assert!(gated_share(&render(&mut r, SR as usize)) > 0.25);
     let s = h.snapshot();
     assert!(s.touch_fx[2].on && !s.beat_fx[2].on && s.beat_fx[2].kind == 4);
-    h.control(MASTER_UNIT, Control::TouchEnd).unwrap();
+    h.control(MASTER_UNIT, Control::TouchEnd(None)).unwrap();
     render(&mut r, 4800);
     assert!(gated_share(&render(&mut r, SR as usize)) < 0.01);
 }
@@ -1716,9 +1737,13 @@ fn slot_and_touch_actions_are_checked() {
     assert!(rejected(3, "fxTouch", 8.), "a sample has no touch");
     assert!(rejected(0, "fxTouch", 1.5));
     assert!(!rejected(2, "fxTouchEnd", 0.));
+    // A kind plus one ends that kind alone; anything else is refused.
+    assert!(!rejected(0, "fxTouchEnd", 16.));
+    assert!(rejected(0, "fxTouchEnd", 17.));
+    assert!(rejected(0, "fxTouchEnd", 1.5));
     assert!(rejected(0, "fxTouchDepth", -0.1));
     assert!(rejected(0, "fxTouchBeats", 3.));
     assert!(h.control(0, Control::FxSlotOn(3, true)).is_err());
     assert!(h.control(2, Control::FxSlotsDepth(0.5)).is_err());
-    assert!(h.control(3, Control::TouchEnd).is_err());
+    assert!(h.control(3, Control::TouchEnd(None)).is_err());
 }

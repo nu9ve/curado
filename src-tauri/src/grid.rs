@@ -240,8 +240,8 @@ pub struct View {
     pub beat_kind: [u8; 3],
     pub beat_beats: [f32; 3],
     pub beat_depth: [f32; 3],
-    /// The touch unit's kind while it plays: A, B and master.
-    pub touch: [Option<u8>; 3],
+    /// The kinds the touch voices play, one bit per kind: A, B and master.
+    pub touch: [u16; 3],
     /// curado is in mix mode, not player.
     pub mix: bool,
     pub library: LibraryView,
@@ -301,7 +301,7 @@ impl View {
             beat_beats: std::array::from_fn(|u| unit(u).map_or(0., |f| f.beats)),
             beat_depth: std::array::from_fn(|u| unit(u).map_or(0., |f| f.depth)),
             library: LibraryView::default(),
-            touch: std::array::from_fn(|u| s.touch_fx.get(u).filter(|f| f.on).map(|f| f.kind)),
+            touch: std::array::from_fn(|u| s.touch_kinds.get(u).copied().unwrap_or(0)),
             mix,
         }
     }
@@ -380,7 +380,9 @@ pub fn state_of(m: &GridMapping, view: &View, held: bool) -> ActionState {
         "transpose" => deck.is_some_and(|d| f64::from(d.semitones) == a.value),
         "colorFx" => deck.is_some_and(|d| f64::from(d.color_fx) == a.value),
         "beatFxOn" => view.beat_fx[unit],
-        grid::BEAT_TOUCH | "fxTouch" => view.touch[unit].is_some_and(|k| f64::from(k) == a.value),
+        grid::BEAT_TOUCH | "fxTouch" => {
+            a.value >= 0. && a.value < 16. && view.touch[unit] & (1 << a.value as u16) != 0
+        }
         "beatFx" => f64::from(view.beat_kind[unit]) == a.value,
         "beatFxBeats" => (f64::from(view.beat_beats[unit]) - a.value).abs() < 1e-6,
         "masterCue" => view.cue_master,
@@ -1518,13 +1520,14 @@ fn engine(action: &PresetAction, value: f64) -> Action {
 }
 
 fn release(action: &PresetAction, app: &AppState, error: &mut Option<String>) {
-    let end = match action.kind.as_str() {
-        "roll" => "rollEnd",
-        "releaseFx" => "releaseEnd",
-        grid::BEAT_TOUCH | "fxTouch" => "fxTouchEnd",
+    // A touch pad ends only its own kind, so other held touches play on.
+    let (end, value) = match action.kind.as_str() {
+        "roll" => ("rollEnd", 0.),
+        "releaseFx" => ("releaseEnd", 0.),
+        grid::BEAT_TOUCH | "fxTouch" => ("fxTouchEnd", action.value + 1.),
         _ => return,
     };
-    if let Err(e) = app.action(engine(action, 0.).with_kind(end)) {
+    if let Err(e) = app.action(engine(action, value).with_kind(end)) {
         *error = Some(e);
     }
 }
@@ -1698,7 +1701,9 @@ mod tests {
                         let sent: &[(&str, f64)] = match action.kind.as_str() {
                             grid::LOOP_MOVE => &[("beatJump", 4.), ("beatJump", -64.)],
                             grid::TEMPO_RESET => &[("rate", 1.)],
-                            grid::BEAT_TOUCH => &[("fxTouch", action.value), ("fxTouchEnd", 0.)],
+                            grid::BEAT_TOUCH => {
+                                &[("fxTouch", action.value), ("fxTouchEnd", action.value + 1.)]
+                            }
                             _ => &[],
                         };
                         if !sent.is_empty() {
@@ -1714,13 +1719,13 @@ mod tests {
                         };
                         let a = engine(action, value);
                         assert!(a.validate().is_ok(), "{} {a:?}", m.control);
-                        if let Some(end) = match action.kind.as_str() {
-                            "roll" => Some("rollEnd"),
-                            "fxTouch" => Some("fxTouchEnd"),
-                            "releaseFx" => Some("releaseEnd"),
+                        if let Some((end, v)) = match action.kind.as_str() {
+                            "roll" => Some(("rollEnd", 0.)),
+                            "fxTouch" => Some(("fxTouchEnd", action.value + 1.)),
+                            "releaseFx" => Some(("releaseEnd", 0.)),
                             _ => None,
                         } {
-                            assert!(engine(action, 0.).with_kind(end).validate().is_ok());
+                            assert!(engine(action, v).with_kind(end).validate().is_ok());
                         }
                     }
                 }

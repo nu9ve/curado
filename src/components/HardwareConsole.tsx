@@ -10,7 +10,7 @@ import {
 } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Play, Pause } from 'lucide-react';
-import { control, parameter, useDevices, useSnapshot } from '../lib/bridge';
+import { control, parameter, useDevices, useGrid, useSnapshot } from '../lib/bridge';
 import { actionKey, useHud } from '../lib/feedback';
 import { tr } from '../lib/language';
 import { consoleScale } from '../lib/console-fit';
@@ -476,7 +476,11 @@ function RxDeck({
   const readoutId = useId();
   const tone = index ? 'b' : 'a';
   const empty = !track || loading;
-  const [padMode, setPadMode] = useState<PadMode>('cue');
+  const [chosenMode, setPadMode] = useState<PadMode>('cue');
+  // While the grid's Click is held the pads show Trigger FX, what Click plays there; letting go
+  // brings back whatever was chosen.
+  const clickHeld = !!useGrid()?.clickHeld;
+  const padMode: PadMode = clickHeld ? 'trigger' : chosenMode;
   const [vinyl, setVinyl] = useState(true);
   const [sensitivity, setSensitivity] = useState(1);
   const [shift, setShift] = useState(false);

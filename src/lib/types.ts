@@ -396,6 +396,8 @@ export interface Audio {
   fxSlots?: FxSlotsState[];
   /** What a held effect is doing on channel A, channel B and the master. */
   touchFx?: BeatFxState[];
+  /** The kinds the touch voices play now, one bit per kind: A, B and master. */
+  touchKinds?: number[];
   sampler: number;
   autoGain: boolean;
   crossfaderCurve: number;

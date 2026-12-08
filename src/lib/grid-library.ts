@@ -1,5 +1,33 @@
 import { harmony, outputBpm, transposeKey } from './music';
-import type { MusicalKey, Slot, Track } from './types';
+import type { MusicalKey, Slot } from './types';
+
+/** What the map needs of a track, from the library or from a device. */
+export interface MapTrack {
+  id: number;
+  title: string;
+  bpm: number | null;
+  key: MusicalKey | null;
+}
+
+const MAJOR = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1];
+const MINOR = [5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10];
+const NOTE_NAMES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+/** A key as a device's export writes it: Camelot (`8A`) or a note name (`Am`, `F#m`, `D♭`). */
+export function parseKeyName(text: string | null | undefined): MusicalKey | null {
+  const name = text?.trim().replace('♯', '#').replace('♭', 'b') ?? '';
+  const camelot = /^(\d{1,2})([AB])$/i.exec(name);
+  if (camelot) {
+    const number = Number(camelot[1]);
+    const minor = camelot[2].toUpperCase() === 'A';
+    const tonic = (minor ? MINOR : MAJOR).indexOf(number);
+    return tonic < 0 ? null : { tonic, minor };
+  }
+  const note = /^([A-G])([#b]?)(m|min|minor)?$/i.exec(name);
+  if (!note) return null;
+  const base = NOTE_NAMES[note[1].toUpperCase()];
+  const shift = note[2] === '#' ? 1 : note[2] === 'b' ? -1 : 0;
+  return { tonic: (base + shift + 12) % 12, minor: !!note[3] };
+}
 
 /** How many tracks the library page's map shows, and playlists it reaches with Shift. */
 export const MAP_SIZE = 32;
@@ -24,13 +52,13 @@ export function masterSound(slot: Slot | undefined): MasterSound {
  * How a track fits the master deck, as the grid codes it: 1 not known, 2 key and tempo fit,
  * 3 one of them does, 4 neither. A tempo at double or half also fits.
  */
-export function trackFit(track: Track, master: MasterSound): 1 | 2 | 3 | 4 {
-  const bpm = track.music?.bpm ?? null;
+export function trackFit(track: Pick<MapTrack, 'bpm' | 'key'>, master: MasterSound): 1 | 2 | 3 | 4 {
+  const bpm = track.bpm || null;
   const tempo =
     bpm && master.bpm
       ? [1, 2, 0.5].some((k) => Math.abs((bpm * k) / master.bpm! - 1) <= TEMPO_FIT)
       : null;
-  const match = harmony(track.music?.key ?? null, master.key);
+  const match = harmony(track.key, master.key);
   const key = match === null ? null : match !== 'clash';
   const known = [tempo, key].filter((v) => v !== null);
   if (!known.length) return 1;
@@ -44,7 +72,7 @@ export function trackFit(track: Track, master: MasterSound): 1 | 2 | 3 | 4 {
  * `MAP_SIZE` so a press does not move the page under the hand.
  */
 export function libraryMap(
-  list: Track[],
+  list: MapTrack[],
   selected: number | null,
   fitOnly: boolean,
   master: MasterSound,
@@ -71,8 +99,8 @@ export interface GridLibrary {
   sort: number;
 }
 export function gridLibrary(
-  playlists: { id: number }[],
-  view: string,
+  playlists: number[],
+  current: number | null,
   codes: number[],
   fitOnly: boolean,
   sort: string | null,
@@ -80,8 +108,8 @@ export function gridLibrary(
   return {
     playlists: Array.from({ length: PLAYLIST_PADS }, (_, i) => {
       const playlist = playlists[i];
-      if (!playlist) return 0;
-      return view === `playlist:${playlist.id}` ? 2 : 1;
+      if (playlist === undefined) return 0;
+      return playlist === current ? 2 : 1;
     }),
     tracks: codes,
     compatible: fitOnly,
@@ -89,10 +117,13 @@ export function gridLibrary(
   };
 }
 
-/** The playlist one step away from the one shown, round the ends; from elsewhere, the first or last. */
-export function nextPlaylist(playlists: { id: number }[], view: string, delta: number) {
+/**
+ * The playlist one step away from the one shown, round the ends; from elsewhere, the first or
+ * last. The list is the open source's own: the library's, or the device's.
+ */
+export function nextPlaylist(playlists: number[], current: number | null, delta: number) {
   if (!playlists.length) return null;
-  const at = playlists.findIndex((p) => view === `playlist:${p.id}`);
-  if (at < 0) return playlists[delta > 0 ? 0 : playlists.length - 1].id;
-  return playlists[(at + delta + playlists.length) % playlists.length].id;
+  const at = current === null ? -1 : playlists.indexOf(current);
+  if (at < 0) return playlists[delta > 0 ? 0 : playlists.length - 1];
+  return playlists[(at + delta + playlists.length) % playlists.length];
 }

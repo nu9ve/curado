@@ -37,12 +37,15 @@ let grid: GridStatus | undefined;
 export function useGrid() {
   return useSyncExternalStore(subscribe, () => grid);
 }
-/** The kind a unit's touch effect is playing, or -1: a number, so a pad redraws only when it changes. */
-export function useTouchKind(unit: number) {
-  return useSyncExternalStore(subscribe, () => {
-    const touch = snapshot.audio?.touchFx?.[unit];
-    return touch?.on ? touch.kind : -1;
-  });
+/** The kinds a unit's touch voices play, one bit per kind: a number, so a pad redraws only when it changes. */
+export function useTouchKinds(unit: number) {
+  return useSyncExternalStore(subscribe, () => touchKinds(snapshot.audio, unit));
+}
+export function touchKinds(audio: AppSnapshot['audio'], unit: number): number {
+  const kinds = audio?.touchKinds?.[unit];
+  if (kinds !== undefined) return kinds;
+  const touch = audio?.touchFx?.[unit];
+  return touch?.on ? 1 << touch.kind : 0;
 }
 /**
  * What sounds on a channel besides the track, as `where:kind` joined by spaces: its touch effect,
@@ -54,8 +57,8 @@ export function useActiveFx(deck: number) {
 export function activeFx(audio: AppSnapshot['audio'], deck: number): string {
   if (!audio) return '';
   const parts: string[] = [];
-  const touch = audio.touchFx?.[deck];
-  if (touch?.on) parts.push(`touch:${touch.kind}`);
+  const kinds = touchKinds(audio, deck);
+  for (let kind = 0; kind < 16; kind++) if (kinds & (1 << kind)) parts.push(`touch:${kind}`);
   audio.fxSlots?.[deck]?.slots.forEach((slot, i) => {
     if (slot.on) parts.push(`fx${i + 1}:${slot.kind}`);
   });

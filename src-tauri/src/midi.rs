@@ -827,7 +827,13 @@ impl Midi {
         }
         if !pressed {
             if let Some(release) = release {
-                self.send(app, state, slot, release, 0.);
+                // A touch ends only its own kind, so other held touches play on.
+                let value = if kind == "fxTouch" {
+                    b.action.value + 1.
+                } else {
+                    0.
+                };
+                self.send(app, state, slot, release, value);
             }
             return;
         }

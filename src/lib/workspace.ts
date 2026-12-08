@@ -106,3 +106,38 @@ export function useWorkspace(): [Workspace, (change: Partial<Workspace>) => void
   }, []);
   return [workspace, update];
 }
+
+/** The list last open and its selection, so curado opens where it was left. */
+export interface SavedView {
+  view: string;
+  selected: number | null;
+}
+const viewKey = 'curado.view.v1';
+export function parseSavedView(text: string | null | undefined): SavedView | null {
+  try {
+    const saved: unknown = JSON.parse(text ?? 'null');
+    if (!saved || typeof saved !== 'object') return null;
+    const { view, selected } = saved as Partial<SavedView>;
+    if (typeof view !== 'string' || !view || view.length > 400) return null;
+    return {
+      view,
+      selected: typeof selected === 'number' && Number.isInteger(selected) ? selected : null,
+    };
+  } catch {
+    return null;
+  }
+}
+export function readSavedView(): SavedView | null {
+  try {
+    return parseSavedView(globalThis.localStorage?.getItem(viewKey));
+  } catch {
+    return null;
+  }
+}
+export function saveView(view: SavedView) {
+  try {
+    globalThis.localStorage?.setItem(viewKey, JSON.stringify(view));
+  } catch {
+    // Storage can be blocked by the WebView; the next launch opens on the whole library.
+  }
+}
