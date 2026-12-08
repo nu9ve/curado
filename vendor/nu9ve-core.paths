@@ -28,3 +28,7 @@ data/commands-examples-v1.json
 scripts/commands-examples.py
 rust/nu9ve-notify
 data/notify-vectors-v1.json
+rust/nu9ve-stems
+python/nu9ve-stems-worker
+contracts/nu9ve-stems-worker-v1.md
+data/stems-worker-examples-v1.json
