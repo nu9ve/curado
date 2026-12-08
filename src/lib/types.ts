@@ -249,6 +249,7 @@ export interface GridStatus {
   pads?: GridPad[];
   shift?: string | null;
   delete?: string | null;
+  click?: string | null;
   pageControls?: string[];
 }
 export type GridColor =
@@ -260,6 +261,8 @@ export interface GridLayer {
   color: GridColor | null;
   /** A relative move, a part of the travel, instead of setting the position. */
   step?: number | null;
+  /** The step goes toward the pad's place, up or down. */
+  toward?: boolean;
 }
 /** One control of the grid's shown page, on a 10 × 10 frame (pads are rows/columns 1–8). */
 export interface GridPad {
@@ -274,6 +277,7 @@ export interface GridPad {
   position: number | null;
   shift: GridLayer | null;
   delete: GridLayer | null;
+  click?: GridLayer | null;
 }
 export interface MidiState {
   connected: string | null;

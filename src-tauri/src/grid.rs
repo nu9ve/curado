@@ -6,7 +6,7 @@ use crate::midi::PresetInit;
 use crate::{session, AppState};
 use crossbeam_queue::ArrayQueue;
 use curado_audio::{Action, Snapshot};
-use curado_midi::grid::{self, GridMapping, GridPreset, Show};
+use curado_midi::grid::{self, GridMapping, GridPreset, Layer, Mods, Show};
 use curado_midi::message::{Kind, Message};
 use curado_midi::preset::PresetAction;
 use curado_midi::{ActionState, Color, Light, LightBoard};
@@ -19,6 +19,8 @@ use std::sync::{atomic::Ordering::Acquire, Arc};
 const SCAN_MS: u64 = 2000;
 /// Lights follow the engine at 25 frames a second, and at once after a press.
 const PAINT_MS: u64 = 40;
+/// How long the ports stay open after the last blackout when curado quits.
+const SHUTDOWN_DRAIN: std::time::Duration = std::time::Duration::from_millis(80);
 /// The interface's copy of the grid's state is refreshed as often as the lights.
 pub const STATUS_MS: u64 = PAINT_MS;
 
@@ -47,6 +49,7 @@ pub struct GridPad {
     pub position: Option<f64>,
     pub shift: Option<GridLayer>,
     pub delete: Option<GridLayer>,
+    pub click: Option<GridLayer>,
 }
 
 #[derive(Clone, Serialize, PartialEq, Debug)]
@@ -58,6 +61,8 @@ pub struct GridLayer {
     pub color: Option<&'static str>,
     /// A relative move, as a part of the travel, instead of setting the position.
     pub step: Option<f64>,
+    /// The move goes toward the pad's position.
+    pub toward: bool,
 }
 
 /// Where a control sits on the 10 × 10 frame of a Launchpad Pro.
@@ -77,13 +82,14 @@ fn place(control: &str) -> Option<(u8, u8)> {
 
 /// The shown page's controls, the grid's own buttons included.
 pub fn pads(preset: &GridPreset, page: Option<usize>, provided: &BTreeSet<String>) -> Vec<GridPad> {
-    let layer = |action: &Option<PresetAction>, color: Option<Color>, step: Option<f64>| {
-        action.as_ref().map(|a| GridLayer {
-            kind: a.kind.clone(),
-            slot: a.slot,
-            value: a.value,
-            color: color.map(Color::name),
-            step,
+    let layer = |layer: &Option<Layer>| {
+        layer.as_ref().map(|l| GridLayer {
+            kind: l.action.kind.clone(),
+            slot: l.action.slot,
+            value: l.action.value,
+            color: l.color.map(Color::name),
+            step: l.step.map(|s| s.by),
+            toward: l.step.is_some_and(|s| s.toward),
         })
     };
     let mut out: Vec<GridPad> = preset
@@ -100,8 +106,9 @@ pub fn pads(preset: &GridPreset, page: Option<usize>, provided: &BTreeSet<String
                 slot: m.action.slot,
                 value: m.action.value,
                 position: m.position,
-                shift: layer(&m.shift, m.shift_color, m.shift_step),
-                delete: layer(&m.delete, m.delete_color, m.delete_step),
+                shift: layer(&m.shift),
+                delete: layer(&m.delete),
+                click: layer(&m.click),
             })
         })
         .collect();
@@ -126,6 +133,7 @@ pub struct GridStatus {
     pub pads: Vec<GridPad>,
     pub shift: Option<String>,
     pub delete: Option<String>,
+    pub click: Option<String>,
     pub page_controls: Vec<String>,
 }
 
@@ -321,6 +329,7 @@ pub fn state_of(m: &GridMapping, view: &View, held: bool) -> ActionState {
         "transpose" => deck.is_some_and(|d| f64::from(d.semitones) == a.value),
         "colorFx" => deck.is_some_and(|d| f64::from(d.color_fx) == a.value),
         "beatFxOn" => view.beat_fx[unit],
+        grid::BEAT_TOUCH => view.beat_fx[unit] && f64::from(view.beat_kind[unit]) == a.value,
         "beatFx" => f64::from(view.beat_kind[unit]) == a.value,
         "beatFxBeats" => (f64::from(view.beat_beats[unit]) - a.value).abs() < 1e-6,
         "masterCue" => view.cue_master,
@@ -351,12 +360,23 @@ pub fn lights(
     provided: &BTreeSet<String>,
     view: &View,
     held: &HashMap<String, PresetAction>,
-    modifiers: (bool, bool),
+    mods: Mods,
 ) -> BTreeMap<String, Light> {
     let mut out = BTreeMap::new();
     for m in preset.layer(page, provided) {
-        let state = state_of(m, view, held.contains_key(&m.control));
-        let color = match (m.color_with(modifiers.0, modifiers.1), state) {
+        let held = held.contains_key(&m.control);
+        // Under a modifier, a layer that does something else lights for what it does; a layer
+        // that steps the same control keeps the control's state.
+        let layered = m.layer(mods).is_some_and(|l| l.step.is_none());
+        let state = if layered {
+            let mut other = m.clone();
+            other.action = m.pressed(mods).clone();
+            other.position = None;
+            state_of(&other, view, held)
+        } else {
+            state_of(m, view, held)
+        };
+        let color = match (m.color_with(mods), state) {
             (Some(layer), _) => layer,
             (None, ActionState::Available) => m.idle.unwrap_or(m.color),
             (None, _) => m.color,
@@ -373,8 +393,11 @@ pub fn lights(
             color,
         )
     };
-    out.insert(preset.shift.clone(), modifier(modifiers.0, Color::White));
-    out.insert(preset.delete.clone(), modifier(modifiers.1, Color::Red));
+    out.insert(preset.shift.clone(), modifier(mods.shift, Color::White));
+    out.insert(preset.delete.clone(), modifier(mods.delete, Color::Red));
+    if let Some(click) = &preset.click {
+        out.insert(click.clone(), modifier(mods.click, Color::Blue));
+    }
     for (button, index) in preset
         .page_controls
         .iter()
@@ -412,9 +435,20 @@ pub fn position_value(kind: &str, position: f64, show: Show, now: Option<f32>) -
     }
 }
 
-/// Where a relative move takes a control: a part of its travel from where it is.
-pub fn stepped(step: f64, now: Option<f32>) -> f64 {
-    (now.map_or(0.5, f64::from) + step).clamp(0., 1.)
+/// Where a relative move takes a control: a part of its travel from where it is, toward the
+/// pad's position when the step says so.
+pub fn stepped(step: grid::Step, position: f64, now: Option<f32>) -> f64 {
+    let now = now.map_or(0.5, f64::from);
+    let by = if step.toward {
+        let toward = position - now;
+        if toward.abs() < 1e-6 {
+            return now;
+        }
+        step.by.abs().min(toward.abs()) * toward.signum()
+    } else {
+        step.by
+    };
+    (now + by).clamp(0., 1.)
 }
 
 pub struct Grid {
@@ -427,8 +461,7 @@ pub struct Grid {
     enabled: bool,
     page: Option<usize>,
     provided: BTreeSet<String>,
-    shift: bool,
-    delete: bool,
+    mods: Mods,
     held: HashMap<String, PresetAction>,
     next_scan: u64,
     next_paint: u64,
@@ -449,8 +482,7 @@ impl Grid {
             enabled,
             page: None,
             provided: BTreeSet::new(),
-            shift: false,
-            delete: false,
+            mods: Mods::NONE,
             held: HashMap::new(),
             next_scan: 0,
             next_paint: 0,
@@ -496,6 +528,7 @@ impl Grid {
                 .unwrap_or_default(),
             shift: self.preset.as_ref().map(|p| p.shift.clone()),
             delete: self.preset.as_ref().map(|p| p.delete.clone()),
+            click: self.preset.as_ref().and_then(|p| p.click.clone()),
             page_controls: self
                 .preset
                 .as_ref()
@@ -514,9 +547,25 @@ impl Grid {
     }
 
     /// curado is quitting: the pads go dark and the ports close, so the device is not left lit.
+    /// The blackout is the last message (nu9ve-surface-v1 §7.1). CoreMIDI sends after the call
+    /// returns, so the ports stay open a moment for it to leave before they close.
     pub fn shutdown(&mut self) {
         self.enabled = false;
+        if self.output.is_some() {
+            self.close_after(SHUTDOWN_DRAIN);
+        }
         self.close();
+    }
+
+    fn close_after(&mut self, drain: std::time::Duration) {
+        if let (Some(board), Some(output)) = (&mut self.board, &mut self.output) {
+            for message in board.blackout() {
+                let _ = output.send(&message);
+            }
+        }
+        // Nothing is left for `close` to darken.
+        self.board = None;
+        std::thread::sleep(drain);
     }
 
     /// The capabilities of what else is connected: the DDJ-SB brings a mixer.
@@ -574,8 +623,7 @@ impl Grid {
         self.output = None;
         self.board = None;
         self.port = None;
-        self.shift = false;
-        self.delete = false;
+        self.mods = Mods::NONE;
         self.held.clear();
         while self.queue.pop().is_some() {}
     }
@@ -703,6 +751,7 @@ impl Grid {
         let id = control.id.clone();
         let is_shift = id == preset.shift;
         let is_delete = id == preset.delete;
+        let is_click = preset.click.as_ref() == Some(&id);
         let page_button = preset
             .page_controls
             .iter()
@@ -710,18 +759,22 @@ impl Grid {
             .map(|i| preset.visible_pages(&self.provided).get(i).copied());
         let mapping = preset.find(self.page, &self.provided, &id).map(|m| {
             (
-                m.pressed(self.shift, self.delete).clone(),
+                m.pressed(self.mods).clone(),
                 m.position,
                 m.show,
-                m.step_with(self.shift, self.delete),
+                m.step_with(self.mods),
             )
         });
         if is_shift {
-            self.shift = down;
+            self.mods.shift = down;
             return;
         }
         if is_delete {
-            self.delete = down;
+            self.mods.delete = down;
+            return;
+        }
+        if is_click {
+            self.mods.click = down;
             return;
         }
         if let Some(page) = page_button {
@@ -754,8 +807,40 @@ impl Grid {
                 local(0, "mode", action.value);
                 return;
             }
+            grid::LOOP_MOVE => {
+                let beats = app
+                    .snapshot()
+                    .and_then(|s| s.slots.get(action.slot).map(|d| d.loop_beats))
+                    .filter(|&b| b > 0.)
+                    .unwrap_or(4.)
+                    .min(64.);
+                self.error = app
+                    .action(engine(&action, beats * action.value).with_kind("beatJump"))
+                    .err();
+                return;
+            }
+            grid::TEMPO_RESET => {
+                self.error = app.action(engine(&action, 1.).with_kind("rate")).err();
+                return;
+            }
+            grid::BEAT_TOUCH => {
+                let result = app
+                    .action(engine(&action, action.value).with_kind("beatFx"))
+                    .and_then(|()| app.action(engine(&action, 1.).with_kind("beatFxOn")));
+                self.error = result.err();
+                self.held.insert(id, action);
+                return;
+            }
             _ => {}
         }
+        // An empty hot cue is saved by its press, so Shift is free for other things.
+        let action = match action.kind.as_str() {
+            "cue" if app.snapshot().is_some_and(|s| empty_cue(&s, &action)) => PresetAction {
+                kind: "setCue".into(),
+                ..action
+            },
+            _ => action,
+        };
         self.held.insert(id, action.clone());
         let result = match (action.kind.as_str(), position) {
             (kind, Some(p)) => {
@@ -763,7 +848,7 @@ impl Grid {
                     .snapshot()
                     .and_then(|s| View::from_snapshot(&s, false).travel(kind, action.slot));
                 let value = match step {
-                    Some(step) => stepped(step, now),
+                    Some(step) => stepped(step, p, now),
                     None => position_value(kind, p, show, now),
                 };
                 match crate::midi::continuous(kind, value, None) {
@@ -811,8 +896,7 @@ impl Grid {
         for (_, action) in self.held.drain() {
             release(&action, app, &mut self.error);
         }
-        self.shift = false;
-        self.delete = false;
+        self.mods = Mods::NONE;
     }
 
     fn paint(&mut self, app: &AppState) {
@@ -828,7 +912,7 @@ impl Grid {
             &self.provided,
             &view,
             &self.held,
-            (self.shift, self.delete),
+            self.mods,
         );
         let (Some(board), Some(output)) = (&mut self.board, &mut self.output) else {
             return;
@@ -855,6 +939,13 @@ fn local_kind(kind: &str) -> &'static str {
     }
 }
 
+/// A hot cue that is not saved, on a deck with a track.
+fn empty_cue(s: &Snapshot, action: &PresetAction) -> bool {
+    s.slots.get(action.slot).is_some_and(|d| {
+        d.duration > 0. && d.cues.get(action.value as usize).is_some_and(|&t| t <= 0.)
+    })
+}
+
 fn engine(action: &PresetAction, value: f64) -> Action {
     Action {
         slot: action.slot,
@@ -867,6 +958,7 @@ fn release(action: &PresetAction, app: &AppState, error: &mut Option<String>) {
     let end = match action.kind.as_str() {
         "roll" => "rollEnd",
         "releaseFx" => "releaseEnd",
+        grid::BEAT_TOUCH => "beatFxOn",
         _ => return,
     };
     if let Err(e) = app.action(engine(action, 0.).with_kind(end)) {
@@ -910,7 +1002,7 @@ mod tests {
         view.decks[1].sync = true;
         view.crossfader = 0.;
         let held = HashMap::new();
-        let l = lights(&lp, page, &alone, &view, &held, (false, false));
+        let l = lights(&lp, page, &alone, &view, &held, Mods::NONE);
         // Hot cue 1 is saved, bright pink; 2 is empty, dim white.
         assert_eq!(
             lit(&l, "pad-1-1"),
@@ -936,12 +1028,19 @@ mod tests {
             .map(|c| lit(&l, &format!("pad-7-{c}")).color)
             .collect();
         assert_eq!(modes.len(), 4);
-        // Shift turns the loop pads yellow (roll) and the cues white (save); Delete the cues red.
-        let shifted = lights(&lp, page, &alone, &view, &held, (true, false));
+        // Shift turns the loop pads yellow (roll) and the cues orange (loop cues); Click turns
+        // the first cue row blue (FX touch) and the second orange (samples); Delete the cues red.
+        let shifted = lights(&lp, page, &alone, &view, &held, Mods::SHIFT);
         assert_eq!(lit(&shifted, "pad-3-1").color, Some(Color::Yellow));
-        assert_eq!(lit(&shifted, "pad-1-1").color, Some(Color::White));
-        assert!(!lit(&shifted, "pad-1-1").dim);
-        let deleting = lights(&lp, page, &alone, &view, &held, (false, true));
+        assert_eq!(lit(&shifted, "pad-1-1").color, Some(Color::Orange));
+        assert_eq!(lit(&shifted, "pad-4-1").color, Some(Color::Cyan));
+        assert_eq!(lit(&shifted, "pad-6-1").color, Some(Color::Pink));
+        let clicked = lights(&lp, page, &alone, &view, &held, Mods::CLICK);
+        assert_eq!(lit(&clicked, "pad-1-1").color, Some(Color::Blue));
+        // No sample is loaded: the sample pads under Click are dark.
+        assert!(lit(&clicked, "pad-2-1").is_off());
+        assert!(lit(&clicked, "left-2").color == Some(Color::Blue) && !lit(&clicked, "left-2").dim);
+        let deleting = lights(&lp, page, &alone, &view, &held, Mods::DELETE);
         assert_eq!(lit(&deleting, "pad-1-1").color, Some(Color::Red));
         assert_eq!(lit(&deleting, "pad-3-1").color, Some(Color::Orange));
         // The 4-beat loop plays on deck A; deck B's same pad stays dim.
@@ -971,7 +1070,7 @@ mod tests {
         let page = lp.visible_pages(&mixer).first().copied();
         let roll = lp.find(page, &mixer, "pad-5-1").unwrap().action.clone();
         let held: HashMap<String, PresetAction> = [("pad-5-1".to_string(), roll)].into();
-        let l = lights(&lp, page, &mixer, &View::default(), &held, (true, false));
+        let l = lights(&lp, page, &mixer, &View::default(), &held, Mods::SHIFT);
         assert!(!lit(&l, "pad-5-1").dim);
         assert!(!lit(&l, "left-1").dim);
         assert_eq!(lit(&l, "bottom-1").color, Some(Color::Purple));
@@ -984,8 +1083,11 @@ mod tests {
         for provided in [BTreeSet::new(), ["mixer".to_string()].into()] {
             for page in lp.visible_pages(&provided) {
                 for m in lp.layer(Some(page), &provided) {
-                    for action in [Some(&m.action), m.shift.as_ref(), m.delete.as_ref()]
+                    for action in [Some(&m.action)]
                         .into_iter()
+                        .chain(
+                            [&m.shift, &m.delete, &m.click].map(|l| l.as_ref().map(|l| &l.action)),
+                        )
                         .flatten()
                     {
                         if matches!(
@@ -997,6 +1099,22 @@ mod tests {
                                 | grid::PAGE_NEXT
                                 | grid::PAGE_PREVIOUS
                         ) {
+                            continue;
+                        }
+                        // The grid's own actions become these engine actions.
+                        let sent: &[(&str, f64)] = match action.kind.as_str() {
+                            grid::LOOP_MOVE => &[("beatJump", 4.), ("beatJump", -64.)],
+                            grid::TEMPO_RESET => &[("rate", 1.)],
+                            grid::BEAT_TOUCH => {
+                                &[("beatFx", action.value), ("beatFxOn", 1.), ("beatFxOn", 0.)]
+                            }
+                            _ => &[],
+                        };
+                        if !sent.is_empty() {
+                            for &(kind, value) in sent {
+                                let a = engine(action, value).with_kind(kind);
+                                assert!(a.validate().is_ok(), "{} {a:?}", m.control);
+                            }
                             continue;
                         }
                         let value = match m.position {
@@ -1034,7 +1152,7 @@ mod tests {
         view.decks[0].mid = 1.;
         view.decks[0].color = 0.4;
         view.decks[1].mid = 1.;
-        let l = lights(&lp, deck, &alone, &view, &HashMap::new(), (false, false));
+        let l = lights(&lp, deck, &alone, &view, &HashMap::new(), Mods::NONE);
         // LOW is killed on A, MID is not: the kill pads are HI, MID, LOW on row 5.
         assert_eq!(
             lit(&l, "pad-5-3"),
@@ -1048,7 +1166,7 @@ mod tests {
         assert_eq!(position_value("low", 0., Show::Point, Some(0.)), 0.5);
         // Shift on a quick loop rolls.
         let pad = lp.find(deck, &alone, "pad-3-1").unwrap();
-        assert_eq!(pad.pressed(true, false).kind, "roll");
+        assert_eq!(pad.pressed(Mods::SHIFT).kind, "roll");
     }
 
     #[test]
@@ -1063,7 +1181,8 @@ mod tests {
             (1, 1, "pink", Some("white"))
         );
         assert_eq!(cue.kind, "cue");
-        assert_eq!(cue.shift.as_ref().unwrap().color, Some("white"));
+        assert_eq!(cue.shift.as_ref().unwrap().color, Some("orange"));
+        assert_eq!(cue.click.as_ref().unwrap().kind, grid::BEAT_TOUCH);
         assert_eq!(cue.delete.as_ref().unwrap().color, Some("red"));
         assert_eq!((at("top-5").row, at("top-5").col), (0, 5));
         assert_eq!((at("bottom-8").row, at("bottom-8").col), (9, 8));
@@ -1085,18 +1204,39 @@ mod tests {
         assert_eq!(filter(0.8), 0.5);
         assert_eq!(filter(0.2), 0.5);
         // Steps move from where the control is, within its travel.
-        assert_eq!(stepped(0.0625, Some(0.)), 0.0625);
-        assert_eq!(stepped(-0.0625, Some(0.)), 0.);
-        assert_eq!(stepped(0.0625, Some(1.)), 1.);
+        let up = grid::Step {
+            by: 0.0625,
+            toward: false,
+        };
+        let down = grid::Step { by: -0.0625, ..up };
+        assert_eq!(stepped(up, 0., Some(0.)), 0.0625);
+        assert_eq!(stepped(down, 0., Some(0.)), 0.);
+        assert_eq!(stepped(up, 0., Some(1.)), 1.);
+        // Toward the pad: up from below, down from above, never past it.
+        let fine = grid::Step {
+            by: 1. / 32.,
+            toward: true,
+        };
+        assert_eq!(stepped(fine, 1., Some(0.5)), 0.5 + 1. / 32.);
+        assert_eq!(stepped(fine, 0., Some(0.5)), 0.5 - 1. / 32.);
+        assert_eq!(stepped(fine, 0.51, Some(0.5)), 0.51);
         // The Deck page's kills and filter carry the steps on Shift (up) and Delete (down).
         let lp = launchpad();
         let alone = BTreeSet::new();
         let deck = page(&lp, &alone, "deck");
         for control in ["pad-5-1", "pad-5-3", "pad-5-4", "pad-5-8"] {
             let m = lp.find(deck, &alone, control).unwrap();
-            assert_eq!(m.step_with(true, false), Some(0.0625), "{control}");
-            assert_eq!(m.step_with(false, true), Some(-0.0625), "{control}");
-            assert_eq!(m.step_with(false, false), None);
+            assert_eq!(
+                m.step_with(Mods::SHIFT).map(|s| s.by),
+                Some(0.0625),
+                "{control}"
+            );
+            assert_eq!(
+                m.step_with(Mods::DELETE).map(|s| s.by),
+                Some(-0.0625),
+                "{control}"
+            );
+            assert_eq!(m.step_with(Mods::NONE), None);
         }
     }
 
@@ -1107,7 +1247,7 @@ mod tests {
         let mix = page(&lp, &alone, "mix");
         let mut view = View::default();
         view.decks[0].gain = 1.5 * 4. / 7.;
-        let l = lights(&lp, mix, &alone, &view, &HashMap::new(), (false, false));
+        let l = lights(&lp, mix, &alone, &view, &HashMap::new(), Mods::NONE);
         // Deck A's volume column: the bottom five pads (positions 0..4/7) are lit, the rest dim.
         assert!(!lit(&l, "pad-8-1").dim);
         assert!(!lit(&l, "pad-4-1").dim);
@@ -1132,7 +1272,7 @@ mod tests {
             loaded: true,
             playing: true,
         };
-        let l = lights(&lp, sampler, &alone, &view, &HashMap::new(), (false, false));
+        let l = lights(&lp, sampler, &alone, &view, &HashMap::new(), Mods::NONE);
         assert!(lit(&l, &pad(2)).dim);
         assert!(!lit(&l, &pad(3)).dim);
         assert!(lit(&l, &pad(4)).is_off());

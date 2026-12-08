@@ -1992,6 +1992,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("No se pudo iniciar curado")
         .run(|app, event| {
+            // Cmd+Q, the tray and signals all pass here first; the grid goes dark while the
+            // event loop and CoreMIDI still run, and again (a no-op by then) on `Exit`.
+            if let tauri::RunEvent::ExitRequested { .. } = &event {
+                let state = app.state::<Arc<AppState>>();
+                state.midi.lock().unwrap().grid.shutdown();
+            }
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<Arc<AppState>>();
                 state.running.store(false, Ordering::Relaxed);

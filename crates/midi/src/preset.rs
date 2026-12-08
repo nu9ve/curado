@@ -41,8 +41,8 @@ struct Named {
 #[derive(Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Argument {
-    deck: Option<String>,
-    unit: Option<String>,
+    pub(crate) deck: Option<String>,
+    pub(crate) unit: Option<String>,
     sample: Option<usize>,
     pub(crate) value: Option<f64>,
 }

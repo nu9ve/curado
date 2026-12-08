@@ -203,7 +203,21 @@ The bottom row is the crossfader in 8 places when curado is the mixer; with a mi
 
 **Kills and the filter pad.** From the centre, a kill sends its band to 0 and the cyan pad sweeps the filter down (to 20 % of its travel); from anywhere else, either brings the control back to the centre. Shift raises and Delete lowers the band or the filter a step (1/16 of the travel) per press. The EQ page's kills do the same.
 
-**Shift and Delete change colors.** While Shift is held the loop pads turn yellow, since they roll, and the hot cues white, since they save; while Delete is held the hot cues turn red. A layer's `color` in the file says it.
+**Three layers: Shift (Left 1), Click (Left 2) and Delete (Left 4).** Each changes what some pads do and their color while it is held; Delete wins over Click, Click over Shift. A press on an empty hot cue saves it, so Shift is free. On the Deck page:
+
+| Pads            | Shift                                           | Click                                                | Delete              |
+| --------------- | ----------------------------------------------- | ---------------------------------------------------- | ------------------- |
+| Hot cues, row 1 | Save the playing loop as that cue (orange)      | Beat FX touch, held while the pad is down (blue)     | Clear the cue (red) |
+| Hot cues, row 2 | Loop cue (orange)                               | Samples 1–4 on A, 5–8 on B (orange; dark when empty) | Clear the cue (red) |
+| Loops 1/2/4/8   | Roll ¼–2 (yellow)                               |                                                      |                     |
+| IN · OUT        | Move the loop back · forth by its length (cyan) |                                                      |                     |
+| ½ · ×2          | Exit or re-enter the loop (white)               |                                                      |                     |
+| Kills, filter   | Raise a step                                    |                                                      | Lower a step        |
+| Jump −4 · +4    | Jump −16 · +16 (pink)                           |                                                      |                     |
+| SYNC · KEY      | Original tempo · key sync                       |                                                      |                     |
+| PLAY · PFL      | Stutter from cue 1 · master in the headphones   |                                                      |                     |
+
+On Mezcla and EQ, Shift on a column pad moves the control 1/32 of its travel toward that pad, for fine adjustment. On the top row, Shift on Up and Down moves ten tracks. Click lights blue while held.
 
 **On screen.** The side panel's **midi** tab draws the shown page as the Launchpad does (a 10 × 10 frame, Scene buttons in their pages' colors, the current one bright), names each pad on pointing, previews the Shift and Delete layers, and lists what each color means on the page. Knobs, faders and keys of the console that the current page drives carry a small dot in the pad's color; the setting that hides key badges hides them too. The grid sends its shown page to the interface with its state (`GridStatus.pads`) 25 times a second.
 
@@ -211,7 +225,7 @@ The bottom row is the crossfader in 8 places when curado is the mixer; with a mi
 
 **Starting state.** `init` actions are sent once to each new engine when their condition holds: alone, the Launchpad sets each deck's color FX to FILTER so the FILTRO column works at once.
 
-**Quitting.** When curado quits, by Quit, the tray or SIGTERM/SIGINT (a handler only flags it; the MIDI thread calls the same exit), it turns every pad off and closes the Launchpad's ports (`Grid::shutdown` on `RunEvent::Exit`). Closing the window while the tray icon is on only hides curado, which keeps playing and keeps the grid. A crash or SIGKILL cannot let go; the next app to open the device redraws it.
+**Quitting.** When curado quits, by Quit, the tray or SIGTERM/SIGINT (a handler only flags it; the MIDI thread calls the same exit), it turns every pad off on `RunEvent::ExitRequested` (and again, a no-op, on `Exit`), waits 80 ms for CoreMIDI to send it and then closes the Launchpad's ports (`Grid::shutdown`), as `nu9ve-surface-v1` §7.1 asks. Closing the window while the tray icon is on only hides curado, which keeps playing and keeps the grid. A crash or SIGKILL cannot let go; the next app to open the device redraws it.
 
 **Sharing the device.** The nu9ve agent (`nu9ve agent serve`, with nüün or Stalker) owns the Launchpad when it runs: it shows the page of the app in front and routes the presses to it. curado drives the device directly, not through the agent, so while the agent runs both draw on it and presses reach both; Scene buttons and Top 5–8 then seem dead or do something else. Until curado is a client of `nu9ve-surface/1`, quit the agent and those apps to use the grid in curado, or turn curado's use off in **Settings → MIDI → Grid** (stored as `midi-grid`). A client of `nu9ve-surface/1` in Rust, object arguments and pages inside an app are open in the core.
 
@@ -264,7 +278,7 @@ The bottom row is the crossfader in 8 places when curado is the mixer; with a mi
 }
 ```
 
-Actions and arguments are the catalog's, read like a preset's. `color` is one of the nine of `nu9ve-controller-map-v1` §2, `idle` an optional other one for the dim state, and a `shift` or `delete` layer may carry its own `color` and, on a pad with a position, a `step` (a relative move of ±1 at most); `show` is `bar`, `point` or `away` for positioned pads. The file is refused when, for any set-up, a control means two things on one page, lands on a modifier or page button, no page is shown, or a position is given to a button. The file is generated by hand from a short script; keep both halves mirrored (a test checks it).
+Actions and arguments are the catalog's, read like a preset's. `color` is one of the nine of `nu9ve-controller-map-v1` §2, `idle` an optional other one for the dim state, and a `shift` or `delete` layer may carry its own `color` and, on a pad with a position, a `step` (a relative move of ±1 at most, `"toward": true` to go toward the pad's place); `modifiers.click` names an optional third layer key, `click`, on any mapping. Besides the catalog, a grid has its own actions: `surface.page.next`, `surface.page.previous`, `app.mode` (0 or 1), `loop.move` (deck, ±1: a beat jump of the loop's own beats), `deck.tempo_reset` (deck: speed back to 1) and `fx.beat_touch` (unit and beat FX kind: on while held); `show` is `bar`, `point` or `away` for positioned pads. The file is refused when, for any set-up, a control means two things on one page, lands on a modifier or page button, no page is shown, or a position is given to a button. The file is generated by hand from a short script; keep both halves mirrored (a test checks it).
 
 ## What is missing
 

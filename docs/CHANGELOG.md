@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-08 · Click as a second Shift on the Launchpad
+
+Click (left side, second button) is now a second Shift. With it, the first row
+of hot cues holds a beat effect while you press, and the second row plays
+samples. Shift on a hot cue saves the loop that is playing there, and a press
+on an empty hot cue saves it. Shift also moves the loop, exits or re-enters
+it, jumps 16 beats, resets the tempo and fine-tunes the mixing columns.
+Quitting curado now leaves the Launchpad dark reliably.
+
 ## 2026-12-08 · Kills and filter that come and go
 
 On the Launchpad's Deck page, a kill pad cuts its band and pressing it again

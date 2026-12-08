@@ -1,5 +1,39 @@
 # curado status
 
+## Click as a second Shift, loop cues, FX touch, and the blackout that waits · 2026-12-08
+
+The Launchpad lit with curado's own page after quitting: the blackout was
+sent, but the ports closed at once and CoreMIDI sends after the call returns.
+Now the grid goes dark on `RunEvent::ExitRequested`, waits 80 ms and then
+closes (`nu9ve-surface-v1` §7.1, core `da1c0f5`).
+
+The grid has a third layer, Click (Left 2), and `Mods` replaces the two flags.
+On the Deck page an empty hot cue saves on its press; Shift on a cue saves the
+playing loop as that cue; Click holds a beat FX on row 1 (touch) and plays
+samples on row 2 (1–4 on A, 5–8 on B). Shift also moves the loop by its length
+(IN/OUT), exits or re-enters it (½, ×2), jumps 16 (±4), resets the tempo
+(SYNC), syncs the key (KEY), stutters from cue 1 (PLAY), puts the master in
+the headphones (PFL), moves ten tracks (Up/Down) and fine-tunes columns of
+pads toward the pressed pad (Mezcla, EQ). New grid actions: `loop.move`,
+`deck.tempo_reset`, `fx.beat_touch`. Under a modifier a pad lights for what it
+would do (a sample's state, the beat FX on). The MIDI guide previews Click.
+
+**Verified.** `cargo test --workspace` (280 passed; updated: layers, the
+engine form of every grid action, lights under Shift and Click), clippy, fmt,
+`bun run check` (178), `bun run format:check`, `bun run build`,
+`bun run core:check` (it notes the core moved past the pin: `nu9ve-stems` and
+now `nu9ve-surface`).
+
+Installed (signed, not launched; binary SHA-256 `b38977d0d3861ed7…`).
+
+**Not verified.** On the device: the blackout on quit, the new layers, the
+beat FX touch timing.
+
+**Next.** Move curado to core's Rust `nu9ve-surface/1` client and the suite's
+maps per profile, so colors and actions are configurable through the agent
+(and its MCP) instead of a bundled file: re-pin the core first, as its own
+change.
+
 ## Kills and the filter pad toggle with the centre, Shift steps · 2026-12-08
 
 The cyan filter pad on the Deck page did nothing from the centre (it only set

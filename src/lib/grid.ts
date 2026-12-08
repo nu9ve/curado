@@ -30,7 +30,7 @@ const WITH_VALUE = new Set([
 
 /** What a grid control does, in the interface's words: "Hot cue 3 · A". */
 export function gridLabel(
-  action: Pick<GridLayer, 'kind' | 'slot' | 'value' | 'step'>,
+  action: Pick<GridLayer, 'kind' | 'slot' | 'value' | 'step' | 'toward'>,
   position?: number | null,
 ) {
   const { kind, slot, value } = action;
@@ -50,6 +50,12 @@ export function gridLabel(
       return `${actionLabel(kind)} ${signed(value)}`;
     case 'trigger':
       return `${tr('Sample', 'Sample')} ${slot - 1}`;
+    case 'loopMove':
+      return `${tr('Mover el loop', 'Move the loop')} ${value < 0 ? '◀' : '▶'} · ${deckName(slot)}`;
+    case 'tempoReset':
+      return `${tr('Tempo original', 'Original tempo')} · ${deckName(slot)}`;
+    case 'beatTouch':
+      return `${tr('FX touch', 'FX touch')} ${value} · ${slot === 2 ? 'Master' : deckName(slot)}`;
   }
   const name = kind === 'toggleLoopBeats' ? 'Loop' : actionLabel(kind);
   let detail = '';
@@ -57,7 +63,8 @@ export function gridLabel(
   else if (WITH_VALUE.has(kind))
     detail = ` ${kind.startsWith('transpose') || kind === 'beatJump' ? signed(value) : value}`;
   else if (kind === 'colorFx') detail = value === 0 ? ' off' : ` ${value}`;
-  if (action.step)
+  if (action.step && action.toward) detail += tr(' fino hacia el pad', ' fine toward the pad');
+  else if (action.step)
     detail += action.step > 0 ? tr(' ▲ un paso', ' ▲ one step') : tr(' ▼ un paso', ' ▼ one step');
   else if (position != null) detail += ` ${Math.round(position * 100)}%`;
   const where = BEAT_UNITS.has(kind) && slot === 2 ? 'Master' : deckName(slot);
@@ -65,17 +72,27 @@ export function gridLabel(
 }
 
 /** The pad's color with these modifiers held, as the device draws it. */
-export function padColor(pad: GridPad, shift: boolean, del: boolean): GridColor {
-  if (del && pad.delete) return pad.delete.color ?? pad.color;
-  if (shift && pad.shift) return pad.shift.color ?? pad.color;
-  return pad.color;
+export interface Mods {
+  shift: boolean;
+  del: boolean;
+  click: boolean;
+}
+
+/** The layer the held modifiers choose: Delete, then Click, then Shift. */
+function layerOf(pad: GridPad, m: Mods): GridLayer | null {
+  if (m.del && pad.delete) return pad.delete;
+  if (m.click && pad.click) return pad.click;
+  if (m.shift && pad.shift) return pad.shift;
+  return null;
+}
+
+export function padColor(pad: GridPad, m: Mods): GridColor {
+  return layerOf(pad, m)?.color ?? pad.color;
 }
 
 /** What a press does with these modifiers held. */
-export function padAction(pad: GridPad, shift: boolean, del: boolean): GridLayer {
-  if (del && pad.delete) return pad.delete;
-  if (shift && pad.shift) return pad.shift;
-  return { kind: pad.kind, slot: pad.slot, value: pad.value, color: pad.color };
+export function padAction(pad: GridPad, m: Mods): GridLayer {
+  return layerOf(pad, m) ?? { kind: pad.kind, slot: pad.slot, value: pad.value, color: pad.color };
 }
 
 /** The grid pads that drive a screen control, from its `slot:kind:value` key. */
@@ -94,11 +111,11 @@ export function padsFor(grid: GridStatus | undefined, key: string | undefined): 
 }
 
 /** Colors and what each means on the shown page, in reading order. */
-export function legend(pads: GridPad[], shift: boolean, del: boolean) {
+export function legend(pads: GridPad[], m: Mods) {
   const groups = new Map<GridColor, Set<string>>();
   for (const pad of pads) {
-    const color = padColor(pad, shift, del);
-    const action = padAction(pad, shift, del);
+    const color = padColor(pad, m);
+    const action = padAction(pad, m);
     const name = gridLabel({ ...action, slot: -1 })
       .replace(/ [+-]?[\d.]+%?/g, '')
       .replace(/ · .*/, '')

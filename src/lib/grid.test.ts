@@ -23,6 +23,7 @@ describe('grid legend', () => {
     expect(gridLabel({ kind: 'beatJump', slot: 0, value: -4 })).toContain('-4 · A');
     expect(gridLabel({ kind: 'beatFxOn', slot: 2, value: 1 })).toContain('Master');
     expect(gridLabel({ kind: 'trigger', slot: 4, value: 0 })).toContain('3');
+    expect(gridLabel({ kind: 'loopMove', slot: 1, value: -1 })).toContain('◀ · B');
   });
 
   test('Shift and Delete show their layer color', () => {
@@ -30,9 +31,14 @@ describe('grid legend', () => {
       shift: { kind: 'setCue', slot: 0, value: 0, color: 'white' },
       delete: { kind: 'clearCue', slot: 0, value: 0, color: 'red' },
     });
-    expect(padColor(cue, false, false)).toBe('pink');
-    expect(padColor(cue, true, false)).toBe('white');
-    expect(padColor(cue, false, true)).toBe('red');
+    const none = { shift: false, del: false, click: false };
+    expect(padColor(cue, none)).toBe('pink');
+    expect(padColor(cue, { ...none, shift: true })).toBe('white');
+    expect(padColor(cue, { ...none, del: true })).toBe('red');
+    const touch = pad({ click: { kind: 'beatTouch', slot: 0, value: 1, color: 'blue' } });
+    expect(padColor(touch, { ...none, click: true })).toBe('blue');
+    // Without a Delete layer, Click still decides.
+    expect(padColor(touch, { ...none, click: true, del: true })).toBe('blue');
   });
 
   test('colors group what they mean on the page', () => {
@@ -41,7 +47,7 @@ describe('grid legend', () => {
       pad({ control: 'pad-1-2', col: 2, value: 1 }),
       pad({ control: 'pad-3-1', row: 3, color: 'orange', kind: 'toggleLoopBeats', value: 1 }),
     ];
-    const groups = legend(pads, false, false);
+    const groups = legend(pads, { shift: false, del: false, click: false });
     expect(groups.map((g) => g.color)).toEqual(['pink', 'orange']);
     expect(groups[0].names).toHaveLength(1);
   });

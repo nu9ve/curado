@@ -56,6 +56,18 @@ struct Alternative {
     /// where it is, instead of setting the position (Shift on a kill raises the band a step).
     #[serde(default)]
     step: Option<f64>,
+    /// With `step`: the move goes toward the pad's position, up or down, by the step's size
+    /// (Shift on a column of pads fine-tunes it).
+    #[serde(default)]
+    toward: bool,
+}
+
+/// A relative move of a layer, as a part of the control's travel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Step {
+    pub by: f64,
+    /// Toward the pad's position rather than in the sign of `by`.
+    pub toward: bool,
 }
 
 #[derive(Deserialize)]
@@ -80,6 +92,9 @@ struct Entry {
     shift: Option<Alternative>,
     #[serde(default)]
     delete: Option<Alternative>,
+    /// With the second modifier (Click on the Launchpad) held.
+    #[serde(default)]
+    click: Option<Alternative>,
     #[serde(flatten)]
     condition: Condition,
 }
@@ -113,6 +128,12 @@ pub const PAGE_NEXT: &str = "pageNext";
 pub const PAGE_PREVIOUS: &str = "pagePrevious";
 /// `value` 1 is mix, 0 is player.
 pub const MODE: &str = "mode";
+/// Moves a loop by its own length (a beat jump of the loop's beats), back or forth.
+pub const LOOP_MOVE: &str = "loopMove";
+/// Sets a deck's speed back to its track's own tempo.
+pub const TEMPO_RESET: &str = "tempoReset";
+/// Holds a beat FX of this kind on its unit while the pad is down.
+pub const BEAT_TOUCH: &str = "beatTouch";
 
 /// The id of a grid action, read as an action with a value, or `None` for a catalog command.
 fn grid_action(id: &str, argument: &Argument) -> Option<Result<PresetAction, String>> {
@@ -121,7 +142,33 @@ fn grid_action(id: &str, argument: &Argument) -> Option<Result<PresetAction, Str
         kind: kind.into(),
         value,
     };
+    let at = |name: &Option<String>, names: &[&str]| {
+        name.as_deref()
+            .and_then(|n| names.iter().position(|x| *x == n))
+            .ok_or_else(|| format!("{id}: the argument does not fit"))
+    };
+    let deck = || at(&argument.deck, &["a", "b"]);
     Some(match id {
+        "loop.move" => match argument.value {
+            Some(v) if v == 1. || v == -1. => deck().map(|slot| PresetAction {
+                slot,
+                ..action(LOOP_MOVE, v)
+            }),
+            _ => Err("loop.move takes a deck and value 1 or -1".into()),
+        },
+        "deck.tempo_reset" => deck().map(|slot| PresetAction {
+            slot,
+            ..action(TEMPO_RESET, 0.)
+        }),
+        "fx.beat_touch" => match argument.value {
+            Some(v) if v >= 0. && v.fract() == 0. => {
+                at(&argument.unit, &["a", "b", "master"]).map(|slot| PresetAction {
+                    slot,
+                    ..action(BEAT_TOUCH, v)
+                })
+            }
+            _ => Err("fx.beat_touch takes a unit and a beat FX kind".into()),
+        },
         "surface.page.next" => Ok(action(PAGE_NEXT, 0.)),
         "surface.page.previous" => Ok(action(PAGE_PREVIOUS, 0.)),
         "app.mode" => match argument.value {
@@ -148,6 +195,48 @@ struct PageEntry {
 struct Modifiers {
     shift: String,
     delete: String,
+    /// A second Shift, for a third layer.
+    #[serde(default)]
+    click: Option<String>,
+}
+
+/// The modifiers held at a press. A layer for Delete wins, then Click, then Shift.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods {
+    pub shift: bool,
+    pub delete: bool,
+    pub click: bool,
+}
+
+impl Mods {
+    pub const NONE: Mods = Mods {
+        shift: false,
+        delete: false,
+        click: false,
+    };
+    pub const SHIFT: Mods = Mods {
+        shift: true,
+        ..Mods::NONE
+    };
+    pub const DELETE: Mods = Mods {
+        delete: true,
+        ..Mods::NONE
+    };
+    pub const CLICK: Mods = Mods {
+        click: true,
+        ..Mods::NONE
+    };
+    pub fn any(self) -> bool {
+        self.shift || self.delete || self.click
+    }
+}
+
+/// One layer of a pad: what it does, and how it shows and moves, while its modifier is held.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    pub action: PresetAction,
+    pub color: Option<Color>,
+    pub step: Option<Step>,
 }
 
 #[derive(Deserialize)]
@@ -179,56 +268,39 @@ pub struct GridMapping {
     /// Set for a pad that puts a continuous command at this part of its travel.
     pub position: Option<f64>,
     pub show: Show,
-    /// With Shift held.
-    pub shift: Option<PresetAction>,
-    /// With Delete held.
-    pub delete: Option<PresetAction>,
-    /// The colors of the Shift and Delete layers, when they differ from `color`.
-    pub shift_color: Option<Color>,
-    pub delete_color: Option<Color>,
-    /// Relative moves of the Shift and Delete layers, as parts of the travel.
-    pub shift_step: Option<f64>,
-    pub delete_step: Option<f64>,
+    /// With Shift, Delete or Click held.
+    pub shift: Option<Layer>,
+    pub delete: Option<Layer>,
+    pub click: Option<Layer>,
     pub condition: Condition,
 }
 
 impl GridMapping {
-    /// What a press does with these modifiers held: Delete first, then Shift.
-    pub fn pressed(&self, shift: bool, delete: bool) -> &PresetAction {
-        if delete {
-            if let Some(action) = &self.delete {
-                return action;
-            }
-        }
-        if shift {
-            if let Some(action) = &self.shift {
-                return action;
-            }
-        }
-        &self.action
+    /// The layer the held modifiers choose, if the pad has one: Delete, then Click, then Shift.
+    pub fn layer(&self, m: Mods) -> Option<&Layer> {
+        [
+            (m.delete, &self.delete),
+            (m.click, &self.click),
+            (m.shift, &self.shift),
+        ]
+        .into_iter()
+        .find_map(|(held, layer)| layer.as_ref().filter(|_| held))
+    }
+
+    /// What a press does with these modifiers held.
+    pub fn pressed(&self, m: Mods) -> &PresetAction {
+        self.layer(m).map_or(&self.action, |l| &l.action)
     }
 
     /// A relative move with these modifiers held, when that layer has one.
-    pub fn step_with(&self, shift: bool, delete: bool) -> Option<f64> {
-        if delete && self.delete.is_some() {
-            return self.delete_step;
-        }
-        if shift && self.shift.is_some() {
-            return self.shift_step;
-        }
-        None
+    pub fn step_with(&self, m: Mods) -> Option<Step> {
+        self.layer(m).and_then(|l| l.step)
     }
 
     /// The color a pad shows with these modifiers held: a layer that changes what it does can
     /// change its color too (loops turn yellow for roll under Shift).
-    pub fn color_with(&self, shift: bool, delete: bool) -> Option<Color> {
-        if delete && self.delete.is_some() {
-            return self.delete_color;
-        }
-        if shift && self.shift.is_some() {
-            return self.shift_color;
-        }
-        None
+    pub fn color_with(&self, m: Mods) -> Option<Color> {
+        self.layer(m).and_then(|l| l.color)
     }
 }
 
@@ -247,6 +319,7 @@ pub struct GridPreset {
     pub notes: Vec<String>,
     pub shift: String,
     pub delete: String,
+    pub click: Option<String>,
     pub page_controls: Vec<String>,
     pub pages: Vec<Page>,
     pub mappings: Vec<GridMapping>,
@@ -301,13 +374,16 @@ impl GridPreset {
                     .map(color)
                     .transpose()
             };
-            let shift_color = layer_color(&entry.shift)?;
-            let delete_color = layer_color(&entry.delete)?;
-            let layer_step = |a: &Option<Alternative>| -> Result<Option<f64>, String> {
-                let Some(step) = a.as_ref().and_then(|a| a.step) else {
+            let layer_step = |a: &Option<Alternative>| -> Result<Option<Step>, String> {
+                let Some(a) = a.as_ref() else {
                     return Ok(None);
                 };
-                let a = a.as_ref().expect("a step comes with its layer");
+                let Some(step) = a.step else {
+                    if a.toward {
+                        return Err(format!("{}: toward goes with a step", entry.control));
+                    }
+                    return Ok(None);
+                };
                 let continuous = commands.get(&a.action).is_some_and(|c| c.continuous);
                 if entry.position.is_none() || !continuous || !(-1. ..=1.).contains(&step) {
                     return Err(format!(
@@ -315,12 +391,22 @@ impl GridPreset {
                         entry.control
                     ));
                 }
-                Ok(Some(step))
+                Ok(Some(Step {
+                    by: step,
+                    toward: a.toward,
+                }))
             };
-            let shift_step = layer_step(&entry.shift)?;
-            let delete_step = layer_step(&entry.delete)?;
-            let alternative =
-                |a: Option<Alternative>| a.map(|a| read(&a.action, &a.argument)).transpose();
+            let layer = |a: &Option<Alternative>| -> Result<Option<Layer>, String> {
+                let Some(alt) = a else { return Ok(None) };
+                Ok(Some(Layer {
+                    action: read(&alt.action, &alt.argument)?,
+                    color: layer_color(a)?,
+                    step: layer_step(a)?,
+                }))
+            };
+            let shift = layer(&entry.shift)?;
+            let delete = layer(&entry.delete)?;
+            let click = layer(&entry.click)?;
             Ok(GridMapping {
                 control: entry.control,
                 action,
@@ -328,12 +414,9 @@ impl GridPreset {
                 idle: entry.idle.as_deref().map(color).transpose()?,
                 position: entry.position,
                 show: entry.show.unwrap_or_default(),
-                shift: alternative(entry.shift)?,
-                delete: alternative(entry.delete)?,
-                shift_color,
-                delete_color,
-                shift_step,
-                delete_step,
+                shift,
+                delete,
+                click,
                 condition: entry.condition,
             })
         };
@@ -363,6 +446,7 @@ impl GridPreset {
         }
         for id in [&file.modifiers.shift, &file.modifiers.delete]
             .into_iter()
+            .chain(&file.modifiers.click)
             .chain(&file.page_controls)
         {
             known(id)?;
@@ -381,6 +465,7 @@ impl GridPreset {
             profile,
             shift: file.modifiers.shift,
             delete: file.modifiers.delete,
+            click: file.modifiers.click,
             page_controls: file.page_controls,
             pages,
             mappings,
@@ -394,9 +479,10 @@ impl GridPreset {
     fn check_layers(&self) -> Result<(), String> {
         let reserved: BTreeSet<&str> = [self.shift.as_str(), self.delete.as_str()]
             .into_iter()
+            .chain(self.click.as_deref())
             .chain(self.page_controls.iter().map(String::as_str))
             .collect();
-        if reserved.len() != self.page_controls.len() + 2 {
+        if reserved.len() != self.page_controls.len() + 2 + usize::from(self.click.is_some()) {
             return Err("a modifier or page button twice".into());
         }
         for provided in every_set_up() {
@@ -583,9 +669,19 @@ mod tests {
         let deck = layer_map(&lp, Some(0), &alone);
         let cue = deck["pad-2-4"];
         assert_eq!((cue.action.kind.as_str(), cue.action.value), ("cue", 7.));
-        assert_eq!(cue.pressed(true, false).kind, "setCue");
-        assert_eq!(cue.pressed(false, true).kind, "clearCue");
-        assert_eq!(cue.pressed(true, true).kind, "clearCue");
+        // Shift saves the playing loop as this cue; Click plays a sample (row 2); Delete clears,
+        // over any other modifier.
+        assert_eq!(cue.pressed(Mods::SHIFT).kind, "setLoopCue");
+        assert_eq!(cue.pressed(Mods::CLICK).kind, "trigger");
+        assert_eq!(cue.pressed(Mods::DELETE).kind, "clearCue");
+        let all = Mods {
+            shift: true,
+            delete: true,
+            click: true,
+        };
+        assert_eq!(cue.pressed(all).kind, "clearCue");
+        assert_eq!(deck["pad-1-1"].pressed(Mods::CLICK).kind, BEAT_TOUCH);
+        assert_eq!(lp.click.as_deref(), Some("left-2"));
         assert_eq!(cue.color, Color::Pink);
     }
 
@@ -615,7 +711,7 @@ mod tests {
         // Beat FX: the deck's own unit, the master unit with Shift.
         let fx = layer_map(&lp, page("fx"), &alone);
         assert_eq!(fx["pad-3-5"].action.slot, 1);
-        assert_eq!(fx["pad-3-5"].pressed(true, false).slot, 2);
+        assert_eq!(fx["pad-3-5"].pressed(Mods::SHIFT).slot, 2);
         // The four top-right buttons: player, mix, previous and next page.
         let edges: Vec<&str> = ["top-5", "top-6", "top-7", "top-8"]
             .iter()
