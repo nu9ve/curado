@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-08 · System notifications on the suite's shared queue
+
+The notifications at the end of an import, a re-analysis or a stem
+separation now go through the queue and the macOS support nu9ve/core shares
+with the other apps. What you see and choose in Settings → Avisos is the same.
+See ADR-048.
+
 ## 2026-12-08 · Tempo pickup from the suite
 
 A tempo fader that does not match the deck's tempo still waits until you

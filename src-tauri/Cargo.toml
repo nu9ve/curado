@@ -20,6 +20,9 @@ curado-midi = { path = "../crates/midi" }
 nu9ve-fs = { path = "../vendor/nu9ve-core/rust/nu9ve-fs" }
 # The rules of a long action's record (nu9ve-action-v1); curado keeps the store, in memory.
 nu9ve-progress = { path = "../vendor/nu9ve-core/rust/nu9ve-progress" }
+# The queue of system notifications with its limits (nu9ve-notifications-v1); curado keeps its catalog,
+# settings and the thread that sends (ADR-048).
+nu9ve-notify = { path = "../vendor/nu9ve-core/rust/nu9ve-notify" }
 tauri = { version = "2", features = ["tray-icon", "unstable"] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
@@ -34,13 +37,10 @@ crossbeam-queue = "0.3"
 [target.'cfg(unix)'.dependencies]
 nu9ve-jobs = { path = "../vendor/nu9ve-core/rust/nu9ve-jobs" }
 
-# System notifications through UNUserNotificationCenter (notify_macos.rs, ADR-043). All four crates were
-# already in Cargo.lock through Tauri; only the features named here are new.
+# System notifications on macOS: the pinned crate's UNUserNotificationCenter adapter (ADR-043, ADR-048).
+# Its objc2 crates were already in Cargo.lock through Tauri, at the versions it pins.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-block2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+nu9ve-notify = { path = "../vendor/nu9ve-core/rust/nu9ve-notify", features = ["macos"] }
 
 # Free space and volume serials (identity.rs). Already in Cargo.lock through Tauri/CPAL.
 [target.'cfg(windows)'.dependencies]

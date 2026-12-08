@@ -811,17 +811,14 @@ checksum = "914a755b7c2d4af2bdcff7ce1739e2db9a1b81a9b07123d8015786ae03c0980d"
 name = "curado"
 version = "0.1.0"
 dependencies = [
- "block2",
  "crossbeam-queue",
  "curado-audio",
  "curado-midi",
  "midir",
  "nu9ve-fs",
  "nu9ve-jobs",
+ "nu9ve-notify",
  "nu9ve-progress",
- "objc2",
- "objc2-foundation",
- "objc2-user-notifications",
  "rfd",
  "rusqlite",
  "serde",
@@ -2646,6 +2643,17 @@ dependencies = [
 name = "nu9ve-music"
 version = "0.1.0"
 dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "nu9ve-notify"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-user-notifications",
  "serde",
 ]
 

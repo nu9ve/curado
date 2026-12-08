@@ -8,8 +8,6 @@ mod library;
 mod memory;
 mod midi;
 mod notify;
-#[cfg(target_os = "macos")]
-mod notify_macos;
 mod playback;
 mod preferences;
 mod rekordbox;
@@ -1047,7 +1045,9 @@ fn notification_adapter(app: &tauri::AppHandle) -> Arc<dyn notify::Adapter> {
     #[cfg(target_os = "macos")]
     {
         let handle = app.clone();
-        notify_macos::install(Box::new(move |progress_id| {
+        nu9ve_notify::macos::install(Box::new(move |id| {
+            // The identifier is validated before anything navigates (§4).
+            let progress_id = notify::activation(&id).map(str::to_owned);
             if let Some(window) = handle.get_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -1059,7 +1059,7 @@ fn notification_adapter(app: &tauri::AppHandle) -> Arc<dyn notify::Adapter> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = app;
-        Arc::new(notify::Unavailable)
+        Arc::new(nu9ve_notify::Unavailable)
     }
 }
 /// Asks a running action to stop, the way its own work stops (engine §6.2).

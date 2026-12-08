@@ -1,5 +1,14 @@
 # Technical decisions
 
+## ADR-048 · The notification queue and macOS adapter from the pinned nu9ve-notify — accepted (2026-12-08)
+
+nu9ve/core made curado's queue of ADR-043 into `nu9ve-notify` (`70251ee`), with the same limits and vectors shared with Swift (`data/notify-vectors-v1.json`). curado pins it at `9ea23bd` and drops its own copy.
+
+- **What moves to the crate.** `Queue` (30 an hour, replacement of a waiting copy, retries at 30 s … 30 min, 12 h expiry, 100 kept), `Plan` and its check, `clean`, `Fault`, `Permission`, `Adapter`, `Unavailable`, `send_next` (permission asked once, withheld with its reason, the adapter on its own thread under a 15 s deadline) and, behind the `macos` feature, the `UNUserNotificationCenter` adapter with its click delegate. `notify_macos.rs` is gone; the objc2 crates come through the feature, at the versions already in `Cargo.lock`.
+- **What stays curado's.** The catalog (`Kind`, its titles and gestures, `kind_for`), Settings → Avisos, `plan_for`, the `Notifier` (inbox, thread, test notification, overview) and the identifier rule: only `curado.action.<progress id>` and `curado.test`. The crate checks what every plan must be; an `Ours` adapter wraps the system's and fails any other identifier as `invalid_plan` before it reaches the system. The click now arrives as the raw identifier, and `lib.rs` validates it with `notify::activation` before it navigates.
+- **Small differences.** The check of a plan is stricter (no control or bidi characters in the identifier, title or body; `plan_for` never wrote any). A copy already taken for sending when the channel is turned off is no longer withheld at the last moment: turning it off still withholds every waiting copy (§3), as before. The click delegate's Objective-C class is now `Nu9veNotificationDelegate`. A delivery's `kind` is the catalog's name as text, which serializes as before.
+- **Tested.** curado's 12 tests (catalog, settings, click, plan, and the notifier with a fake adapter: only what nobody watches, a source turned off, a refused permission, a foreign identifier, a stalled adapter, the channel off, the thread). The queue's own tests and the shared vectors run in the core (14 passed with `--features macos` at `9ea23bd`), so curado no longer repeats them.
+
 ## ADR-047 · Tempo pickup from the pinned nu9ve-midi — accepted (2026-12-08)
 
 curado's `crates/midi/src/pickup.rs` was the candidate the suite asked to test before moving it. nu9ve/core now has it as `Pickup` and `Pickups` in `nu9ve-midi` (`83c50a2`), so curado pins `d137ff2` and drops its copy.

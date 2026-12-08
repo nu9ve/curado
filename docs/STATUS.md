@@ -1,5 +1,34 @@
 # curado status
 
+## System notifications from `nu9ve-notify`, core at `9ea23bd` · 2026-12-08
+
+The pin moves to `9ea23bd` (after `d137ff2` only Swift changed) and adds
+`rust/nu9ve-notify` and `data/notify-vectors-v1.json`. `notify.rs` keeps the
+catalog, Settings → Avisos, `plan_for`, the identifier rule and the
+`Notifier`; the queue, plan, cleaning, adapters and `send_next` come from the
+crate, and `notify_macos.rs` is gone (ADR-048). `Cargo.lock` gains only the
+path crate: the four objc2 crates move from curado to it at the same versions.
+
+**Verified.** `bun run core:check` (current), `cargo test --workspace` (264
+passed: curado's 12 notification tests, 1 new for a foreign identifier, 3
+dropped that tested the queue itself), `cargo clippy --workspace
+--all-targets -- -D warnings`, `cargo fmt --all -- --check`, `bun run check`
+(174), `bun run build`, `bun run format:check`. The crate's own tests and the
+shared vectors in the core checkout at `9ea23bd` with `--features macos` (14
+passed), including that the adapter stays `Unavailable` outside a bundle. Installed with
+`bun run desktop:install` (signed and verified, not launched; binary SHA-256
+`9a7c25dc676df2ab…`); the binary links `UserNotifications.framework` and
+carries the `Nu9veNotificationDelegate` class.
+
+**Not verified by hand** (no visual app test without a new instruction): the
+same checklist as on 2026-12-04, now with the crate's delegate: the
+permission dialog, a real notification with curado in the background, and the
+click with the window open and closed.
+
+**Next in the alignment with the core.** The core's stems worker with
+`separate_worker` in place of `separate.py` (needs a real separation); the
+NSIS kit with `NU_` → `NU9VE_`, on the Windows PC.
+
 ## nu9ve/core at `d137ff2`, tempo pickup from `nu9ve-midi` · 2026-12-08
 
 The pin moves from `0ef9e1f` to `d137ff2`; the paths are the same. Within
