@@ -56,6 +56,8 @@ pub struct GridLayer {
     pub slot: usize,
     pub value: f64,
     pub color: Option<&'static str>,
+    /// A relative move, as a part of the travel, instead of setting the position.
+    pub step: Option<f64>,
 }
 
 /// Where a control sits on the 10 × 10 frame of a Launchpad Pro.
@@ -75,12 +77,13 @@ fn place(control: &str) -> Option<(u8, u8)> {
 
 /// The shown page's controls, the grid's own buttons included.
 pub fn pads(preset: &GridPreset, page: Option<usize>, provided: &BTreeSet<String>) -> Vec<GridPad> {
-    let layer = |action: &Option<PresetAction>, color: Option<Color>| {
+    let layer = |action: &Option<PresetAction>, color: Option<Color>, step: Option<f64>| {
         action.as_ref().map(|a| GridLayer {
             kind: a.kind.clone(),
             slot: a.slot,
             value: a.value,
             color: color.map(Color::name),
+            step,
         })
     };
     let mut out: Vec<GridPad> = preset
@@ -97,8 +100,8 @@ pub fn pads(preset: &GridPreset, page: Option<usize>, provided: &BTreeSet<String
                 slot: m.action.slot,
                 value: m.action.value,
                 position: m.position,
-                shift: layer(&m.shift, m.shift_color),
-                delete: layer(&m.delete, m.delete_color),
+                shift: layer(&m.shift, m.shift_color, m.shift_step),
+                delete: layer(&m.delete, m.delete_color, m.delete_step),
             })
         })
         .collect();
@@ -293,7 +296,7 @@ pub fn state_of(m: &GridMapping, view: &View, held: bool) -> ActionState {
         let lit = match m.show {
             Show::Bar => p as f32 <= now + 1e-3,
             Show::Point => position_pad(now) == position_pad(p as f32),
-            Show::Away => position_pad(now) != position_pad(p as f32),
+            Show::Away => position_pad(now) != position_pad(0.5),
         };
         return if lit {
             ActionState::Active
@@ -388,13 +391,30 @@ pub fn lights(
     out
 }
 
-/// The engine value a pad that sets a position sends: pressing the pad where a centred control
-/// already is returns it to the centre.
-pub fn position_value(kind: &str, position: f64, now: Option<f32>) -> f64 {
-    match now {
-        Some(now) if centred(kind) && position_pad(now) == position_pad(position as f32) => 0.5,
-        _ => position,
+/// The engine value a pad that sets a position sends. On a centred control, a pad that rests
+/// (a kill at 0, a filter pad that shows `away`) goes to its position from the centre and back
+/// to the centre from anywhere else; any other pad pressed where the control already is returns
+/// it to the centre.
+pub fn position_value(kind: &str, position: f64, show: Show, now: Option<f32>) -> f64 {
+    if !centred(kind) {
+        return position;
     }
+    let rests = show == Show::Away || (show == Show::Point && position == 0.);
+    let at = |p: f32| now.is_some_and(|now| position_pad(now) == position_pad(p));
+    if rests {
+        let at_centre = now.is_none() || at(0.5);
+        return if at_centre { position } else { 0.5 };
+    }
+    if at(position as f32) {
+        0.5
+    } else {
+        position
+    }
+}
+
+/// Where a relative move takes a control: a part of its travel from where it is.
+pub fn stepped(step: f64, now: Option<f32>) -> f64 {
+    (now.map_or(0.5, f64::from) + step).clamp(0., 1.)
 }
 
 pub struct Grid {
@@ -688,9 +708,14 @@ impl Grid {
             .iter()
             .position(|c| *c == id)
             .map(|i| preset.visible_pages(&self.provided).get(i).copied());
-        let mapping = preset
-            .find(self.page, &self.provided, &id)
-            .map(|m| (m.pressed(self.shift, self.delete).clone(), m.position));
+        let mapping = preset.find(self.page, &self.provided, &id).map(|m| {
+            (
+                m.pressed(self.shift, self.delete).clone(),
+                m.position,
+                m.show,
+                m.step_with(self.shift, self.delete),
+            )
+        });
         if is_shift {
             self.shift = down;
             return;
@@ -712,7 +737,7 @@ impl Grid {
             }
             return;
         }
-        let Some((action, position)) = mapping else {
+        let Some((action, position, show, step)) = mapping else {
             return;
         };
         match action.kind.as_str() {
@@ -737,7 +762,11 @@ impl Grid {
                 let now = app
                     .snapshot()
                     .and_then(|s| View::from_snapshot(&s, false).travel(kind, action.slot));
-                match crate::midi::continuous(kind, position_value(kind, p, now), None) {
+                let value = match step {
+                    Some(step) => stepped(step, now),
+                    None => position_value(kind, p, show, now),
+                };
+                match crate::midi::continuous(kind, value, None) {
                     Some(value) => app.action(engine(&action, value)),
                     None => Ok(()),
                 }
@@ -1016,7 +1045,7 @@ mod tests {
         assert!(!lit(&l, "pad-5-4").dim);
         assert!(lit(&l, "pad-5-8").dim);
         // The kill sends the band to 0; pressed again where it is, back to the centre.
-        assert_eq!(position_value("low", 0., Some(0.)), 0.5);
+        assert_eq!(position_value("low", 0., Show::Point, Some(0.)), 0.5);
         // Shift on a quick loop rolls.
         let pad = lp.find(deck, &alone, "pad-3-1").unwrap();
         assert_eq!(pad.pressed(true, false).kind, "roll");
@@ -1042,6 +1071,33 @@ mod tests {
         assert!(shown
             .windows(2)
             .all(|w| (w[0].row, w[0].col) < (w[1].row, w[1].col)));
+    }
+
+    #[test]
+    fn a_kill_or_the_filter_pad_toggles_with_the_centre_and_shift_steps() {
+        let kill = |now: f32| position_value("low", 0., Show::Point, Some(now));
+        // From the centre it kills; from a raised or killed band it comes back to the centre.
+        assert_eq!(kill(0.5), 0.);
+        assert_eq!(kill(0.7), 0.5);
+        assert_eq!(kill(0.), 0.5);
+        let filter = |now: f32| position_value("color", 0.2, Show::Away, Some(now));
+        assert_eq!(filter(0.5), 0.2);
+        assert_eq!(filter(0.8), 0.5);
+        assert_eq!(filter(0.2), 0.5);
+        // Steps move from where the control is, within its travel.
+        assert_eq!(stepped(0.0625, Some(0.)), 0.0625);
+        assert_eq!(stepped(-0.0625, Some(0.)), 0.);
+        assert_eq!(stepped(0.0625, Some(1.)), 1.);
+        // The Deck page's kills and filter carry the steps on Shift (up) and Delete (down).
+        let lp = launchpad();
+        let alone = BTreeSet::new();
+        let deck = page(&lp, &alone, "deck");
+        for control in ["pad-5-1", "pad-5-3", "pad-5-4", "pad-5-8"] {
+            let m = lp.find(deck, &alone, control).unwrap();
+            assert_eq!(m.step_with(true, false), Some(0.0625), "{control}");
+            assert_eq!(m.step_with(false, true), Some(-0.0625), "{control}");
+            assert_eq!(m.step_with(false, false), None);
+        }
     }
 
     #[test]
@@ -1084,7 +1140,7 @@ mod tests {
 
     #[test]
     fn a_crossfader_pad_sets_its_place_and_the_lit_middle_returns_to_centre() {
-        let x = |p: f64, now: f32| position_value("crossfader", p, Some(now));
+        let x = |p: f64, now: f32| position_value("crossfader", p, Show::Bar, Some(now));
         assert_eq!(x(0., 0.5), 0.);
         assert_eq!(x(1., 0.), 1.);
         let third = 3. / 7.;
@@ -1093,9 +1149,9 @@ mod tests {
         // Any lit pad of a centred control, an end too, pressed again returns it to centre.
         assert_eq!(x(0., 0.), 0.5);
         // A kill on a centred band is a point at 0: pressed again it returns to centre.
-        assert_eq!(position_value("low", 0., Some(0.)), 0.5);
+        assert_eq!(position_value("low", 0., Show::Point, Some(0.)), 0.5);
         // A level that is not centred stays where it was set.
-        assert_eq!(position_value("gain", 1., Some(1.)), 1.);
-        assert_eq!(position_value("gain", 0.5, None), 0.5);
+        assert_eq!(position_value("gain", 1., Show::Bar, Some(1.)), 1.);
+        assert_eq!(position_value("gain", 0.5, Show::Bar, None), 0.5);
     }
 }

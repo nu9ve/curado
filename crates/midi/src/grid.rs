@@ -52,6 +52,10 @@ struct Alternative {
     /// The pad's color while this layer's modifier is held, so the change shows.
     #[serde(default)]
     color: Option<String>,
+    /// For a pad with a position: this layer moves the control by this much of its travel from
+    /// where it is, instead of setting the position (Shift on a kill raises the band a step).
+    #[serde(default)]
+    step: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -89,7 +93,8 @@ pub enum Show {
     Bar,
     /// Only the pad at the value: the crossfader, a kill, a bipolar knob.
     Point,
-    /// Lit while the value is away from this place: a pad that sets a control back to rest.
+    /// Lit while a centred control is away from its centre: a pad that brings it back, and
+    /// from the centre sends it to its position (the filter pad).
     Away,
 }
 
@@ -181,6 +186,9 @@ pub struct GridMapping {
     /// The colors of the Shift and Delete layers, when they differ from `color`.
     pub shift_color: Option<Color>,
     pub delete_color: Option<Color>,
+    /// Relative moves of the Shift and Delete layers, as parts of the travel.
+    pub shift_step: Option<f64>,
+    pub delete_step: Option<f64>,
     pub condition: Condition,
 }
 
@@ -198,6 +206,17 @@ impl GridMapping {
             }
         }
         &self.action
+    }
+
+    /// A relative move with these modifiers held, when that layer has one.
+    pub fn step_with(&self, shift: bool, delete: bool) -> Option<f64> {
+        if delete && self.delete.is_some() {
+            return self.delete_step;
+        }
+        if shift && self.shift.is_some() {
+            return self.shift_step;
+        }
+        None
     }
 
     /// The color a pad shows with these modifiers held: a layer that changes what it does can
@@ -284,6 +303,22 @@ impl GridPreset {
             };
             let shift_color = layer_color(&entry.shift)?;
             let delete_color = layer_color(&entry.delete)?;
+            let layer_step = |a: &Option<Alternative>| -> Result<Option<f64>, String> {
+                let Some(step) = a.as_ref().and_then(|a| a.step) else {
+                    return Ok(None);
+                };
+                let a = a.as_ref().expect("a step comes with its layer");
+                let continuous = commands.get(&a.action).is_some_and(|c| c.continuous);
+                if entry.position.is_none() || !continuous || !(-1. ..=1.).contains(&step) {
+                    return Err(format!(
+                        "{}: a step is for a continuous layer of a pad with a position, within ±1",
+                        entry.control
+                    ));
+                }
+                Ok(Some(step))
+            };
+            let shift_step = layer_step(&entry.shift)?;
+            let delete_step = layer_step(&entry.delete)?;
             let alternative =
                 |a: Option<Alternative>| a.map(|a| read(&a.action, &a.argument)).transpose();
             Ok(GridMapping {
@@ -297,6 +332,8 @@ impl GridPreset {
                 delete: alternative(entry.delete)?,
                 shift_color,
                 delete_color,
+                shift_step,
+                delete_step,
                 condition: entry.condition,
             })
         };

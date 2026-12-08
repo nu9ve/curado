@@ -1,5 +1,22 @@
 # curado status
 
+## Kills and the filter pad toggle with the centre, Shift steps · 2026-12-08
+
+The cyan filter pad on the Deck page did nothing from the centre (it only set
+the centre). Now a kill or the filter pad goes to its position from the centre
+(band at 0, filter swept down to 20 %) and back to the centre from anywhere
+else; Shift raises and Delete lowers them 1/16 of the travel per press. The
+file format gained a `step` on Shift and Delete layers; the MIDI guide shows
+it. The Launchpad lit after quitting curado was the nu9ve agent, running with
+nüün and Stalker, drawing its own page: curado was no longer running.
+
+**Verified.** `cargo test --workspace` (280 passed; new: the toggle with the
+centre, the steps and their limits), clippy, fmt, `bun run check` (178),
+`bun run format:check`, `bun run build`, `bun run core:check`. Installed
+(signed, not launched; binary SHA-256 `b1811efb48e87984…`).
+
+**Not verified.** On the device.
+
 ## Launchpad colors under Shift, rolls on the Deck, the MIDI guide · 2026-12-08
 
 The Deck page's row 6 is jump −4, roll ½, roll 1, jump +4 (the 1-beat jumps

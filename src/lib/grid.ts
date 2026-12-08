@@ -30,7 +30,7 @@ const WITH_VALUE = new Set([
 
 /** What a grid control does, in the interface's words: "Hot cue 3 · A". */
 export function gridLabel(
-  action: Pick<GridLayer, 'kind' | 'slot' | 'value'>,
+  action: Pick<GridLayer, 'kind' | 'slot' | 'value' | 'step'>,
   position?: number | null,
 ) {
   const { kind, slot, value } = action;
@@ -57,7 +57,9 @@ export function gridLabel(
   else if (WITH_VALUE.has(kind))
     detail = ` ${kind.startsWith('transpose') || kind === 'beatJump' ? signed(value) : value}`;
   else if (kind === 'colorFx') detail = value === 0 ? ' off' : ` ${value}`;
-  if (position != null) detail += ` ${Math.round(position * 100)}%`;
+  if (action.step)
+    detail += action.step > 0 ? tr(' ▲ un paso', ' ▲ one step') : tr(' ▼ un paso', ' ▼ one step');
+  else if (position != null) detail += ` ${Math.round(position * 100)}%`;
   const where = BEAT_UNITS.has(kind) && slot === 2 ? 'Master' : deckName(slot);
   return `${name}${detail}${where ? ` · ${where}` : ''}`;
 }

@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-08 · Kills and filter that come and go
+
+On the Launchpad's Deck page, a kill pad cuts its band and pressing it again
+brings the band back to 0 dB; the cyan pad sweeps the filter and brings it
+back. With Shift each press raises the band or the filter a little, with
+Delete it lowers it.
+
 ## 2026-12-08 · See the Launchpad on screen
 
 A new **midi** tab in the side panel shows the Launchpad's current page as it

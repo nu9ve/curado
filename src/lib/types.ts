@@ -258,6 +258,8 @@ export interface GridLayer {
   slot: number;
   value: number;
   color: GridColor | null;
+  /** A relative move, a part of the travel, instead of setting the position. */
+  step?: number | null;
 }
 /** One control of the grid's shown page, on a 10 × 10 frame (pads are rows/columns 1–8). */
 export interface GridPad {
