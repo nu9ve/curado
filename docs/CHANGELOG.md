@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-08 · Browse the library from the Launchpad
+
+A new Launchpad page, **Biblioteca**, picks playlists from its top two rows
+and shows 32 tracks of the list as pads colored by how they fit what is
+playing on the master deck: green for key and tempo, yellow for one of them,
+red for neither. Press one to select it, then load it to A or B, with or
+without sync. From any page, Shift with Up or Down changes playlist, and
+Click with them moves ten tracks.
+
 ## 2026-12-08 · Effects you can see and tell apart
 
 Each deck's detailed waveform now shows what is sounding on its channel

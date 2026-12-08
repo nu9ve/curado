@@ -11,7 +11,7 @@ use curado_midi::message::{Kind, Message};
 use curado_midi::preset::PresetAction;
 use curado_midi::{ActionState, Color, Light, LightBoard};
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering::Acquire, Ordering::Release};
@@ -192,6 +192,36 @@ pub struct SampleView {
     pub playing: bool,
 }
 
+/// What the library page shows, worked out by the interface, which owns the list, its
+/// selection and the playlists. It arrives with `midi_grid_library`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LibraryView {
+    /// The first 32 playlists: 0 none, 1 there, 2 the one shown.
+    pub playlists: [u8; 32],
+    /// The 32 tracks of the map: 0 none, 1 not analysed, 2 fits the master deck, 3 near,
+    /// 4 clashes; 8 more when it is the selected one.
+    pub tracks: [u8; 32],
+    /// The map shows only tracks that fit.
+    pub compatible: bool,
+    /// The list's sort: 0 its own order, 1 BPM, 2 key.
+    pub sort: u8,
+}
+
+/// Kinds the interface carries out: they move through what it lists.
+pub const LIBRARY_KINDS: [&str; 10] = [
+    "listMove",
+    "listLoad",
+    "bankMove",
+    "playlistMove",
+    "playlistPick",
+    "listPick",
+    "listTop",
+    "listCompatible",
+    "listSort",
+    "listLoadSync",
+];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct View {
     pub decks: [DeckView; 2],
@@ -214,6 +244,7 @@ pub struct View {
     pub touch: [Option<u8>; 3],
     /// curado is in mix mode, not player.
     pub mix: bool,
+    pub library: LibraryView,
 }
 
 impl View {
@@ -269,6 +300,7 @@ impl View {
             beat_kind: std::array::from_fn(|u| unit(u).map_or(0, |f| f.kind)),
             beat_beats: std::array::from_fn(|u| unit(u).map_or(0., |f| f.beats)),
             beat_depth: std::array::from_fn(|u| unit(u).map_or(0., |f| f.depth)),
+            library: LibraryView::default(),
             touch: std::array::from_fn(|u| s.touch_fx.get(u).filter(|f| f.on).map(|f| f.kind)),
             mix,
         }
@@ -372,6 +404,48 @@ pub fn state_of(m: &GridMapping, view: &View, held: bool) -> ActionState {
     }
 }
 
+/// A library pad's state, and its color when the list decides it: a playlist is there or not
+/// and lit when shown; a track of the map takes the color of how it fits the master deck.
+fn library_light(
+    action: &PresetAction,
+    library: &LibraryView,
+    held: bool,
+) -> Option<(ActionState, Option<Color>)> {
+    let at = |list: &[u8; 32]| {
+        (action.value >= 0.)
+            .then(|| list.get(action.value as usize).copied())
+            .flatten()
+            .unwrap_or(0)
+    };
+    let lit = |on: bool| {
+        if on || held {
+            ActionState::Active
+        } else {
+            ActionState::Available
+        }
+    };
+    Some(match action.kind.as_str() {
+        "playlistPick" => match at(&library.playlists) {
+            0 => (ActionState::Off, None),
+            mark => (lit(mark == 2), None),
+        },
+        "listPick" => {
+            let mark = at(&library.tracks);
+            let color = match mark & 7 {
+                0 => return Some((ActionState::Off, None)),
+                2 => Color::Green,
+                3 => Color::Yellow,
+                4 => Color::Red,
+                _ => Color::White,
+            };
+            (lit(mark & 8 != 0), Some(color))
+        }
+        "listCompatible" => (lit(library.compatible), None),
+        "listSort" => (lit(f64::from(library.sort) == action.value + 1.), None),
+        _ => return None,
+    })
+}
+
 /// Every light of the grid for a page and what is connected.
 pub fn lights(
     preset: &GridPreset,
@@ -400,7 +474,13 @@ pub fn lights(
             (None, ActionState::Available) => m.idle.unwrap_or(m.color),
             (None, _) => m.color,
         };
-        out.insert(m.control.clone(), Light::for_state(state, color));
+        let action = if layered { m.pressed(mods) } else { &m.action };
+        let light = match library_light(action, &view.library, held) {
+            Some((state, Some(color))) => Light::for_state(state, color),
+            Some((state, None)) => Light::for_state(state, color),
+            None => Light::for_state(state, color),
+        };
+        out.insert(m.control.clone(), light);
     }
     let modifier = |held: bool, color| {
         Light::for_state(
@@ -559,6 +639,8 @@ pub struct Grid {
     held: HashMap<String, PresetAction>,
     /// Held pads whose action also ends when this modifier is let go (`"hold": "both"`).
     held_with: HashMap<String, Mods>,
+    /// What the library page shows, from the interface.
+    pub library: LibraryView,
     next_scan: u64,
     next_paint: u64,
     error: Option<String>,
@@ -588,6 +670,7 @@ impl Grid {
             mods: Mods::NONE,
             held: HashMap::new(),
             held_with: HashMap::new(),
+            library: LibraryView::default(),
             next_scan: 0,
             next_paint: 0,
             error: None,
@@ -1242,12 +1325,8 @@ impl Grid {
                     None => Ok(()),
                 }
             }
-            ("listMove" | "bankMove", _) => {
-                local(action.slot, local_kind(&action.kind), action.value);
-                Ok(())
-            }
-            ("listLoad", _) => {
-                local(action.slot, "listLoad", 0.);
+            (kind, _) if LIBRARY_KINDS.contains(&kind) => {
+                local(action.slot, local_kind(kind), action.value);
                 Ok(())
             }
             (kind, _) if crate::midi::is_toggle(kind) => {
@@ -1314,10 +1393,11 @@ impl Grid {
     fn paint(&mut self, app: &AppState, owner: Owner) {
         let Some(preset) = &self.preset else { return };
         let mix = *app.mode.lock().unwrap() == session::Mode::Mix;
-        let view = app
+        let mut view = app
             .snapshot()
             .map(|s| View::from_snapshot(&s, mix))
             .unwrap_or_default();
+        view.library = self.library;
         let wanted = lights(
             preset,
             self.page,
@@ -1414,11 +1494,12 @@ pub fn states(
         .collect()
 }
 
+/// The interface's name for a kind it carries out, as the `'static` the event takes.
 fn local_kind(kind: &str) -> &'static str {
-    match kind {
-        "bankMove" => "bankMove",
-        _ => "listMove",
-    }
+    LIBRARY_KINDS
+        .into_iter()
+        .find(|k| *k == kind)
+        .unwrap_or("listMove")
 }
 
 /// A hot cue that is not saved, on a deck with a track.
@@ -1468,6 +1549,39 @@ mod tests {
 
     fn lit(lights: &BTreeMap<String, Light>, id: &str) -> Light {
         lights.get(id).copied().unwrap_or(Light::OFF)
+    }
+
+    #[test]
+    fn the_library_page_lights_playlists_and_how_tracks_fit() {
+        let lp = launchpad();
+        let alone = BTreeSet::new();
+        let page = lp.pages.iter().position(|p| p.id == "library");
+        let mut view = View::default();
+        view.library.playlists[0] = 2;
+        view.library.playlists[1] = 1;
+        view.library.tracks[0] = 2 | 8;
+        view.library.tracks[1] = 4;
+        view.library.tracks[2] = 1;
+        view.library.sort = 1;
+        let l = lights(&lp, page, &alone, &view, &HashMap::new(), Mods::NONE);
+        let lit = |c: &str| lit(&l, c);
+        // The playlist shown is bright, another one dim, no playlist dark.
+        assert!(!lit("pad-1-1").dim && !lit("pad-1-1").is_off());
+        assert!(lit("pad-1-2").dim);
+        assert!(lit("pad-1-3").is_off());
+        // Tracks take the color of how they fit; the selected one is bright.
+        assert_eq!(lit("pad-3-1").color, Some(Color::Green));
+        assert!(!lit("pad-3-1").dim);
+        assert_eq!(lit("pad-3-2").color, Some(Color::Red));
+        assert!(lit("pad-3-2").dim);
+        assert_eq!(lit("pad-3-3").color, Some(Color::White));
+        assert!(lit("pad-3-4").is_off());
+        // Sorted by BPM: that pad lit, the key one dim.
+        assert!(!lit("pad-7-5").dim);
+        assert!(lit("pad-7-6").dim);
+        // Shift shows the next sixteen playlists.
+        let shifted = lights(&lp, page, &alone, &view, &HashMap::new(), Mods::SHIFT);
+        assert!(super::tests::lit(&shifted, "pad-1-1").is_off());
     }
 
     #[test]
@@ -1535,11 +1649,11 @@ mod tests {
         // The crossfader at A lights its first pad only.
         assert!(!lit(&l, "bottom-1").dim);
         assert!(lit(&l, "bottom-2").dim);
-        // The page button of the shown page is bright, the other four dim, the rest dark.
+        // The page button of the shown page is bright, the other five dim, the rest dark.
         assert!(!lit(&l, "right-1").dim);
         assert!(lit(&l, "right-2").dim);
-        assert!(lit(&l, "right-5").dim);
-        assert!(lit(&l, "right-6").is_off());
+        assert!(lit(&l, "right-6").dim);
+        assert!(lit(&l, "right-7").is_off());
         // Modifiers rest dim.
         assert!(lit(&l, "left-1").dim);
         assert_eq!(lit(&l, "left-4").color, Some(Color::Red));
@@ -1572,15 +1686,12 @@ mod tests {
                         )
                         .flatten()
                     {
-                        if matches!(
-                            action.kind.as_str(),
-                            "listMove"
-                                | "listLoad"
-                                | "bankMove"
-                                | grid::MODE
-                                | grid::PAGE_NEXT
-                                | grid::PAGE_PREVIOUS
-                        ) {
+                        if LIBRARY_KINDS.contains(&action.kind.as_str())
+                            || matches!(
+                                action.kind.as_str(),
+                                grid::MODE | grid::PAGE_NEXT | grid::PAGE_PREVIOUS
+                            )
+                        {
                             continue;
                         }
                         // The grid's own actions become these engine actions.

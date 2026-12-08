@@ -1,5 +1,32 @@
 # curado status
 
+## The Launchpad's library page and Shift on Up/Down for playlists · 2026-12-08
+
+A seventh page, **Biblioteca** (cyan, shown alone and with a mixer): rows 1–2
+pick among the first 16 playlists (Shift: the next 16), rows 3–6 are a map of
+32 tracks of the list colored by how each fits the master deck (green key and
+tempo, yellow one, red neither, white not analysed; `src/lib/grid-library.ts`),
+row 7 moves, goes to the top, keeps only fitting tracks and sorts by BPM or
+key, row 8 loads, loads with sync and cues each deck and steps the playlist.
+On every page, Shift on Up/Down steps the playlist and Click on them moves ten.
+New catalog commands `library.playlist_move`, `library.playlist`,
+`library.pick`, `library.top`, `library.compatible`, `library.sort`,
+`library.load_sync`, carried out by the interface (`LIBRARY_KINDS`); new
+command `midi_grid_library` (ACL-listed) gives the grid what to light. The
+MIDI tab names a playlist pad's playlist and a map pad's track.
+
+**Verified.** `cargo test --workspace` (new: the page's actions and Shift on
+Up/Down, its lights from a library view), clippy, fmt, `bun run check` (new:
+fit, map paging and filter, playlist marks and steps), `bun run build`,
+`bun run core:check`.
+
+**Not verified.** The page on the device and the map's colors against real
+analyses; load with sync sends sync after the load ends, untested in the app.
+Through the nu9ve agent, the page's lights follow its plain map, which carries
+no per-pad colors from the list.
+
+**Next.** Try it on the Launchpad; device (USB) lists have no map yet.
+
 ## Effects you can see, touch that ends with Click, the guide following the device · 2026-12-08
 
 From the maintainer's first try: the touch effects started from the Launchpad

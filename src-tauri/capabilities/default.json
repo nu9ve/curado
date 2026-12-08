@@ -66,6 +66,7 @@
     "allow-midi-seen",
     "allow-midi-grid",
     "allow-midi-grid-copy",
+    "allow-midi-grid-library",
     "allow-open-visuals",
     "allow-play-queue",
     "allow-stop-queue",

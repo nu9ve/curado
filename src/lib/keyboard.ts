@@ -116,7 +116,23 @@ export const TOGGLE_KINDS = new Set([
   'fxSlot3On',
 ]);
 /** Handled by the interface: they move through a list, which the engine knows nothing about. */
-export const LOCAL_KINDS = new Set(['listMove', 'listLoad', 'saveLoop', 'bankMove']);
+/** The library page's moves and Shift on Up/Down: the interface owns the list and playlists. */
+export const LIBRARY_KINDS = new Set([
+  'playlistMove',
+  'playlistPick',
+  'listPick',
+  'listTop',
+  'listCompatible',
+  'listSort',
+  'listLoadSync',
+]);
+export const LOCAL_KINDS = new Set([
+  'listMove',
+  'listLoad',
+  'saveLoop',
+  'bankMove',
+  ...LIBRARY_KINDS,
+]);
 /** What can be typed in. It keeps its keys while it has focus, and only then. */
 export const TEXT_ENTRY =
   'input:not([type="range"],[type="checkbox"],[type="radio"],[type="button"],[type="color"]),textarea,[contenteditable="true"]';
@@ -229,6 +245,13 @@ export function actionLabel(kind: string) {
       bankMove: 'Sample bank',
       listMove: 'Move in the list',
       listLoad: 'Load the selection',
+      listLoadSync: 'Load the selection with sync',
+      playlistMove: 'Previous/next playlist',
+      playlistPick: 'Show a playlist',
+      listPick: 'Pick a track of the grid map',
+      listTop: 'Top of the list',
+      listCompatible: 'Only tracks that fit the master',
+      listSort: 'Sort by BPM or key',
       releaseFx: 'Release FX',
       channelCue: 'Headphone cue',
       masterCue: 'Master in headphones',
@@ -312,6 +335,13 @@ export function actionLabel(kind: string) {
         toggleBoth: 'Play / pausa general',
         listMove: 'Moverse en la lista',
         listLoad: 'Cargar la selección',
+        listLoadSync: 'Cargar la selección con sync',
+        playlistMove: 'Playlist anterior/siguiente',
+        playlistPick: 'Mostrar una playlist',
+        listPick: 'Elegir una pista del mapa de la rejilla',
+        listTop: 'Al principio de la lista',
+        listCompatible: 'Solo pistas que encajan con el master',
+        listSort: 'Ordenar por BPM o tonalidad',
         releaseFx: 'Release FX',
         channelCue: 'Cue de audífonos',
         masterCue: 'Master en audífonos',

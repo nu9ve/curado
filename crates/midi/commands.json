@@ -89,6 +89,13 @@
     {"kind": "pauseBoth", "id": "mix.pause", "group": "mix", "target": "none"},
     {"kind": "cueBoth", "id": "mix.hot_cue", "group": "mix", "target": "none", "value": true},
     {"kind": "listMove", "id": "library.move", "group": "library", "target": "none", "value": true},
-    {"kind": "listLoad", "id": "library.load", "group": "library", "target": "deck"}
+    {"kind": "listLoad", "id": "library.load", "group": "library", "target": "deck"},
+    {"kind": "listLoadSync", "id": "library.load_sync", "group": "library", "target": "deck"},
+    {"kind": "playlistMove", "id": "library.playlist_move", "group": "library", "target": "none", "value": true},
+    {"kind": "playlistPick", "id": "library.playlist", "group": "library", "target": "none", "value": true},
+    {"kind": "listPick", "id": "library.pick", "group": "library", "target": "none", "value": true},
+    {"kind": "listTop", "id": "library.top", "group": "library", "target": "none"},
+    {"kind": "listCompatible", "id": "library.compatible", "group": "library", "target": "none"},
+    {"kind": "listSort", "id": "library.sort", "group": "library", "target": "none", "value": true}
   ]
 }

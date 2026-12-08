@@ -816,8 +816,11 @@ mod tests {
                 .map(|i| lp.pages[i].id.as_str())
                 .collect()
         };
-        assert_eq!(shown(&alone), ["deck", "mix", "eq", "fx", "sampler"]);
-        assert_eq!(shown(&mixer), ["pads", "fx", "sampler"]);
+        assert_eq!(
+            shown(&alone),
+            ["deck", "mix", "eq", "fx", "sampler", "library"]
+        );
+        assert_eq!(shown(&mixer), ["pads", "fx", "sampler", "library"]);
         // The filter column needs the FILTER color effect alone; the DDJ-SB sets it itself.
         assert!(lp
             .init
@@ -939,6 +942,37 @@ mod tests {
     }
 
     #[test]
+    fn the_library_page_picks_playlists_and_tracks_and_shift_up_down_changes_playlist() {
+        let lp = launchpad();
+        let alone = provided(&[]);
+        let page = lp.pages.iter().position(|p| p.id == "library");
+        let library = layer_map(&lp, page, &alone);
+        let first = library["pad-1-1"];
+        assert_eq!(
+            (first.action.kind.as_str(), first.action.value),
+            ("playlistPick", 0.)
+        );
+        assert_eq!(library["pad-2-8"].action.value, 15.);
+        assert_eq!(library["pad-2-8"].pressed(Mods::SHIFT).value, 31.);
+        assert_eq!(library["pad-3-1"].action.kind, "listPick");
+        assert_eq!(library["pad-6-8"].action.value, 31.);
+        assert_eq!(library["pad-8-1"].action.kind, "listLoad");
+        assert_eq!(library["pad-8-8"].action.slot, 1);
+        assert_eq!(library["pad-8-2"].action.kind, "listLoadSync");
+        // On every page, Shift on Up and Down changes playlist and Click moves ten tracks.
+        let deck = layer_map(&lp, Some(0), &alone);
+        let up = deck["top-1"];
+        assert_eq!(
+            (
+                up.pressed(Mods::SHIFT).kind.as_str(),
+                up.pressed(Mods::SHIFT).value
+            ),
+            ("playlistMove", -1.)
+        );
+        assert_eq!(up.pressed(Mods::CLICK).value, -10.);
+    }
+
+    #[test]
     fn the_page_shown_becomes_a_plain_map_the_agent_reads() {
         let lp = launchpad();
         let alone = provided(&[]);
@@ -967,7 +1001,8 @@ mod tests {
         assert_eq!(at(&deck, "left-4").action, DELETE_ACTION);
         assert_eq!(at(&deck, "right-1").action, "surface.page.deck");
         assert_eq!(at(&deck, "right-5").action, "surface.page.sampler");
-        assert!(deck.iter().all(|r| r.control != "right-6"));
+        assert_eq!(at(&deck, "right-6").action, "surface.page.library");
+        assert!(deck.iter().all(|r| r.control != "right-7"));
         // Hot cue 1 of A is a pink pad and the white CUE pad: only those two carry a color.
         assert_eq!(cue.color, Some(Color::Pink));
         assert_eq!(at(&deck, "pad-8-2").color, Some(Color::White));

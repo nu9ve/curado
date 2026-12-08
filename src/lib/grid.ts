@@ -48,6 +48,22 @@ export function gridLabel(
       return `${tr('Cargar en', 'Load to')} ${deckName(slot)}`;
     case 'bankMove':
       return `${actionLabel(kind)} ${signed(value)}`;
+    case 'playlistMove':
+      return `${tr('Playlist', 'Playlist')} ${value < 0 ? tr('anterior', 'previous') : tr('siguiente', 'next')}`;
+    case 'playlistPick':
+      return `${tr('Playlist', 'Playlist')} ${value + 1}`;
+    case 'listPick':
+      return `${tr('Pista', 'Track')} ${value + 1} ${tr('del mapa', 'of the map')}`;
+    case 'listTop':
+      return tr('Al principio de la lista', 'To the top of the list');
+    case 'listCompatible':
+      return tr('Solo las que encajan con el master', 'Only what fits the master');
+    case 'listSort':
+      return value === 1
+        ? tr('Ordenar por tonalidad', 'Sort by key')
+        : tr('Ordenar por BPM', 'Sort by BPM');
+    case 'listLoadSync':
+      return `${tr('Cargar con sync en', 'Load with sync to')} ${deckName(slot)}`;
     case 'trigger':
       return `${tr('Sample', 'Sample')} ${slot - 1}`;
     case 'loopMove':

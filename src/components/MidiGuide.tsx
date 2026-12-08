@@ -8,7 +8,15 @@ import type { GridPad } from '../lib/types';
 const FRAME = Array.from({ length: 10 }, (_, i) => i);
 
 /** The grid's shown page as the device draws it, with what each color means. */
-export function MidiGuide() {
+export function MidiGuide({
+  playlists = [],
+  mapTracks = [],
+}: {
+  /** Names of the playlists, in the order the library page's pads take them. */
+  playlists?: string[];
+  /** What each pad of the library page's map holds, from its first. */
+  mapTracks?: string[];
+}) {
   useLanguage();
   const grid = useGrid();
   // A layer shows while it is held on the device, while the pointer rests on its key in the map,
@@ -47,7 +55,17 @@ export function MidiGuide() {
   const at = new Map(pads.map((p) => [`${p.row}-${p.col}`, p]));
   const current = grid.pages.find((p) => p.id === grid.page);
   const pageOf = new Map((grid.pageControls ?? []).map((c, i) => [c, grid.pages[i]]));
-  const describe = (pad: GridPad) => gridLabel(padAction(pad, mods), anyMod ? null : pad.position);
+  const describe = (pad: GridPad) => {
+    const action = padAction(pad, mods);
+    const label = gridLabel(action, anyMod ? null : pad.position);
+    const name =
+      action.kind === 'playlistPick'
+        ? playlists[action.value]
+        : action.kind === 'listPick'
+          ? mapTracks[action.value]
+          : undefined;
+    return name ? `${label} · ${name}` : label;
+  };
   const cell = (row: number, col: number) => {
     const corner = (row === 0 || row === 9) && (col === 0 || col === 9);
     if (corner) return <i key={col} className="midi-cell is-corner" />;

@@ -2,6 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
 import type { Action, AppSnapshot, DeviceInfo, GridStatus } from './types';
+import { masterSound } from './grid-library';
 import { EMPTY_MIDI } from './types';
 import { tr } from './language';
 import { receivePositions } from './position';
@@ -61,6 +62,15 @@ export function activeFx(audio: AppSnapshot['audio'], deck: number): string {
   const beat = audio.beatFx?.[deck];
   if (beat?.on) parts.push(`beat:${beat.kind}`);
   return parts.join(' ');
+}
+/** The master deck's tempo and key, as a string that changes only when they do. */
+export function useMasterSound(): string {
+  return useSyncExternalStore(subscribe, () => {
+    const audio = snapshot.audio;
+    const sound = masterSound(audio?.slots[audio.masterDeck]);
+    // Tenths of a BPM: finer movement would redraw the grid's map for nothing.
+    return JSON.stringify({ ...sound, bpm: sound.bpm && Math.round(sound.bpm * 10) / 10 });
+  });
 }
 export function useMode() {
   return useSyncExternalStore(subscribe, () => snapshot.mode);

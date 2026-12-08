@@ -1473,7 +1473,8 @@ async fn save_keyboard(
         if !matches!(
             binding.action.kind.as_str(),
             "listMove" | "listLoad" | "saveLoop" | "bankMove"
-        ) {
+        ) && !grid::LIBRARY_KINDS.contains(&binding.action.kind.as_str())
+        {
             binding.action.validate()?;
         }
         let combination = (
@@ -1563,6 +1564,11 @@ fn midi_seen(state: tauri::State<'_, Arc<AppState>>) -> Vec<curado_midi::Seen> {
 async fn midi_grid_copy(state: tauri::State<'_, Arc<AppState>>) -> Result<String, String> {
     let s = state.inner().clone();
     work(move || s.midi.lock().unwrap().grid.copy_source()).await
+}
+/// What the grid's library page shows: the interface owns the list and its playlists.
+#[tauri::command]
+fn midi_grid_library(view: grid::LibraryView, state: tauri::State<'_, Arc<AppState>>) {
+    state.midi.lock().unwrap().grid.library = view;
 }
 /// Lets curado drive the Launchpad, or leaves it to another program.
 #[tauri::command]
@@ -1982,6 +1988,7 @@ pub fn run() {
                 midi_seen,
                 midi_grid,
                 midi_grid_copy,
+                midi_grid_library,
                 open_visuals,
                 play_queue,
                 stop_queue,

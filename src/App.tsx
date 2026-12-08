@@ -27,13 +27,17 @@ import { connectTheme } from './lib/theme-store';
 import {
   call,
   connect,
+  control,
   getSnapshot,
   native,
   useDevices,
   useSnapshot,
   useMode,
+  useMasterSound,
   setSessionMode,
 } from './lib/bridge';
+import { gridLibrary, libraryMap, nextPlaylist } from './lib/grid-library';
+import type { MasterSound } from './lib/grid-library';
 import type {
   DeviceExport,
   DeviceInfo,
@@ -45,10 +49,12 @@ import type {
   KeyBinding,
   Library as LibraryData,
   LibraryEdit,
+  Track,
 } from './lib/types';
 import { EMPTY_SLOT } from './lib/types';
 import {
   DEFAULT_KEYS,
+  LIBRARY_KINDS,
   TEXT_ENTRY,
   allowedInMode,
   keyIsForTheMix,
@@ -189,6 +195,8 @@ export default function App() {
     saveLoop: (_slot: number) => {},
     bank: (_delta: number) => {},
     mode: (_mode: 'player' | 'mix') => {},
+    /** The library page and Shift on Up/Down: kinds the interface carries out. */
+    library: (_kind: string, _slot: number, _value: number) => {},
   });
   /** Keyboard, keycap clicks and the HUD share one dispatch path to the native queue. */
   const trigger = useCallback(
@@ -201,6 +209,7 @@ export default function App() {
       else if (kind === 'listLoad') listKeys.current.load(slot);
       else if (kind === 'saveLoop') listKeys.current.saveLoop(slot);
       else if (kind === 'bankMove') listKeys.current.bank(value);
+      else if (LIBRARY_KINDS.has(kind)) listKeys.current.library(kind, slot, value);
       else {
         const action = resolveAction(binding.action, getSnapshot().audio, mode);
         call('audio_action', { action }).catch(onError);
@@ -426,6 +435,7 @@ export default function App() {
       else if (kind === 'listLoad') listKeys.current.load(slot);
       else if (kind === 'bankMove') listKeys.current.bank(value);
       else if (kind === 'mode') listKeys.current.mode(value === 1 ? 'mix' : 'player');
+      else if (LIBRARY_KINDS.has(kind)) listKeys.current.library(kind, slot, value);
     }).then((stop) => {
       if (gone) stop();
       else off = stop;
@@ -580,6 +590,8 @@ export default function App() {
     }
   };
   const listOrder = useRef<number[] | null>(null);
+  const [fitOnly, setFitOnly] = useState(false);
+  const masterKey = useMasterSound();
   const onSort = (column: SortColumn | null) =>
     updateWorkspace({ sort: column && nextSort(workspace.sort, column) });
   /** The selector and the arrows move through what the panel lists, in its order. */
@@ -609,6 +621,64 @@ export default function App() {
     const at = listed.indexOf((onDevice ? deviceSelected : selected) ?? -1);
     const next = at < 0 ? 0 : Math.max(0, Math.min(listed.length - 1, at + delta));
     (onDevice ? setDeviceSelected : setSelected)(listed[next]);
+  };
+  /** The local list as the panel orders it, for the grid's map: device lists have no map. */
+  const listedTracks = (): Track[] => {
+    if (deviceView) return [];
+    const byId = new Map(localLibrary.tracks.map((t) => [t.id, t]));
+    const active = library.playlists.find((p) => `playlist:${p.id}` === view);
+    const collection = library.collections.find((c) => `collection:${c.id}` === view);
+    const ids =
+      listOrder.current ??
+      sortTracks(
+        active
+          ? active.tracks.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
+          : view === 'favorites'
+            ? localLibrary.tracks.filter((t) => t.favorite)
+            : collection
+              ? localLibrary.tracks.filter((t) => matchesPiece(t, collection.filter as PieceFilter))
+              : localLibrary.tracks,
+        workspace.sort,
+        libraryValue,
+      ).map((t) => t.id);
+    return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+  };
+  const master: MasterSound = JSON.parse(masterKey);
+  const map = libraryMap(listedTracks(), selected, fitOnly, master);
+  const gridView = gridLibrary(
+    library.playlists,
+    view,
+    map.codes,
+    fitOnly,
+    workspace.sort?.column ?? null,
+  );
+  const gridViewKey = JSON.stringify(gridView);
+  useEffect(() => {
+    if (!native) return;
+    call('midi_grid_library', { view: JSON.parse(gridViewKey) }).catch(() => {});
+  }, [gridViewKey]);
+  const showPlaylist = (id: number | null | undefined) => {
+    if (id == null) return;
+    setView(`playlist:${id}`);
+    notify(library.playlists.find((p) => p.id === id)?.name ?? '');
+  };
+  const libraryKey = (kind: string, slot: number, value: number) => {
+    if (kind === 'playlistMove') showPlaylist(nextPlaylist(library.playlists, view, value));
+    else if (kind === 'playlistPick') showPlaylist(library.playlists[value]?.id);
+    else if (kind === 'listPick') {
+      const id = map.ids[value];
+      if (id !== undefined) setSelected(id);
+    } else if (kind === 'listTop') browseBy(-1e9);
+    else if (kind === 'listCompatible') setFitOnly((on) => !on);
+    else if (kind === 'listSort') {
+      const column = value === 1 ? 'key' : 'bpm';
+      updateWorkspace({
+        sort: workspace.sort?.column === column ? null : { column, descending: false },
+      });
+    } else if (kind === 'listLoadSync') {
+      if (selected === null || deviceView) return;
+      void load(slot, selected).then(() => control(slot, 'sync', 1).catch(onError));
+    }
   };
   const loadDeviceTrack = (slot: number, track: number) => {
     if (!activeDevice) return;
@@ -642,6 +712,7 @@ export default function App() {
     saveLoop: (slot) => void saveLoop(slot),
     bank: (delta) => recallBank((workspace.bank + delta + 4) % 4),
     mode: (next) => void changeMode(next),
+    library: libraryKey,
   };
   const rail = mode === 'mix' ? workspace.railMix : workspace.railPlayer;
   const inWorkspace = mode === 'mix' && view !== 'web';
@@ -996,6 +1067,9 @@ export default function App() {
           ) : mode === 'mix' ? (
             <MixView
               library={library}
+              mapTracks={map.ids.map(
+                (id) => localLibrary.tracks.find((t) => t.id === id)?.title ?? '',
+              )}
               keys={keys}
               onError={onError}
               loading={loading}
@@ -1167,6 +1241,7 @@ function NavItem({
 
 function MixView({
   library,
+  mapTracks,
   keys,
   onError,
   loading,
@@ -1187,6 +1262,8 @@ function MixView({
   onSaveLoop,
 }: {
   library: LibraryData;
+  /** What each pad of the grid's library map holds. */
+  mapTracks: string[];
   keys: KeyBinding[];
   onError: (e: unknown) => void;
   loading: number[];
@@ -1541,7 +1618,9 @@ function MixView({
               {workspace.panel === 'keyboard' && (
                 <KeyboardGuide keys={keys} onTrigger={onTrigger} />
               )}
-              {workspace.panel === 'midi' && <MidiGuide />}
+              {workspace.panel === 'midi' && (
+                <MidiGuide playlists={library.playlists.map((p) => p.name)} mapTracks={mapTracks} />
+              )}
             </div>
           </aside>
         </>
