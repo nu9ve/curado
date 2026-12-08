@@ -4,7 +4,8 @@
 //! [`probe_worker`] asks one interpreter what it can run, [`locate_worker`] takes the first that can.
 //! [`WorkerRequest`] is one separation and its exact arguments; [`WorkerReader`] turns the worker's
 //! stdout lines into [`Event`]s, never going down; [`finish`] decides how a run ended and reads its
-//! `result.json`. [`separate_worker`] (macOS and Linux) does it all under `nu9ve-jobs`.
+//! `result.json`. [`separate_worker`] does it all: under `nu9ve-jobs` on macOS and Linux, with only
+//! `std` and `--parent` on Windows.
 use crate::progress::Event;
 use crate::request::{Device, Invocation, RequestError};
 use crate::run::StemsError;
@@ -584,13 +585,357 @@ pub fn worker_stem_files(
     }
 }
 
+#[cfg(windows)]
+pub use direct::separate_worker;
 #[cfg(unix)]
 pub use supervised::separate_worker;
+
+/// What both runs check and create before starting the worker; answers the log's path.
+#[cfg(any(unix, windows))]
+fn prepare(request: &WorkerRequest, options: &crate::run::Options) -> Result<PathBuf, StemsError> {
+    request.validate()?;
+    if !request.input.is_file() {
+        return Err(StemsError::NoInput(request.input.clone()));
+    }
+    if crate::run::has_entries(&request.output)? {
+        return Err(StemsError::OutputExists(request.output.clone()));
+    }
+    fs::create_dir_all(&request.output)?;
+    fs::create_dir_all(&request.cache)?;
+    Ok(options
+        .log
+        .clone()
+        .unwrap_or_else(|| request.output.join("worker.log")))
+}
+
+/// The run on Windows, where `nu9ve-jobs` has no process groups: only `std`. Built on macOS and
+/// Linux too for its tests.
+#[cfg(any(windows, test))]
+mod direct {
+    use super::*;
+    use crate::run::{Options, Separation};
+    use crate::runtime::hide_console;
+    use std::fs::File;
+    use std::io::{BufRead, BufReader, Seek, SeekFrom};
+    use std::process::{Child, Stdio};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Instant;
+
+    const POLL: Duration = Duration::from_millis(50);
+
+    /// Runs `request` with the worker and answers its stems, with no console window.
+    ///
+    /// The worker gets `--parent` with this process's id, so it ends by itself if the app dies
+    /// (through a venv's launcher too). Events come from its stdout ([`WorkerReader`]) as
+    /// `on_event` calls, on this thread; stderr goes to the log, `<output>/worker.log` unless
+    /// [`Options::log`] says otherwise. The environment is [`Options::env`] as is. Cancel, the
+    /// timeout or a stall end the worker's whole process tree at once (`taskkill /T /F`): Windows
+    /// has no SIGTERM, so [`Options::grace`] and [`Options::leader_args`] are not used. Nothing is
+    /// deleted: on any error the output folder stays as the worker left it, for the app to remove.
+    pub fn separate_worker(
+        runtime: &Runtime,
+        request: &WorkerRequest,
+        options: &Options,
+        on_event: impl FnMut(Event),
+    ) -> Result<Separation, StemsError> {
+        let log = prepare(request, options)?;
+        let invocation = worker_command(runtime, request);
+        let mut command = Command::new(&invocation.program);
+        command
+            .args(&invocation.args)
+            .arg("--parent")
+            .arg(std::process::id().to_string())
+            .current_dir(&request.output)
+            .env_clear()
+            .envs(options.env.iter().map(|(key, value)| (key, value)))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(File::create(&log)?);
+        hide_console(&mut command);
+        let started = Instant::now();
+        let mut child = command
+            .spawn()
+            .map_err(|error| StemsError::Spawn(error.to_string()))?;
+        let Some(stdout) = child.stdout.take() else {
+            end_tree(&mut child);
+            return Err(StemsError::Spawn("no stdout pipe".into()));
+        };
+        let (sender, lines) = mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut watch = Watch {
+            reader: WorkerReader::new(),
+            on_event,
+            advanced: Instant::now(),
+            seen: 0,
+        };
+        let mut cancelled = None;
+        let status = loop {
+            while let Ok(line) = lines.try_recv() {
+                watch.read(&line);
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) => {}
+                Err(error) => {
+                    end_tree(&mut child);
+                    return Err(StemsError::Supervisor(error.to_string()));
+                }
+            }
+            if options.cancel.is_some_and(|cancel| cancel()) {
+                end_tree(&mut child);
+                cancelled = Some("cancel");
+                break None;
+            }
+            if let Some(limit) = options.timeout
+                && started.elapsed() >= limit
+            {
+                end_tree(&mut child);
+                return Err(StemsError::Timeout(limit));
+            }
+            if let Some(limit) = options.stall
+                && watch.advanced.elapsed() >= limit
+            {
+                end_tree(&mut child);
+                return Err(StemsError::Stalled(limit));
+            }
+            thread::sleep(POLL);
+        };
+        // The worker is gone: read what is left of its stdout. A child it left behind may still
+        // hold the pipe, so this waits a little, not for the end.
+        while let Ok(line) = lines.recv_timeout(Duration::from_secs(2)) {
+            watch.read(&line);
+        }
+        let exit = status.and_then(|status| status.code());
+        let result = if cancelled.is_none() && exit == Some(0) {
+            read_result(request)?
+        } else {
+            None
+        };
+        let result = finish(
+            &watch.reader,
+            exit,
+            cancelled,
+            result.as_deref(),
+            request,
+            &tail(&log),
+        )?;
+        Ok(Separation {
+            stems: worker_stem_files(&result, request)?,
+            folder: request.output.clone(),
+            log,
+            elapsed: started.elapsed(),
+            rate: Some(result.rate),
+        })
+    }
+
+    /// Ends the worker and anything it started: on Windows a venv's `python.exe` is a launcher
+    /// whose child is the real interpreter.
+    fn end_tree(child: &mut Child) {
+        #[cfg(windows)]
+        {
+            let mut taskkill = Command::new("taskkill");
+            taskkill
+                .args(["/T", "/F", "/PID", &child.id().to_string()])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            hide_console(&mut taskkill);
+            let _ = taskkill.status();
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    /// The last 16 KiB of the log, where the worker's error is.
+    fn tail(path: &Path) -> String {
+        let Ok(mut file) = File::open(path) else {
+            return String::new();
+        };
+        let length = file.metadata().map_or(0, |meta| meta.len());
+        let _ = file.seek(SeekFrom::Start(length.saturating_sub(16_384)));
+        let mut bytes = Vec::new();
+        let _ = file.read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    /// The direct run against a shell script standing in for Python and the worker, on macOS and
+    /// Linux: the same code Windows runs, but for `taskkill` and `CREATE_NO_WINDOW`.
+    #[cfg(all(test, unix))]
+    mod tests {
+        use super::*;
+        use std::os::unix::fs::PermissionsExt;
+
+        const FAKE: &str = r#"#!/bin/sh
+shift 2
+out=; parent=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --output) out=$2; shift 2;;
+    --parent) parent=$2; shift 2;;
+    *) shift;;
+  esac
+done
+echo "$parent" > "$out/parent.txt"
+echo "loading" >&2
+echo '{"stage":"loading"}'
+case "$FAKE_MODE" in
+  error) echo '{"stage":"error","code":"missing_engine","message":"no torch"}'; exit 1;;
+  hang) sleep 30; exit 0;;
+  quiet) sleep 30; exit 0;;
+esac
+for f in 0.0 0.5 1.0; do echo "{\"stage\":\"separating\",\"fraction\":$f}"; done
+echo '{"stage":"writing"}'
+json=
+for stem in drums bass other vocals; do
+  printf 'RIFF' > "$out/$stem.wav"
+  json="$json{\"name\":\"$stem\",\"file\":\"$stem.wav\"},"
+done
+printf '{"version":1,"contract":"nu9ve-stems-worker/1","engine":"demucs-mlx","model":"htdemucs","rate":44100,"stems":[%s]}' "${json%,}" > "$out/result.json"
+echo '{"stage":"complete"}'
+"#;
+
+        struct Scratch(PathBuf);
+
+        impl Scratch {
+            fn new(name: &str) -> Self {
+                let path = std::env::temp_dir()
+                    .join(format!("nu9ve-stems-direct-{}-{name}", std::process::id()));
+                let _ = fs::remove_dir_all(&path);
+                fs::create_dir_all(&path).unwrap();
+                fs::write(path.join("song.wav"), b"RIFF").unwrap();
+                fs::write(path.join("worker.py"), b"# stand-in\n").unwrap();
+                fs::write(path.join("python"), FAKE).unwrap();
+                fs::set_permissions(path.join("python"), fs::Permissions::from_mode(0o755))
+                    .unwrap();
+                Self(path)
+            }
+
+            fn run<'a>(
+                &self,
+                mode: &str,
+                configure: impl FnOnce(&mut Options<'a>),
+            ) -> (Result<Separation, StemsError>, Vec<Event>) {
+                let request = WorkerRequest::new(
+                    self.0.join("song.wav"),
+                    self.0.join("out"),
+                    self.0.join("cache"),
+                    Engine::DemucsMlx,
+                );
+                let runtime = Runtime::worker(self.0.join("python"), self.0.join("worker.py"));
+                let mut options: Options<'a> = Options::new(&[]);
+                options.env.push(("FAKE_MODE".into(), mode.into()));
+                configure(&mut options);
+                let mut events = Vec::new();
+                let result =
+                    separate_worker(&runtime, &request, &options, |event| events.push(event));
+                (result, events)
+            }
+        }
+
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        #[test]
+        fn all_stems_and_the_parent() {
+            let scratch = Scratch::new("ok");
+            let (result, events) = scratch.run("ok", |_| {});
+            let separation = result.unwrap();
+            assert_eq!(
+                separation.stems.keys().collect::<Vec<_>>(),
+                ["bass", "drums", "other", "vocals"]
+            );
+            assert_eq!(separation.rate, Some(44100));
+            assert!(events.len() >= 3, "{events:?}");
+            let parent = fs::read_to_string(scratch.0.join("out/parent.txt")).unwrap();
+            assert_eq!(parent.trim(), std::process::id().to_string());
+            let log = fs::read_to_string(&separation.log).unwrap();
+            assert!(log.contains("loading"), "{log}");
+        }
+
+        #[test]
+        fn the_workers_error() {
+            let scratch = Scratch::new("error");
+            let error = scratch.run("error", |_| {}).0.unwrap_err();
+            assert_eq!(error.code(), "missing_engine");
+        }
+
+        #[test]
+        fn cancel_timeout_and_stall_end_it() {
+            let scratch = Scratch::new("cancel");
+            let started = Instant::now();
+            let cancel = || started.elapsed() > Duration::from_millis(300);
+            let error = scratch
+                .run("hang", |options| options.cancel = Some(&cancel))
+                .0
+                .unwrap_err();
+            assert_eq!(error.code(), "cancelled");
+            assert!(started.elapsed() < Duration::from_secs(10));
+
+            let scratch = Scratch::new("timeout");
+            let error = scratch
+                .run("hang", |options| {
+                    options.timeout = Some(Duration::from_millis(300))
+                })
+                .0
+                .unwrap_err();
+            assert_eq!(error.code(), "timeout");
+
+            let scratch = Scratch::new("stall");
+            let error = scratch
+                .run("quiet", |options| {
+                    options.stall = Some(Duration::from_millis(300))
+                })
+                .0
+                .unwrap_err();
+            assert_eq!(error.code(), "stalled");
+        }
+
+        #[test]
+        fn a_used_output_is_refused() {
+            let scratch = Scratch::new("used");
+            fs::create_dir_all(scratch.0.join("out")).unwrap();
+            fs::write(scratch.0.join("out/old.wav"), b"RIFF").unwrap();
+            let error = scratch.run("ok", |_| {}).0.unwrap_err();
+            assert!(matches!(error, StemsError::OutputExists(_)), "{error:?}");
+        }
+    }
+
+    struct Watch<F: FnMut(Event)> {
+        reader: WorkerReader,
+        on_event: F,
+        advanced: Instant,
+        seen: u64,
+    }
+
+    impl<F: FnMut(Event)> Watch<F> {
+        fn read(&mut self, line: &str) {
+            let event = self.reader.feed(line);
+            if self.reader.seen() != self.seen {
+                self.seen = self.reader.seen();
+                self.advanced = Instant::now();
+            }
+            if let Some(event) = event {
+                (self.on_event)(event);
+            }
+        }
+    }
+}
 
 #[cfg(unix)]
 mod supervised {
     use super::*;
-    use crate::run::{Options, Separation, has_entries};
+    use crate::run::{Options, Separation};
     use nu9ve_jobs::{Events, Limits, Monitor, Spawn, Stop, plain_number, read_tail, spawn};
     use std::sync::mpsc::Receiver;
     use std::time::Instant;
@@ -611,19 +956,7 @@ mod supervised {
         options: &Options,
         on_event: impl FnMut(Event),
     ) -> Result<Separation, StemsError> {
-        request.validate()?;
-        if !request.input.is_file() {
-            return Err(StemsError::NoInput(request.input.clone()));
-        }
-        if has_entries(&request.output)? {
-            return Err(StemsError::OutputExists(request.output.clone()));
-        }
-        fs::create_dir_all(&request.output)?;
-        fs::create_dir_all(&request.cache)?;
-        let log = options
-            .log
-            .clone()
-            .unwrap_or_else(|| request.output.join("worker.log"));
+        let log = prepare(request, options)?;
         let text = |path: &Path| {
             path.to_str()
                 .map(str::to_owned)

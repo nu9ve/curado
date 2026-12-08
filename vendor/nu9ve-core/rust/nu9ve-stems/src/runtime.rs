@@ -199,6 +199,19 @@ pub fn probe(candidate: &Candidate, timeout: Duration) -> Result<Runtime, ProbeE
     })
 }
 
+/// On Windows a console program started from a GUI app opens a console window: this keeps it
+/// hidden (`CREATE_NO_WINDOW`). Nothing elsewhere.
+pub(crate) fn hide_console(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
 /// Runs `command` with stdin closed, in the interpreter's folder, and answers its status and output; kills it
 /// after `timeout`.
 pub(crate) fn run_quietly(
@@ -210,6 +223,7 @@ pub(crate) fn run_quietly(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    hide_console(&mut command);
     if let Some(folder) = python.parent().filter(|folder| folder.is_dir()) {
         command.current_dir(folder);
     }

@@ -14,7 +14,9 @@
 //!   [`locate_worker`] asks each Python what it can run (`demucs-mlx`, `demucs`,
 //!   `mlx-audio-separator`), [`WorkerRequest`] is its command line, [`WorkerReader`] reads its JSON
 //!   event lines into the same [`Event`]s, [`finish`] reads `result.json`, and [`separate_worker`]
-//!   runs it under `nu9ve-jobs` like [`separate`].
+//!   runs it: under `nu9ve-jobs` like [`separate`] on macOS and Linux; on Windows with no console
+//!   window, the worker watching the app (`--parent`) and the process tree ended on cancel.
+//! - On Windows no probe opens a console window.
 //!
 //! Knows no app: names of variables, install folders, where stems go afterwards and any cache are
 //! the app's. Nothing of Demucs is bundled: no Python, no models.
@@ -29,12 +31,12 @@ pub use request::{
     Device, FOUR_STEMS, Format, Invocation, Model, Request, RequestError, SIX_STEMS, Stems, command,
 };
 #[cfg(unix)]
-pub use run::{Options, Separation, inherited_env, separate};
-pub use run::{StemsError, collect, error_message};
+pub use run::separate;
+pub use run::{Options, Separation, StemsError, collect, error_message, inherited_env};
 pub use runtime::{
     Candidate, PROBE_TIMEOUT, ProbeError, Runtime, find_in_path, locate, probe, venv_python,
 };
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub use worker::separate_worker;
 pub use worker::{
     Engine, ROFORMER_VOCALS, WORKER_CONTRACT, Worker, WorkerProbe, WorkerReader, WorkerRequest,

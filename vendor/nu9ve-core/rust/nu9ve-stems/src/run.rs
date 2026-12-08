@@ -228,8 +228,68 @@ pub(crate) fn has_entries(folder: &Path) -> io::Result<bool> {
     }
 }
 
+/// How a separation runs. On macOS and Linux the app picks the watchdog's arguments and routes them
+/// to `nu9ve_jobs::watch()` first thing in `main`.
+pub struct Options<'a> {
+    /// The arguments that make the app's own executable the group's watchdog. Not used on Windows,
+    /// where the worker watches the app itself (`--parent`).
+    pub leader_args: &'a [&'a str],
+    /// The whole environment of the process (none is inherited). [`separate`] adds
+    /// `PYTHONUNBUFFERED=1`, `TORCH_HOME` when `models` is set, and `PYTORCH_ENABLE_MPS_FALLBACK=1`
+    /// for [`Device::Mps`] unless the app set it.
+    pub env: Vec<(String, String)>,
+    /// Where PyTorch keeps downloaded weights (`TORCH_HOME`); its default is `~/.cache/torch`.
+    pub models: Option<PathBuf>,
+    pub timeout: Option<Duration>,
+    /// Stop if no progress bar moves for this long. Loading PyTorch and the model happens
+    /// before any bar: leave room for it.
+    pub stall: Option<Duration>,
+    /// Between SIGTERM and SIGKILL. Not used on Windows, where the process tree ends at once.
+    pub grace: Duration,
+    /// Asked every poll; `true` cancels.
+    pub cancel: Option<&'a dyn Fn() -> bool>,
+    /// Where Demucs' stdout and stderr go; by default `<output>/demucs.log`.
+    pub log: Option<PathBuf>,
+}
+
+impl<'a> Options<'a> {
+    /// The app's environment ([`inherited_env`]), 5 s of grace, no limits.
+    pub fn new(leader_args: &'a [&'a str]) -> Self {
+        Self {
+            leader_args,
+            env: inherited_env(),
+            models: None,
+            timeout: None,
+            stall: None,
+            grace: Duration::from_secs(5),
+            cancel: None,
+            log: None,
+        }
+    }
+}
+
+/// This process's environment, the variables that are UTF-8.
+pub fn inherited_env() -> Vec<(String, String)> {
+    std::env::vars_os()
+        .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+        .collect()
+}
+
+/// The stems of one run.
+#[derive(Debug)]
+pub struct Separation {
+    /// `<output>/<model>/`.
+    pub folder: PathBuf,
+    /// Stem name to file.
+    pub stems: BTreeMap<String, PathBuf>,
+    pub log: PathBuf,
+    pub elapsed: Duration,
+    /// The stems' sample rate, when the process says it (the worker's `result.json`).
+    pub rate: Option<u32>,
+}
+
 #[cfg(unix)]
-pub use supervised::{Options, Separation, inherited_env, separate};
+pub use supervised::separate;
 
 #[cfg(unix)]
 mod supervised {
@@ -241,65 +301,6 @@ mod supervised {
     use std::fs::File;
     use std::io::Read;
     use std::time::Instant;
-
-    /// How a separation runs. The app picks the watchdog's arguments and routes them to
-    /// `nu9ve_jobs::watch()` first thing in `main`.
-    pub struct Options<'a> {
-        /// The arguments that make the app's own executable the group's watchdog.
-        pub leader_args: &'a [&'a str],
-        /// The whole environment of the process (none is inherited). [`separate`] adds
-        /// `PYTHONUNBUFFERED=1`, `TORCH_HOME` when `models` is set, and `PYTORCH_ENABLE_MPS_FALLBACK=1`
-        /// for [`Device::Mps`] unless the app set it.
-        pub env: Vec<(String, String)>,
-        /// Where PyTorch keeps downloaded weights (`TORCH_HOME`); its default is `~/.cache/torch`.
-        pub models: Option<PathBuf>,
-        pub timeout: Option<Duration>,
-        /// Stop if no progress bar moves for this long. Loading PyTorch and the model happens
-        /// before any bar: leave room for it.
-        pub stall: Option<Duration>,
-        /// Between SIGTERM and SIGKILL.
-        pub grace: Duration,
-        /// Asked every poll; `true` cancels.
-        pub cancel: Option<&'a dyn Fn() -> bool>,
-        /// Where Demucs' stdout and stderr go; by default `<output>/demucs.log`.
-        pub log: Option<PathBuf>,
-    }
-
-    impl<'a> Options<'a> {
-        /// The app's environment ([`inherited_env`]), 5 s of grace, no limits.
-        pub fn new(leader_args: &'a [&'a str]) -> Self {
-            Self {
-                leader_args,
-                env: inherited_env(),
-                models: None,
-                timeout: None,
-                stall: None,
-                grace: Duration::from_secs(5),
-                cancel: None,
-                log: None,
-            }
-        }
-    }
-
-    /// This process's environment, the variables that are UTF-8.
-    pub fn inherited_env() -> Vec<(String, String)> {
-        std::env::vars_os()
-            .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
-            .collect()
-    }
-
-    /// The stems of one run.
-    #[derive(Debug)]
-    pub struct Separation {
-        /// `<output>/<model>/`.
-        pub folder: PathBuf,
-        /// Stem name to file.
-        pub stems: BTreeMap<String, PathBuf>,
-        pub log: PathBuf,
-        pub elapsed: Duration,
-        /// The stems' sample rate, when the process says it (the worker's `result.json`).
-        pub rate: Option<u32>,
-    }
 
     /// Runs `request` with `runtime` in its own process group and answers the stems it wrote.
     ///

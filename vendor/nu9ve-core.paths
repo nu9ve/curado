@@ -32,3 +32,8 @@ rust/nu9ve-stems
 python/nu9ve-stems-worker
 contracts/nu9ve-stems-worker-v1.md
 data/stems-worker-examples-v1.json
+rust/nu9ve-surface
+rust/nu9ve-ipc
+contracts/nu9ve-surface-v1.md
+contracts/nu9ve-controller-map-v1.md
+contracts/nu9ve-profile-v1.md
