@@ -89,7 +89,10 @@ export function parameter(
   value: number,
   onError: (e: unknown) => void,
 ) {
-  pending.set(`${slot}:${kind}`, { slot, kind, value });
+  // Sent in the order last set, so a release after a press is not undone by a later press.
+  const key = `${slot}:${kind}`;
+  pending.delete(key);
+  pending.set(key, { slot, kind, value });
   if (scheduled) return;
   scheduled = true;
   window.setTimeout(() => {

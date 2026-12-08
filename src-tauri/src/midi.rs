@@ -321,6 +321,9 @@ pub(crate) fn is_toggle(kind: &str) -> bool {
             | "quantize"
             | "masterCue"
             | "autoGain"
+            | "fxSlot1On"
+            | "fxSlot2On"
+            | "fxSlot3On"
     )
 }
 /// The value that flips a toggle from what the engine reports now.
@@ -336,6 +339,10 @@ pub fn flipped(snapshot: &curado_audio::Snapshot, action: &Action) -> Option<f64
         "quantize" => slot()?.quantize,
         "masterCue" => snapshot.cue_master,
         "autoGain" => snapshot.auto_gain,
+        "fxSlot1On" | "fxSlot2On" | "fxSlot3On" => {
+            let slot = usize::from(action.kind.as_bytes()[6] - b'1');
+            snapshot.fx_slots.get(action.slot)?.slots.get(slot)?.on
+        }
         _ => return None,
     };
     Some(if on { 0. } else { 1. })
@@ -349,7 +356,7 @@ pub fn continuous(kind: &str, x: f64, range: Option<f64>) -> Option<f64> {
         "rate" => 1. + (x * 2. - 1.) * range.unwrap_or(0.2).clamp(0.01, 0.5),
         "color" => (x * 2. - 1.).clamp(-1., 1.),
         "master" | "crossfader" | "filter" | "echo" | "highPass" | "colorParam" | "beatFxDepth"
-        | "cueMix" | "cueLevel" => x,
+        | "fxSlotsDepth" | "fxTouchDepth" | "cueMix" | "cueLevel" => x,
         _ => return None,
     })
 }
@@ -807,6 +814,7 @@ impl Midi {
         let release = match kind {
             "roll" => Some("rollEnd"),
             "releaseFx" => Some("releaseEnd"),
+            "fxTouch" => Some("fxTouchEnd"),
             "jogTouch" => Some("jogTouch"),
             _ => None,
         };
@@ -1235,6 +1243,8 @@ mod tests {
             "highPass",
             "colorParam",
             "beatFxDepth",
+            "fxSlotsDepth",
+            "fxTouchDepth",
             "cueMix",
             "cueLevel",
         ] {

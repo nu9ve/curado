@@ -807,11 +807,22 @@ fn the_player_clears_what_it_has_no_controls_for() {
     render(&mut r, 512);
     assert!(h.snapshot().beat_fx[2].on);
     h.control(0, Control::SetMode(false)).unwrap();
+    h.control(1, Control::FxSlotOn(2, true)).unwrap();
+    h.control(0, Control::TouchFx(8)).unwrap();
+    h.control(MASTER_UNIT, Control::TouchFx(7)).unwrap();
+    render(&mut r, 512);
+    assert!(h.snapshot().fx_slots[1].slots[2].on && h.snapshot().touch_fx[2].on);
+    h.control(0, Control::SetMode(false)).unwrap();
     render(&mut r, 512);
     let s = h.snapshot();
     assert!(!s.slots[0].slip && !s.slots[0].reverse);
     assert_eq!((s.slots[0].color, s.slots[0].color_fx), (0., 0));
     assert!(s.beat_fx.iter().all(|unit| !unit.on));
+    assert!(s.touch_fx.iter().all(|unit| !unit.on));
+    assert!(s
+        .fx_slots
+        .iter()
+        .all(|bank| bank.slots.iter().all(|slot| !slot.on)));
 }
 
 #[test]
@@ -1176,22 +1187,34 @@ fn a_backspin_goes_backward_and_stops() {
 }
 
 #[test]
-fn echo_out_stops_the_track_keeps_the_repeats_and_restores_the_unit() {
+fn echo_out_stops_the_track_and_keeps_the_repeats_without_touching_the_unit() {
     let (h, mut r) = playing_deck(30);
     h.control(0, Control::BeatFx(7)).unwrap();
+    h.control(0, Control::FxSlotOn(1, true)).unwrap();
     render(&mut r, 512);
     h.control(0, Control::Release(4)).unwrap();
+    render(&mut r, 512);
+    let s = h.snapshot();
+    assert!(
+        s.touch_fx[0].on && s.touch_fx[0].kind == 1,
+        "Echo on the touch unit"
+    );
+    assert_eq!(
+        (s.beat_fx[0].kind, s.beat_fx[0].on),
+        (7, false),
+        "the unit is untouched"
+    );
     render(&mut r, SR as usize / 2);
     assert!(!h.snapshot().slots[0].playing);
+    assert!(
+        !h.snapshot().touch_fx[0].on,
+        "the touch stops feeding with the track"
+    );
     let tail = render(&mut r, 4800);
     assert!(tail.iter().any(|v| v.abs() > 0.01), "the repeats ring on");
-    render(&mut r, SR as usize * 7);
-    render(&mut r, 512);
-    assert_eq!(
-        h.snapshot().beat_fx[0].kind,
-        7,
-        "the unit is back as it was"
-    );
+    let s = h.snapshot();
+    assert_eq!(s.beat_fx[0].kind, 7);
+    assert!(s.fx_slots[0].slots[1].on, "the slots too");
 }
 
 #[test]
@@ -1470,4 +1493,188 @@ fn a_hot_cue_can_hold_a_loop() {
     };
     assert!(action(1).validate().is_ok());
     assert!(action(2).validate().is_err());
+}
+
+/// Share of a stretch of output that a gate holds near silence.
+fn gated_share(output: &[f32]) -> f32 {
+    output.iter().filter(|v| v.abs() < 1e-3).count() as f32 / output.len() as f32
+}
+fn gate_deck() -> (EngineHandle, Renderer) {
+    let (h, mut r) = settled();
+    h.load_and_play(0, clip_of(1, sine(20, 220., 0.5), true))
+        .unwrap();
+    render(&mut r, SR as usize);
+    (h, r)
+}
+
+#[test]
+fn three_slots_run_at_once_beside_the_unit_under_one_depth() {
+    let (h, mut r) = gate_deck();
+    let plain = largest_step(&render(&mut r, 4800));
+    assert!(gated_share(&render(&mut r, SR as usize)) < 0.01);
+    // Trans last: the slots run in order, so Echo and Reverb before it cannot fill its gaps.
+    h.control(0, Control::FxSlotKind(2, 7)).unwrap();
+    h.control(0, Control::FxSlotsBeats(0.25)).unwrap();
+    h.control(0, Control::FxSlotsDepth(1.)).unwrap();
+    h.control(0, Control::FxSlotOn(0, true)).unwrap();
+    h.control(0, Control::FxSlotOn(1, true)).unwrap();
+    h.control(0, Control::FxSlotOn(2, true)).unwrap();
+    h.control(0, Control::BeatFx(4)).unwrap();
+    h.control(0, Control::BeatFxOn(true)).unwrap();
+    render(&mut r, 4800);
+    let gated = render(&mut r, SR as usize);
+    assert!(gated_share(&gated) > 0.25, "Trans in slot 3 gates");
+    assert!(gated.iter().all(|v| v.is_finite() && v.abs() < 1.5));
+    let s = h.snapshot();
+    let bank = &s.fx_slots[0];
+    let kinds: Vec<(u8, bool)> = bank.slots.iter().map(|x| (x.kind, x.on)).collect();
+    assert_eq!(
+        kinds,
+        [(1, true), (3, true), (7, true)],
+        "Echo, Reverb, Trans"
+    );
+    assert_eq!((bank.depth, bank.beats), (1., 0.25));
+    assert_eq!(
+        (s.beat_fx[0].kind, s.beat_fx[0].on),
+        (4, true),
+        "the unit runs too"
+    );
+    assert!(
+        s.fx_slots[1].slots.iter().all(|x| !x.on),
+        "deck B has its own"
+    );
+    // One knob moves every slot: at zero the gate lets everything through.
+    h.control(0, Control::FxSlotsDepth(0.)).unwrap();
+    h.control(0, Control::FxSlotOn(0, false)).unwrap();
+    h.control(0, Control::FxSlotOn(1, false)).unwrap();
+    h.control(0, Control::BeatFxOn(false)).unwrap();
+    render(&mut r, 4800);
+    let open = render(&mut r, SR as usize);
+    assert!(gated_share(&open) < 0.01, "{}", gated_share(&open));
+    assert!(
+        largest_step(&open) < plain * 3.,
+        "turning it down does not click"
+    );
+    if let Some(channel) = &r.decks[0].effects.channel {
+        assert!(channel.slots.iter().all(|unit| unit.settings().depth == 0.));
+        assert!(channel
+            .slots
+            .iter()
+            .all(|unit| unit.settings().beats == 0.25));
+    }
+}
+
+#[test]
+fn slots_that_are_off_pass_the_audio_exactly() {
+    let run = |touch_them: bool| {
+        let (h, mut r) = gate_deck();
+        if touch_them {
+            for i in 0..FX_SLOTS {
+                h.control(0, Control::FxSlotKind(i, [3, 8, 15][i])).unwrap();
+            }
+            h.control(0, Control::FxSlotsDepth(1.)).unwrap();
+            h.control(0, Control::FxSlotsBeats(2.)).unwrap();
+            h.control(0, Control::TouchDepth(1.)).unwrap();
+        }
+        render(&mut r, SR as usize)
+    };
+    assert_eq!(run(false), run(true));
+}
+
+#[test]
+fn a_touch_plays_on_its_own_and_leaves_the_unit_and_slots_as_they_were() {
+    let (h, mut r) = gate_deck();
+    h.control(0, Control::BeatFx(3)).unwrap();
+    h.control(0, Control::BeatFxDepth(0.3)).unwrap();
+    h.control(0, Control::BeatFxBeats(0.25)).unwrap();
+    h.control(0, Control::BeatFxOn(true)).unwrap();
+    h.control(0, Control::FxSlotOn(0, true)).unwrap();
+    render(&mut r, 4800);
+    let before = h.snapshot();
+    h.control(0, Control::TouchFx(7)).unwrap();
+    h.control(0, Control::TouchDepth(1.)).unwrap();
+    render(&mut r, 4800);
+    let held = render(&mut r, SR as usize);
+    assert!(gated_share(&held) > 0.25, "the held Trans gates");
+    let s = h.snapshot();
+    let touch = &s.touch_fx[0];
+    assert!(touch.on && touch.kind == 7);
+    assert_eq!(
+        (touch.beats, touch.depth),
+        (0.25, 1.),
+        "the unit's division, its own depth"
+    );
+    assert_eq!(
+        (s.beat_fx[0].kind, s.beat_fx[0].on, s.beat_fx[0].depth),
+        (3, true, 0.3)
+    );
+    assert!(s.fx_slots[0].slots[0].on && s.fx_slots[0].slots[0].kind == 1);
+    // A second press while held changes the kind and keeps what was set.
+    h.control(0, Control::TouchFx(6)).unwrap();
+    render(&mut r, 512);
+    let s = h.snapshot();
+    assert_eq!((s.touch_fx[0].kind, s.touch_fx[0].depth), (6, 1.));
+    h.control(0, Control::TouchEnd).unwrap();
+    render(&mut r, 4800);
+    let s = h.snapshot();
+    assert!(!s.touch_fx[0].on);
+    assert_eq!(s.beat_fx[0].kind, before.beat_fx[0].kind);
+    assert_eq!(s.beat_fx[0].on, before.beat_fx[0].on);
+    assert!(
+        s.touch_fx[1].kind == 1 && !s.touch_fx[1].on,
+        "deck B's touch is apart"
+    );
+}
+
+#[test]
+fn the_master_has_a_touch_of_its_own() {
+    let (h, mut r) = gate_deck();
+    h.control(MASTER_UNIT, Control::BeatFx(4)).unwrap();
+    h.control(MASTER_UNIT, Control::BeatFxBeats(0.25)).unwrap();
+    h.control(MASTER_UNIT, Control::TouchFx(7)).unwrap();
+    h.control(MASTER_UNIT, Control::TouchDepth(1.)).unwrap();
+    render(&mut r, 4800);
+    assert!(gated_share(&render(&mut r, SR as usize)) > 0.25);
+    let s = h.snapshot();
+    assert!(s.touch_fx[2].on && !s.beat_fx[2].on && s.beat_fx[2].kind == 4);
+    h.control(MASTER_UNIT, Control::TouchEnd).unwrap();
+    render(&mut r, 4800);
+    assert!(gated_share(&render(&mut r, SR as usize)) < 0.01);
+}
+
+#[test]
+fn slot_and_touch_actions_are_checked() {
+    let (h, _r) = engine(SR);
+    let rejected = |slot: usize, kind: &str, value: f64| {
+        h.action(Action {
+            slot,
+            kind: kind.into(),
+            value,
+        })
+        .is_err()
+    };
+    for n in 1..=3 {
+        assert!(!rejected(1, &format!("fxSlot{n}On"), 1.));
+        assert!(!rejected(0, &format!("fxSlot{n}Kind"), 15.));
+        assert!(
+            rejected(2, &format!("fxSlot{n}On"), 1.),
+            "the master has no slots"
+        );
+        assert!(rejected(0, &format!("fxSlot{n}On"), 0.5));
+        assert!(rejected(0, &format!("fxSlot{n}Kind"), 16.));
+    }
+    assert!(rejected(0, "fxSlot4On", 1.));
+    assert!(!rejected(0, "fxSlotsDepth", 1.));
+    assert!(rejected(0, "fxSlotsDepth", 1.5));
+    assert!(rejected(0, "fxSlotsBeats", 3.));
+    assert!(!rejected(1, "fxSlotsBeats", 0.75));
+    assert!(!rejected(2, "fxTouch", 8.));
+    assert!(rejected(3, "fxTouch", 8.), "a sample has no touch");
+    assert!(rejected(0, "fxTouch", 1.5));
+    assert!(!rejected(2, "fxTouchEnd", 0.));
+    assert!(rejected(0, "fxTouchDepth", -0.1));
+    assert!(rejected(0, "fxTouchBeats", 3.));
+    assert!(h.control(0, Control::FxSlotOn(3, true)).is_err());
+    assert!(h.control(2, Control::FxSlotsDepth(0.5)).is_err());
+    assert!(h.control(3, Control::TouchEnd).is_err());
 }

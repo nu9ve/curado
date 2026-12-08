@@ -60,7 +60,11 @@ describe('commands (nu9ve-commands-v1)', () => {
 
   test('ids are the agreed shape: a domain, then the action; the deck is never in the id', () => {
     for (const [kind, s] of COMMAND_SPECS) {
-      expect(s.id, kind).toMatch(/^(deck|loop|mixer|headphones|fx|sampler|mix|library)\.[a-z_]+$/);
+      // Each part `[a-z][a-z0-9_]*`, as nu9ve-commands-v1 says: `fx.slot1_on` names a slot, not a deck.
+      expect(s.id, kind).toMatch(
+        /^(deck|loop|mixer|headphones|fx|sampler|mix|library)\.[a-z][a-z0-9_]*$/,
+      );
+      expect(s.id, kind).not.toMatch(/deck_?[ab12]\b|_[ab]$/);
       expect(s.id, kind).not.toMatch(/(^|[._])(a|b|deck_a|deck_b)($|[._])/);
     }
   });
@@ -83,7 +87,8 @@ describe('commands (nu9ve-commands-v1)', () => {
       engine.indexOf('pub fn validate(&self) -> Result<Control, String>'),
       engine.indexOf('fn apply_action('),
     );
-    const kinds = [...validate.matchAll(/^\s*"([a-zA-Z]+)"\s+(?:if\b|=>)/gm)].map((m) => m[1]);
+    // Every kind of a match arm, alternatives included (`"fxSlot1On" | "fxSlot2On"`).
+    const kinds = [...validate.matchAll(/"([a-zA-Z0-9]+)"(?=\s*(?:\||if\b|=>))/g)].map((m) => m[1]);
     expect(kinds.length).toBeGreaterThan(60);
     for (const kind of kinds) expect(COMMAND_SPECS.has(kind), kind).toBe(true);
     for (const kind of LOCAL_KINDS) expect(COMMAND_SPECS.has(kind), kind).toBe(true);

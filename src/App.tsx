@@ -100,7 +100,7 @@ import type { MixerTarget } from './lib/mixer-keys';
 import { deviceValue, libraryValue, nextSort, sortTracks } from './lib/sorting';
 import type { SortColumn } from './lib/sorting';
 import { TrackInfo } from './components/TrackInfo';
-import { BeatFxPanel, ColorFxPanel } from './components/Performance';
+import { BeatFxPanel, ColorFxPanel, FxSlotsPanel } from './components/Performance';
 import { clampSplit, DEFAULT_WORKSPACE, useWorkspace } from './lib/workspace';
 import type { SidePanel, Workspace } from './lib/workspace';
 
@@ -1517,6 +1517,9 @@ function MixView({
                         >
                           AUTO GAIN
                         </button>
+                      </div>
+                      <div>
+                        <FxSlotsPanel banks={audio?.fxSlots ?? []} onError={onError} />
                       </div>
                     </div>
                   )}

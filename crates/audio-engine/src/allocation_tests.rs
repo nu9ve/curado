@@ -247,6 +247,32 @@ fn callback_does_not_allocate_or_free_even_when_replacing_clips() {
         }
         render(12);
     }
+    // Three slots on each channel, a touch on every unit, and Echo Out, all at once.
+    for kind in 0..crate::fx::BeatKind::COUNT {
+        for deck in 0..2 {
+            for i in 0..crate::FX_SLOTS {
+                handle
+                    .control(
+                        deck,
+                        C::FxSlotKind(i, (kind + i as u8) % crate::fx::BeatKind::COUNT),
+                    )
+                    .unwrap();
+                handle.control(deck, C::FxSlotOn(i, true)).unwrap();
+            }
+            handle.control(deck, C::FxSlotsBeats(0.25)).unwrap();
+            handle.control(deck, C::FxSlotsDepth(0.8)).unwrap();
+        }
+        for unit in 0..crate::BEAT_UNITS {
+            handle.control(unit, C::TouchFx(kind)).unwrap();
+            handle.control(unit, C::TouchBeats(0.5)).unwrap();
+            handle.control(unit, C::TouchDepth(0.9)).unwrap();
+        }
+        render(12);
+        for unit in 0..crate::BEAT_UNITS {
+            handle.control(unit, C::TouchEnd).unwrap();
+        }
+        render(2);
+    }
     for kind in 0..crate::fx::ColorKind::COUNT {
         for slot in 0..2 {
             handle.control(slot, C::ColorFx(kind)).unwrap();
@@ -299,6 +325,33 @@ fn callback_does_not_allocate_or_free_even_when_replacing_clips() {
     handle.control(5, C::Sampler(0.5)).unwrap();
     handle.control(0, C::SetMode(false)).unwrap();
     render(10);
+    // Units that rest fall asleep after a whole echo line, and wake on a command.
+    for deck in 0..2 {
+        for i in 0..crate::FX_SLOTS {
+            handle.control(deck, C::FxSlotKind(i, 4)).unwrap();
+        }
+    }
+    render(2000);
+    let asleep = |renderer: &crate::Renderer| {
+        renderer.decks[0]
+            .effects
+            .channel
+            .as_ref()
+            .is_some_and(|channel| channel.slots[0].idle())
+    };
+    assert!(asleep(&renderer), "a resting slot sleeps");
+    handle.control(0, C::FxSlotOn(0, true)).unwrap();
+    // The last blocks are rendered here, so the renderer can be looked at afterwards.
+    ACTIVE.with(|a| a.set(true));
+    #[cfg(target_os = "macos")]
+    system_allocator::set_watching(true);
+    for _ in 0..4 {
+        renderer.render(&mut output, 2);
+    }
+    #[cfg(target_os = "macos")]
+    system_allocator::set_watching(false);
+    ACTIVE.with(|a| a.set(false));
+    assert!(!asleep(&renderer), "and wakes");
     assert_eq!(COUNTS.with(Cell::get), (0, 0));
     #[cfg(target_os = "macos")]
     {

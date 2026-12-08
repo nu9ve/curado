@@ -60,7 +60,9 @@ test('every learnable action is one the engine or MIDI itself takes', async () =
     engine.indexOf('pub fn validate'),
     engine.indexOf('pub enum Command'),
   );
-  const engineKinds = new Set([...validate.matchAll(/^\s*"([a-zA-Z]+)"/gm)].map((m) => m[1]));
+  const engineKinds = new Set(
+    [...validate.matchAll(/"([a-zA-Z0-9]+)"(?=\s*(?:\||if\b|=>))/g)].map((m) => m[1]),
+  );
   const own = midi.slice(midi.indexOf('pub fn validate_target'), midi.indexOf('fn wanted'));
   const midiKinds = new Set([...own.matchAll(/"([a-zA-Z]+)"/g)].map((m) => m[1]));
   for (const t of learnTargets())

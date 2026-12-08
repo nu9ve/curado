@@ -529,7 +529,6 @@ impl Default for BeatSettings {
 const STUTTER_HITS: i64 = 4;
 /// Part of each division a Stutter hit sounds.
 const STUTTER_OPEN: f32 = 0.7;
-const RECYCLER_SECONDS: f32 = 8.;
 /// How far back a Recycler reaches, in slices of the current division.
 const RECYCLER_SLICES: usize = 16;
 /// One Beat FX unit. A channel and the master each own one, so they can differ.
@@ -561,6 +560,8 @@ pub struct BeatFx {
     filter_coef: SvfCoef,
     gate: f32,
     gate_rate: f32,
+    /// Held audio for Roll, Slip Roll, Stutter, Vinyl Brake and Recycler, which never sound
+    /// together on one unit.
     roll: Vec<[f32; 2]>,
     rolling: bool,
     roll_filled: usize,
@@ -570,7 +571,6 @@ pub struct BeatFx {
     /// A Slip Roll takes a new slice when its division changes.
     roll_beats: f32,
     stutter_index: i64,
-    recycle: Vec<[f32; 2]>,
     recycle_head: usize,
     recycle_filled: usize,
     recycle_index: i64,
@@ -592,7 +592,15 @@ pub struct BeatFx {
     brake_speed: f32,
     brake_lag: f32,
     brake_head: usize,
+    /// The largest value last written to the echo line.
+    fed: f32,
+    /// Frames in a row the unit was off and changed nothing. After a whole echo line of them it
+    /// holds nothing that could still sound, and it sleeps until a setting wakes it.
+    quiet: usize,
+    sleeping: bool,
 }
+/// Below this a unit's effect on the audio counts as none: about −140 dBFS.
+const SILENT: f32 = 1e-7;
 impl BeatFx {
     pub fn new(sr: u32) -> Self {
         let rate = sr as f32;
@@ -633,7 +641,6 @@ impl BeatFx {
             roll_seam: (rate * ROLL_SEAM_SECONDS).max(1.),
             roll_beats: 0.,
             stutter_index: i64::MIN,
-            recycle: preallocated((rate * RECYCLER_SECONDS) as usize),
             recycle_head: 0,
             recycle_filled: 0,
             recycle_index: i64::MIN,
@@ -659,6 +666,9 @@ impl BeatFx {
             brake_speed: 1.,
             brake_lag: 0.,
             brake_head: 0,
+            fed: 0.,
+            quiet: 0,
+            sleeping: false,
         }
     }
     pub fn settings(&self) -> BeatSettings {
@@ -697,15 +707,60 @@ impl BeatFx {
             _ => {}
         }
     }
+    /// Whether the unit is asleep: off, silent for a whole echo line, and costing nothing.
+    pub fn idle(&self) -> bool {
+        self.sleeping
+    }
     pub fn process(&mut self, input: [f32; 2]) -> [f32; 2] {
+        // Recycler and Vinyl Brake keep recording while off, so they never sleep.
+        let rests = !self.settings.on
+            && self.settings.kind == self.kind
+            && !matches!(self.kind, BeatKind::Recycler | BeatKind::VinylBrake);
+        if self.sleeping && rests {
+            return input;
+        }
+        if self.sleeping {
+            self.wake();
+        }
+        let out = self.run(input);
+        let still = rests
+            && self.send < 1e-6
+            && self.amount < 1e-6
+            && self.fed < SILENT
+            && (out[0] - input[0]).abs() < SILENT
+            && (out[1] - input[1]).abs() < SILENT;
+        self.quiet = if still { self.quiet + 1 } else { 0 };
+        if self.quiet >= self.delay.len() {
+            self.sleeping = true;
+            self.quiet = 0;
+        }
+        out
+    }
+    /// What the short buffers held is seconds old after a sleep: clear it rather than play it.
+    /// Bounded: about 7,000 frames at 48 kHz, once per wake.
+    fn wake(&mut self) {
+        self.sleeping = false;
+        self.flanger.fill([0.; 2]);
+        self.grains.fill([0.; 2]);
+        self.stages = [[0.; 6]; 2];
+        self.phaser_feedback = [0.; 2];
+        self.filter = Default::default();
+        self.damping = Default::default();
+        self.send = 0.;
+        self.amount = 0.;
+    }
+    fn run(&mut self, input: [f32; 2]) -> [f32; 2] {
         let target = self.settings.kind;
         if self.kind != target {
             self.switch -= self.switch * self.smoothing;
             if self.switch < 0.001 {
                 self.kind = target;
                 self.rolling = false;
+                self.roll_filled = 0;
                 self.recycle_filled = 0;
                 self.recycle_playing = false;
+                self.brake_speed = 1.;
+                self.brake_lag = 0.;
                 if self.kind == BeatKind::Reverb {
                     self.reverb.clear();
                 }
@@ -784,6 +839,7 @@ impl BeatFx {
             }
         }
         self.delay[self.head] = written;
+        self.fed = written[0].abs().max(written[1].abs());
         self.head = (self.head + 1) % self.delay.len();
         let inline = self.amount * self.switch;
         match self.kind {
@@ -929,9 +985,11 @@ impl BeatFx {
                 ]
             }
             BeatKind::Recycler => {
-                // Recording starts when it is chosen, so there is history once it comes on.
-                let size = self.recycle.len();
-                self.recycle[self.recycle_head] = input;
+                // Recording starts when it is chosen, so there is history once it comes on. It
+                // records into the roll line: a unit plays one kind at a time, and a change of
+                // kind empties both.
+                let size = self.roll.len();
+                self.roll[self.recycle_head] = input;
                 self.recycle_head = (self.recycle_head + 1) % size;
                 self.recycle_filled = (self.recycle_filled + 1).min(size);
                 let length = (cycle as usize).clamp(2, size / 2);
@@ -964,7 +1022,7 @@ impl BeatFx {
                     } else {
                         read
                     };
-                    let sample = self.recycle[(self.recycle_start + offset) % size];
+                    let sample = self.roll[(self.recycle_start + offset) % size];
                     let seam = ((read as f32 + 1.) / self.roll_seam)
                         .min((self.recycle_length - read) as f32 / self.roll_seam)
                         .min(1.);
@@ -1529,6 +1587,76 @@ mod tests {
             out[0] + out[1]
         }));
         assert!(held > 0.02, "it keeps turning: {held}");
+    }
+
+    #[test]
+    fn an_idle_unit_sleeps_only_once_its_tail_is_gone_and_wakes_to_play() {
+        let line = (SR as f32 * MAX_ECHO_SECONDS) as usize;
+        let mut fx = unit(BeatKind::Echo, 0.5);
+        for i in 0..4800 {
+            fx.process([sine(i, 440.), sine(i, 440.)]);
+        }
+        fx.set(BeatSettings {
+            on: false,
+            ..fx.settings()
+        });
+        // The repeats go on after it is turned off, and it stays awake while they do.
+        let mut tail = 0_f32;
+        let mut slept_at = None;
+        for i in 0..line * 8 {
+            let out = fx.process([0., 0.]);
+            if i < line {
+                tail = tail.max(out[0].abs());
+            }
+            if fx.idle() {
+                slept_at = Some(i);
+                break;
+            }
+        }
+        assert!(tail > 0.01, "the echo rang on: {tail}");
+        let slept_at = slept_at.expect("it falls asleep");
+        assert!(
+            slept_at >= line,
+            "not before a whole line of silence: {slept_at}"
+        );
+        // Asleep it gives the input back exactly.
+        for i in 0..4800 {
+            let x = [sine(i, 220.), -sine(i, 330.)];
+            assert_eq!(fx.process(x), x);
+        }
+        assert!(fx.idle());
+        // Turned on, it works at once.
+        fx.set(BeatSettings {
+            kind: BeatKind::Trans,
+            on: true,
+            beats: 0.25,
+            ..fx.settings()
+        });
+        let gated = (0..48000)
+            .map(|i| fx.process([sine(i, 220.), sine(i, 220.)])[0])
+            .filter(|v| v.abs() < 1e-3)
+            .count();
+        assert!(!fx.idle() && gated > 12000, "{gated}");
+    }
+
+    #[test]
+    fn kinds_sharing_the_held_line_never_hear_each_other() {
+        // Recycler and Roll keep their audio in one line; a new kind must not play the old one.
+        let mut fx = unit(BeatKind::Recycler, 0.25);
+        for i in 0..48000 {
+            fx.process([sine(i, 330.), sine(i, 330.)]);
+        }
+        fx.set(BeatSettings {
+            kind: BeatKind::Roll,
+            ..fx.settings()
+        });
+        let after: Vec<f32> = (0..48000).map(|_| fx.process([0., 0.])[0]).collect();
+        let late = &after[4800..];
+        assert!(
+            late.iter().all(|v| v.abs() < 1e-6),
+            "{}",
+            power(late.iter().copied())
+        );
     }
 
     #[test]

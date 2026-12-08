@@ -71,11 +71,11 @@ workspace stores which notation appears first, independently of the layout.
 
 ## Engine
 
-Slots 0/1 are A/B; 2–9 are one-shots. Each deck uses immutable stereo PCM, fractional position and windowed-sinc interpolation (`resample.rs`). Actions addressing a Beat FX unit use slot 2 for the master unit. Rate multiplies the step. A/B key lock and transposition run in real time, described below. Mono outputs downmix L/R; extra output channels are silent. Files with more than two channels are explicitly rejected.
+Slots 0/1 are A/B; 2–9 are one-shots. Each deck uses immutable stereo PCM, fractional position and windowed-sinc interpolation (`resample.rs`). Actions addressing a Beat FX unit or a touch unit use slot 2 for the master's; a channel's three effect slots are named by the kind (`fxSlot1On` … `fxSlot3Kind`) with the deck as slot (ADR-052). Rate multiplies the step. A/B key lock and transposition run in real time, described below. Mono outputs downmix L/R; extra output channels are silent. Files with more than two channels are explicitly rejected.
 
 Outputs 3 and 4, on a device with them, are a cue bus: pre-fader channels marked CUE plus slot 10, the preview, mixed with the main by MIXING. On fewer channels the preview goes to the main at half level. Slots 0/1 are decks, 2–9 samples and 10 the preview.
 
-Signal chain: source → trim and auto gain → Linkwitz-Riley EQ at 220/2600 Hz, out of the path when centered → 24 dB LP/HP, likewise → Sound Color FX → gain → beat echo using output BPM (feedback ≤.55) → channel Beat FX → A/B crossfader, or .5 × sampler level for samples → master Beat FX → master → limiter. Gains, crossfader, EQ, wet and filters are smoothed. `fx.rs` holds the effects and `loudness.rs` the BS.1770 measure taken on the loading worker, through the suite's `nu9ve-loudness` (ADR-038). Slip keeps a shadow position; reverse, scratch and brake use plain playback instead of the stretcher.
+Signal chain: source → trim and auto gain → Linkwitz-Riley EQ at 220/2600 Hz, out of the path when centered → 24 dB LP/HP, likewise → Sound Color FX → gain → beat echo using output BPM (feedback ≤.55) → channel Beat FX → effect slots 1, 2, 3 (one shared depth and division) → touch unit → A/B crossfader, or .5 × sampler level for samples → master Beat FX → master touch unit → master → limiter. Every unit after the fader is a `BeatFx`; one that is off and silent for a whole echo line sleeps and costs nothing until a setting wakes it (ADR-052). Gains, crossfader, EQ, wet and filters are smoothed. `fx.rs` holds the effects and `loudness.rs` the BS.1770 measure taken on the loading worker, through the suite's `nu9ve-loudness` (ADR-038). Slip keeps a shadow position; reverse, scratch and brake use plain playback instead of the stretcher.
 
 `limiter.rs` is stereo-linked with a 1.5 ms look-ahead, 120 ms release and −1 dBTP ceiling (0.891). A 12-tap Hann-sinc detector reads three positions between samples, and a sliding minimum followed by a box average guarantees the gain has reached a peak's requirement when that peak leaves the delay line. It adds a constant 77 frames at 48 kHz (1.6 ms). Below the ceiling its gain is exactly 1, so it only delays. Buffers are sized at engine creation; non-finite samples become silence. A final clamp stays as a safety net, and `clipped` counts only samples it touched. Snapshots expose `limited` frames and `limiterDb`, a reduction held for 200 ms so 20 Hz telemetry cannot miss a short event.
 
@@ -184,7 +184,7 @@ Mode `all` runs both Vision requests on each frame. `Follower` adds `z`, relativ
 
 ## Pad modes of its own
 
-`setLoopCue` and a `SetCue` during a loop store a position and an end through `CueState::set_loop`, with atomics like other cues, and persist as before. `lib/trigger-fx.ts` holds what a Trigger FX borrowed from the channel's Beat FX unit and gives back; it only sends existing actions. Anything lasting while held listens for the release on the window.
+`setLoopCue` and a `SetCue` during a loop store a position and an end through `CueState::set_loop`, with atomics like other cues, and persist as before. `lib/trigger-fx.ts` plays a Trigger FX on the channel's touch unit (`fxTouch`, `fxTouchDepth`, `fxTouchEnd`), so it borrows nothing and gives nothing back (ADR-052). Anything lasting while held listens for the release on the window.
 
 ## Mixer keys
 

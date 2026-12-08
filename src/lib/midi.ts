@@ -66,7 +66,20 @@ export function learnValue(kind: string, cue = 0) {
   if (CUE_KINDS.includes(kind)) return cue;
   if (['rate', 'roll', 'listMove', 'loopBeats'].includes(kind)) return 1;
   // Toggles: MIDI flips them from what the engine reports, whatever was learned.
-  if (['sync', 'keyLock', 'channelCue', 'slip', 'reverse', 'beatFxOn', 'quantize'].includes(kind))
+  if (
+    [
+      'sync',
+      'keyLock',
+      'channelCue',
+      'slip',
+      'reverse',
+      'beatFxOn',
+      'quantize',
+      'fxSlot1On',
+      'fxSlot2On',
+      'fxSlot3On',
+    ].includes(kind)
+  )
     return 1;
   return 0;
 }
@@ -99,6 +112,10 @@ const DECK_KINDS = [
   'loopBeats',
   'beatFxOn',
   'beatFxDepth',
+  'fxSlot1On',
+  'fxSlot2On',
+  'fxSlot3On',
+  'fxSlotsDepth',
   'slip',
   'reverse',
   'roll',
