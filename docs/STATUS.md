@@ -1,5 +1,40 @@
 # curado status
 
+## Roll with or without slip, the split waveform, the grid's touch on the touch unit · 2026-12-08
+
+**Roll slip.** A deck setting, `rollSlip` (command `deck.roll_slip`, a toggle
+for keys and MIDI; **ROLL ▸ / ROLL ↺** beside SLIP and REV on each deck): on,
+the default, a roll's release returns to where the track would have been, as
+before; off, the release carries on from inside the rolled section. With SLIP
+on, a roll always returns. It is engine state like slip: it is not stored and
+starts on at every launch.
+
+**Split waveform.** The snapshot's `real` is where the track really is while a
+slip loop, a slip reverse or scratch, or a returning roll plays something else
+(seconds; `null` otherwise, and `null` for a roll without slip, which has
+nothing to return to). While it is set, the detailed waveform draws what plays
+in its top half (ROLL or LOOP) and the track's own time in its bottom half
+(PISTA/TRACK), each with its beats, loop, cues and playhead. `real` comes with
+the full state, not the faster position feed, so the bottom half moves at the
+state's pace.
+
+**Grid touch.** The Launchpad's Click layer on the first row of cues now uses
+the catalog's `fx.touch` (released with `fx.touch_end`), so it plays on the
+channel's touch unit and leaves its Beat FX alone; it lights while that kind
+plays there. `fx.beat_touch` in an older grid file does the same.
+
+**Verified.** `cargo test --workspace` (291 passed; new: a roll shows the real
+position, a roll without slip carries on inside the rolled section and shows
+none, slip still returns), clippy, fmt, `bun run check` (179; a press flips
+roll slip), `bun run build`, `bun run core:check`.
+
+**Not verified.** How the split waveform looks and reads while playing, the
+roll toggle in the app, and the touch pads on the Launchpad: no app or
+device test in this session.
+
+**Next.** Slot pads on the grid (FX 1–3 per channel); remember roll slip
+across launches if the maintainer wants it as a preference.
+
 ## Effects and the agent grid together on main · 2026-12-08
 
 The effect slots and touch units (ADR-052) and the Launchpad through the
@@ -8,9 +43,7 @@ from 051 to 052. **Verified after the merge:** `cargo test --workspace` (290
 passed), clippy, `cargo fmt --all -- --check`, `bun run check` (179),
 `bun run format:check`, `bun run build`, `bun run core:check` (`da1c0f5`,
 current). **Not verified:** sound, the DDJ-SB FX buttons and the Launchpad
-through the agent on the devices. **Next:** move the grid's `fx.beat_touch` to
-`fx.touch`/`fx.touch_end` and add slot pads; then the configurable roll and the
-split waveform.
+through the agent on the devices. **Next:** see the entry above.
 
 ## Three effect slots per channel and a touch unit apart · 2026-12-08
 

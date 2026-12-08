@@ -332,6 +332,10 @@ export interface Slot {
   slip: boolean;
   reverse: boolean;
   rolling: boolean;
+  /** A roll's release returns to where the track would be. */
+  rollSlip: boolean;
+  /** Where the track really is while a slip or a roll plays something else, in seconds. */
+  real: number | null;
   id: number;
   position: number;
   duration: number;
@@ -471,6 +475,8 @@ export const EMPTY_SLOT: Slot = {
   slip: false,
   reverse: false,
   rolling: false,
+  rollSlip: true,
+  real: null,
   loadTicket: 0,
   music: EMPTY_MUSIC,
   tuning: DEFAULT_TUNING,

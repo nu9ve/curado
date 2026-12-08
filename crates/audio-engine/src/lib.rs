@@ -144,6 +144,9 @@ pub enum Control {
     TouchBeats(f32),
     Slip(bool),
     Reverse(bool),
+    /// Whether a roll's release returns to where the track would be (on, the default) or carries
+    /// on from inside the rolled section.
+    RollSlip(bool),
     Roll(f64),
     RollEnd,
     BeatJump(f64),
@@ -232,6 +235,9 @@ impl Action {
             }
             "slip" if self.slot < 2 && matches!(self.value, 0.0 | 1.0) => {
                 Control::Slip(self.value == 1.)
+            }
+            "rollSlip" if self.slot < 2 && matches!(self.value, 0.0 | 1.0) => {
+                Control::RollSlip(self.value == 1.)
             }
             "reverse" if self.slot < 2 && matches!(self.value, 0.0 | 1.0) => {
                 Control::Reverse(self.value == 1.)
@@ -406,6 +412,9 @@ struct Meter {
     slip: AtomicBool,
     reverse: AtomicBool,
     rolling: AtomicBool,
+    roll_slip: AtomicBool,
+    /// Where the track really is during a detour it will return from, in seconds; NaN otherwise.
+    real: AtomicU64,
     cue: AtomicBool,
 }
 #[derive(Default)]
@@ -514,6 +523,10 @@ pub struct SlotSnapshot {
     pub slip: bool,
     pub reverse: bool,
     pub rolling: bool,
+    /// A roll's release returns to where the track would be.
+    pub roll_slip: bool,
+    /// Where the track really is while a slip or a roll plays something else, in seconds.
+    pub real: Option<f64>,
     pub cue: bool,
 }
 #[derive(Clone, Serialize)]
@@ -704,6 +717,7 @@ impl EngineHandle {
                         | Control::KeyLock(_)
                         | Control::KeySync
                         | Control::Slip(_)
+                        | Control::RollSlip(_)
                         | Control::Reverse(_)
                         | Control::Roll(_)
                         | Control::RollEnd
@@ -846,6 +860,8 @@ impl EngineHandle {
                     slip: m.slip.load(Relaxed),
                     reverse: m.reverse.load(Relaxed),
                     rolling: m.rolling.load(Relaxed),
+                    roll_slip: m.roll_slip.load(Relaxed),
+                    real: Some(f64::from_bits(m.real.load(Relaxed))).filter(|v| v.is_finite()),
                     cue: m.cue.load(Relaxed),
                 })
                 .collect(),
@@ -940,6 +956,7 @@ struct Deck {
     excursion: bool,
     reverse: bool,
     rolling: bool,
+    roll_slip: bool,
     saved_loop: (f64, f64, bool),
     jog_touch: bool,
     jog_target: f64,
@@ -1129,7 +1146,9 @@ impl Deck {
         self.rolling = false;
         self.excursion = false;
         (self.loop_in, self.loop_out, self.looping) = self.saved_loop;
-        self.return_to_shadow(sr);
+        if self.roll_slip || self.slip {
+            self.return_to_shadow(sr);
+        }
     }
     /// A brake and a scratch change speed continuously, which only plain playback can follow.
     fn refresh_pitch(&mut self, sr: u32) {
@@ -1397,6 +1416,7 @@ impl Deck {
             excursion: false,
             reverse: false,
             rolling: false,
+            roll_slip: true,
             saved_loop: (0., 0., false),
             jog_touch: false,
             jog_target: 0.,
@@ -1659,6 +1679,7 @@ impl Deck {
                     self.reverse = on;
                 }
             }
+            Control::RollSlip(on) => self.roll_slip = on,
             Control::Roll(beats) => self.start_roll(beats, len, rate),
             Control::RollEnd => self.end_roll(sr),
             Control::BeatJump(beats) => {
@@ -2614,6 +2635,10 @@ impl Renderer {
             m.slip.store(d.slip, Relaxed);
             m.reverse.store(d.reverse, Relaxed);
             m.rolling.store(d.rolling, Relaxed);
+            m.roll_slip.store(d.roll_slip, Relaxed);
+            let returns = d.excursion && (!d.rolling || d.roll_slip || d.slip);
+            let real = if returns { d.shadow / sr } else { f64::NAN };
+            m.real.store(real.to_bits(), Relaxed);
             m.cue.store(d.cue, Relaxed);
             if let Some(channel) = &d.effects.channel {
                 m.color.store(channel.color.knob().to_bits(), Relaxed);

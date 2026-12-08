@@ -143,6 +143,10 @@ const descriptions: Record<string, [string, string]> = {
     'Con slip, la pista sigue avanzando en silencio durante un loop, reversa o scratch.',
     'Al terminar, vuelve donde habría estado, sin perder la frase.',
   ],
+  rollSlip: [
+    'Encendido, el roll deja avanzar la pista en silencio y al soltar vuelve donde iría.',
+    'Apagado, al soltar sigue desde lo que se repetía. Con SLIP encendido siempre vuelve.',
+  ],
   reverse: [
     'Reproduce la pista hacia atrás.',
     'Al activarla no se conserva el tono con key lock, que vuelve al desactivarla.',
@@ -353,6 +357,10 @@ const englishDescriptions: Record<string, [string, string]> = {
   slip: [
     'With slip, the track keeps moving silently during a loop, reverse or scratch.',
     'When that ends it returns to where it would have been, without losing the phrase.',
+  ],
+  rollSlip: [
+    'On, a roll lets the track move on silently and returns to where it would be on release.',
+    'Off, release carries on from what was repeating. With SLIP on it always returns.',
   ],
   reverse: [
     'Plays the track backward.',

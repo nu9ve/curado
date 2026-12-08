@@ -291,6 +291,26 @@ export function Deck({
             >
               REV
             </button>
+            <button
+              className={slot.rollSlip ? 'selected' : ''}
+              aria-pressed={slot.rollSlip}
+              disabled={!track}
+              title={
+                slot.rollSlip
+                  ? tr(
+                      'Roll con slip: la pista sigue avanzando y al soltar vuelve donde iría',
+                      'Slip roll: the track keeps moving, and on release returns to where it would be',
+                    )
+                  : tr(
+                      'Roll sin slip: al soltar sigue desde lo que se repetía',
+                      'Roll without slip: on release it carries on from what was repeating',
+                    )
+              }
+              onClick={() => send('rollSlip', slot.rollSlip ? 0 : 1)}
+              data-action={act('rollSlip', slot.rollSlip ? 0 : 1)}
+            >
+              ROLL {slot.rollSlip ? '▸' : '↺'}
+            </button>
           </div>
         </div>
         <Slider

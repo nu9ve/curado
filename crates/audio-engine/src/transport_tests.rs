@@ -609,6 +609,50 @@ fn a_new_roll_size_keeps_the_same_return_point() {
 }
 
 #[test]
+fn a_roll_shows_the_real_position_and_can_carry_on_from_the_roll() {
+    let (h, mut r) = playing_deck(30);
+    assert!(h.snapshot().slots[0].roll_slip);
+    assert_eq!(h.snapshot().slots[0].real, None);
+    let before = position(&h);
+    h.control(0, Control::Roll(1.)).unwrap();
+    render(&mut r, SR as usize);
+    // While it rolls, the snapshot says where the track really is.
+    let s = h.snapshot().slots[0].clone();
+    let real = s.real.expect("a slip roll shows where the track is");
+    assert!((real - (before + 1.)).abs() < 0.05, "{real}");
+    assert!(s.position < s.loop_out + 0.01);
+    h.control(0, Control::RollEnd).unwrap();
+    render(&mut r, 512);
+    assert_eq!(h.snapshot().slots[0].real, None);
+    // Without roll slip, the release carries on from inside the rolled section.
+    h.control(0, Control::RollSlip(false)).unwrap();
+    let before = position(&h);
+    h.control(0, Control::Roll(1.)).unwrap();
+    render(&mut r, SR as usize);
+    let s = h.snapshot().slots[0].clone();
+    assert!(!s.roll_slip);
+    assert_eq!(s.real, None, "nothing to return to");
+    let (loop_in, loop_out) = (s.loop_in, s.loop_out);
+    h.control(0, Control::RollEnd).unwrap();
+    render(&mut r, 512);
+    let after = position(&h);
+    assert!(
+        after >= loop_in - 0.01 && after <= loop_out + 0.05,
+        "{after}"
+    );
+    assert!(after < before + 0.9, "{after} vs {before}");
+    // Slip on still returns, whatever the roll's own setting.
+    h.control(0, Control::Slip(true)).unwrap();
+    let before = position(&h);
+    h.control(0, Control::Roll(1.)).unwrap();
+    render(&mut r, SR as usize);
+    assert!(h.snapshot().slots[0].real.is_some());
+    h.control(0, Control::RollEnd).unwrap();
+    render(&mut r, 512);
+    assert!((position(&h) - (before + 1.)).abs() < 0.05);
+}
+
+#[test]
 fn a_beat_jump_moves_whole_beats_and_takes_the_loop_along() {
     let (h, mut r) = playing_deck(30);
     let before = position(&h);

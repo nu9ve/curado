@@ -363,10 +363,17 @@ export function PerformancePads({
         className={`${padClass} ${active ? activeClass : ''}`}
         disabled={disabled}
         aria-label={`Deck ${name} · Roll ${beatLabel(beats)}`}
-        title={tr(
-          'Mantén: repite y al soltar vuelve donde iría la pista',
-          'Hold: repeats, and on release returns to where the track would be',
-        )}
+        title={
+          slot.rollSlip || slot.slip
+            ? tr(
+                'Mantén: repite y al soltar vuelve donde iría la pista',
+                'Hold: repeats, and on release returns to where the track would be',
+              )
+            : tr(
+                'Mantén: repite y al soltar sigue desde lo que se repetía',
+                'Hold: repeats, and on release carries on from what was repeating',
+              )
+        }
         data-action={act(index, 'roll', beats)}
         onPointerDown={() => {
           hold();

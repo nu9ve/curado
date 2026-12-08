@@ -72,6 +72,7 @@ export function learnValue(kind: string, cue = 0) {
       'keyLock',
       'channelCue',
       'slip',
+      'rollSlip',
       'reverse',
       'beatFxOn',
       'quantize',
@@ -117,6 +118,7 @@ const DECK_KINDS = [
   'fxSlot3On',
   'fxSlotsDepth',
   'slip',
+  'rollSlip',
   'reverse',
   'roll',
 ];

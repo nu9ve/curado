@@ -1,5 +1,16 @@
 # Change history
 
+## 2026-12-08 · A roll that carries on, and a waveform in two halves
+
+Each deck has a **ROLL ▸ / ROLL ↺** button next to SLIP and REV. With ▸, the
+default, a roll lets the track move on underneath and returns to where it
+would be when you let go; with ↺, letting go carries on from what was
+repeating. While a roll or a slip loop plays something else, the detailed
+waveform splits: the top half is what you hear, the bottom half is the track's
+real time, the place it goes back to. On the Launchpad, Click with the first
+row of cues now plays the touch effects on the channel's own touch unit, so
+they no longer change its Beat FX.
+
 ## 2026-12-08 · Three effects per channel, and touch effects of their own
 
 Each channel now has three more effects, **FX 1, 2 and 3**, that can be on at

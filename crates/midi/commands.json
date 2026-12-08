@@ -22,6 +22,7 @@
     {"kind": "transpose", "id": "deck.transpose", "group": "deck", "target": "deck", "value": true},
     {"kind": "transposeStep", "id": "deck.transpose_step", "group": "deck", "target": "deck", "value": true},
     {"kind": "slip", "id": "deck.slip", "group": "deck", "target": "deck", "value": true},
+    {"kind": "rollSlip", "id": "deck.roll_slip", "group": "deck", "target": "deck", "value": true},
     {"kind": "reverse", "id": "deck.reverse", "group": "deck", "target": "deck", "value": true},
     {"kind": "brake", "id": "deck.brake", "group": "deck", "target": "deck", "value": true},
     {"kind": "beatJump", "id": "deck.beat_jump", "group": "deck", "target": "deck", "value": true},

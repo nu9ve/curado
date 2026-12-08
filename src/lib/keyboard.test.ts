@@ -139,6 +139,8 @@ describe('keyboard performance contract', () => {
     expect(resolveAction({ slot: 0, kind: 'slip', value: 1 }, audio, 'mix').value).toBe(0);
     expect(resolveAction({ slot: 1, kind: 'slip', value: 1 }, audio, 'mix').value).toBe(1);
     expect(resolveAction({ slot: 0, kind: 'beatFxOn', value: 1 }, audio, 'mix').value).toBe(1);
+    // Roll slip is on by default, so a press turns it off.
+    expect(resolveAction({ slot: 0, kind: 'rollSlip', value: 1 }, audio, 'mix').value).toBe(0);
     expect(resolveAction({ slot: 0, kind: 'cue', value: 3 }, audio, 'mix').value).toBe(3);
     expect(resolveAction({ slot: 0, kind: 'toggleBoth', value: 0 }, audio, 'player').kind).toBe(
       'toggle',

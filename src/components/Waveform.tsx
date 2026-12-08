@@ -249,88 +249,113 @@ export function ZoomWave({
     const rate = wave?.rate ?? 50;
     const pxPerBin = w / (windowSeconds * rate);
     const centre = w / 2;
-    const toX = (seconds: number) => centre + (seconds - position) * rate * pxPerBin;
-    if (tileAt && wave) {
-      ctx.imageSmoothingEnabled = !crisp;
-      drawWindow(ctx, tileAt, wave.count, position * rate - centre / pxPerBin, pxPerBin, w, h);
-    } else {
-      ctx.fillStyle = `${p.text}22`;
-      ctx.fillRect(0, h / 2 - 0.5, w, 1);
-    }
-    const drawBeat = (seconds: number, bar: boolean) => {
-      const x = Math.round(toX(seconds));
-      if (x < 0 || x > w) return;
-      ctx.globalAlpha = bar ? 0.85 : 0.4;
-      ctx.fillRect(x, 0, bar ? 2 : 1, h);
+    // During a slip or a roll the top half is what plays and the bottom half where the track
+    // really is, the place it returns to.
+    const real = slot.real;
+    const paint = (position: number, top: number, h: number) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, top, w, h);
+      ctx.clip();
+      ctx.translate(0, top);
+      const toX = (seconds: number) => centre + (seconds - position) * rate * pxPerBin;
+      if (tileAt && wave) {
+        ctx.imageSmoothingEnabled = !crisp;
+        drawWindow(ctx, tileAt, wave.count, position * rate - centre / pxPerBin, pxPerBin, w, h);
+      } else {
+        ctx.fillStyle = `${p.text}22`;
+        ctx.fillRect(0, h / 2 - 0.5, w, 1);
+      }
+      const drawBeat = (seconds: number, bar: boolean) => {
+        const x = Math.round(toX(seconds));
+        if (x < 0 || x > w) return;
+        ctx.globalAlpha = bar ? 0.85 : 0.4;
+        ctx.fillRect(x, 0, bar ? 2 : 1, h);
+        ctx.globalAlpha = 1;
+        ctx.fillRect(x, h - (bar ? 10 : 6), bar ? 2 : 1, bar ? 10 : 6);
+      };
+      if (beatMap && !slot.music.manual) {
+        ctx.fillStyle = p.tokens['--text-muted'];
+        const left = position - windowSeconds / 2;
+        let first = 0;
+        let end = beatMap.length;
+        while (first < end) {
+          const mid = (first + end) >>> 1;
+          if (beatMap[mid] < left) first = mid + 1;
+          else end = mid;
+        }
+        for (let n = first; n < beatMap.length; n++) {
+          if (beatMap[n] > left + windowSeconds) break;
+          drawBeat(beatMap[n], isMapDownbeat(beatMap, n, slot.music.downbeat));
+        }
+      } else if (slot.music.bpm) {
+        const beat = 60 / slot.music.bpm;
+        const first = Math.max(
+          0,
+          Math.ceil((position - windowSeconds / 2 - slot.music.beatOffset) / beat),
+        );
+        ctx.fillStyle = p.tokens['--text-muted'];
+        for (let n = first; n < first + windowSeconds / beat + 2; n++) {
+          const time = slot.music.beatOffset + n * beat;
+          drawBeat(time, isDownbeat(time, beat, slot.music.downbeat));
+        }
+      }
+      // Played side slightly dimmed so the direction of travel reads at a glance.
+      ctx.fillStyle = p.tokens['--wave-dim'];
+      ctx.globalAlpha = 0.45;
+      ctx.fillRect(0, 0, centre, h);
       ctx.globalAlpha = 1;
-      ctx.fillRect(x, h - (bar ? 10 : 6), bar ? 2 : 1, bar ? 10 : 6);
+      const markLoop = (start: number, end: number, active: boolean, color: string) => {
+        const left = toX(start);
+        const right = toX(end);
+        if (right < 0 || left > w) return;
+        ctx.fillStyle = color;
+        ctx.globalAlpha = active ? 0.22 : 0.1;
+        ctx.fillRect(left, 0, right - left, h);
+        ctx.globalAlpha = active ? 1 : 0.65;
+        ctx.fillRect(left, 0, right - left, active ? 3 : 1);
+        ctx.fillRect(left, h - 10, 2, 10);
+        ctx.fillRect(right - 1, h - 10, 2, 10);
+        ctx.globalAlpha = 1;
+      };
+      slot.cueEnds.forEach((end, i) => {
+        const start = slot.cues[i];
+        if (start > 0 && end > start) markLoop(start, end, false, p.text);
+      });
+      if (slot.loopOut > slot.loopIn) {
+        markLoop(slot.loopIn, slot.loopOut, slot.looping, slot.looping ? colors.accent : p.text);
+      }
+      slot.cues.forEach((c, i) => {
+        if (c <= 0) return;
+        const x = Math.round(toX(c));
+        if (x < -10 || x > w + 10) return;
+        ctx.fillStyle = cueColor(cueInfo.hot[i]) ?? (tone === 'b' ? p.secondary : p.accent);
+        ctx.fillRect(x, 0, 2, h);
+        ctx.fillRect(x, 0, 12, 12);
+        ctx.fillStyle = tone === 'b' ? p.tokens['--deck-b-ink'] : p.tokens['--accent-ink'];
+        ctx.font = '600 9px "Geist Mono", ui-monospace, monospace';
+        ctx.fillText(String(i + 1), x + 3.5, 9.5);
+      });
+      ctx.fillStyle = p.text;
+      ctx.fillRect(Math.round(centre) - 1, 0, 2, h);
+      ctx.fillRect(Math.round(centre) - 5, 0, 10, 3);
+      ctx.fillRect(Math.round(centre) - 5, h - 3, 10, 3);
+      ctx.restore();
     };
-    if (beatMap && !slot.music.manual) {
-      ctx.fillStyle = p.tokens['--text-muted'];
-      const left = position - windowSeconds / 2;
-      let first = 0;
-      let end = beatMap.length;
-      while (first < end) {
-        const mid = (first + end) >>> 1;
-        if (beatMap[mid] < left) first = mid + 1;
-        else end = mid;
-      }
-      for (let n = first; n < beatMap.length; n++) {
-        if (beatMap[n] > left + windowSeconds) break;
-        drawBeat(beatMap[n], isMapDownbeat(beatMap, n, slot.music.downbeat));
-      }
-    } else if (slot.music.bpm) {
-      const beat = 60 / slot.music.bpm;
-      const first = Math.max(
-        0,
-        Math.ceil((position - windowSeconds / 2 - slot.music.beatOffset) / beat),
-      );
-      ctx.fillStyle = p.tokens['--text-muted'];
-      for (let n = first; n < first + windowSeconds / beat + 2; n++) {
-        const time = slot.music.beatOffset + n * beat;
-        drawBeat(time, isDownbeat(time, beat, slot.music.downbeat));
-      }
-    }
-    // Played side slightly dimmed so the direction of travel reads at a glance.
-    ctx.fillStyle = p.tokens['--wave-dim'];
-    ctx.globalAlpha = 0.45;
-    ctx.fillRect(0, 0, centre, h);
-    ctx.globalAlpha = 1;
-    const markLoop = (start: number, end: number, active: boolean, color: string) => {
-      const left = toX(start);
-      const right = toX(end);
-      if (right < 0 || left > w) return;
-      ctx.fillStyle = color;
-      ctx.globalAlpha = active ? 0.22 : 0.1;
-      ctx.fillRect(left, 0, right - left, h);
-      ctx.globalAlpha = active ? 1 : 0.65;
-      ctx.fillRect(left, 0, right - left, active ? 3 : 1);
-      ctx.fillRect(left, h - 10, 2, 10);
-      ctx.fillRect(right - 1, h - 10, 2, 10);
-      ctx.globalAlpha = 1;
-    };
-    slot.cueEnds.forEach((end, i) => {
-      const start = slot.cues[i];
-      if (start > 0 && end > start) markLoop(start, end, false, p.text);
-    });
-    if (slot.loopOut > slot.loopIn) {
-      markLoop(slot.loopIn, slot.loopOut, slot.looping, slot.looping ? colors.accent : p.text);
-    }
-    slot.cues.forEach((c, i) => {
-      if (c <= 0) return;
-      const x = Math.round(toX(c));
-      if (x < -10 || x > w + 10) return;
-      ctx.fillStyle = cueColor(cueInfo.hot[i]) ?? (tone === 'b' ? p.secondary : p.accent);
-      ctx.fillRect(x, 0, 2, h);
-      ctx.fillRect(x, 0, 12, 12);
-      ctx.fillStyle = tone === 'b' ? p.tokens['--deck-b-ink'] : p.tokens['--accent-ink'];
+    if (real != null) {
+      paint(position, 0, Math.floor(h / 2));
+      paint(real, Math.floor(h / 2), h - Math.floor(h / 2));
+      ctx.fillStyle = p.text;
+      ctx.globalAlpha = 0.5;
+      ctx.fillRect(0, Math.floor(h / 2), w, 1);
+      ctx.globalAlpha = 0.8;
       ctx.font = '600 9px "Geist Mono", ui-monospace, monospace';
-      ctx.fillText(String(i + 1), x + 3.5, 9.5);
-    });
-    ctx.fillStyle = p.text;
-    ctx.fillRect(Math.round(centre) - 1, 0, 2, h);
-    ctx.fillRect(Math.round(centre) - 5, 0, 10, 3);
-    ctx.fillRect(Math.round(centre) - 5, h - 3, 10, 3);
+      ctx.fillText(slot.rolling ? 'ROLL' : 'LOOP', w - 34, 11);
+      ctx.fillText(tr('PISTA', 'TRACK'), w - 40, Math.floor(h / 2) + 11);
+      ctx.globalAlpha = 1;
+    } else {
+      paint(position, 0, h);
+    }
   }, [
     tileAt,
     windowSeconds,
@@ -344,6 +369,8 @@ export function ZoomWave({
     slot.loopOut,
     slot.looping,
     slot.music,
+    slot.real,
+    slot.rolling,
     crisp,
     tone,
     wave,

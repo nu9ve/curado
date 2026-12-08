@@ -105,6 +105,7 @@ export const DEFAULT_KEYS: KeyBinding[] = [
 /** A key can only say "pressed": these flip whatever the engine reports now. */
 export const TOGGLE_KINDS = new Set([
   'slip',
+  'rollSlip',
   'reverse',
   'beatFxOn',
   'keyLock',
@@ -255,6 +256,7 @@ export function actionLabel(kind: string) {
       fxTouchDepth: 'Touch FX level/depth',
       fxTouchBeats: 'Touch FX division',
       slip: 'Slip',
+      rollSlip: 'Slip roll (on/off)',
       reverse: 'Reverse',
       roll: 'Roll',
       rollEnd: 'Roll release',
@@ -337,6 +339,7 @@ export function actionLabel(kind: string) {
         fxTouchDepth: 'Nivel/profundidad FX touch',
         fxTouchBeats: 'División FX touch',
         slip: 'Slip',
+        rollSlip: 'Roll con slip (sí/no)',
         reverse: 'Reversa',
         roll: 'Roll',
         rollEnd: 'Soltar roll',
@@ -410,6 +413,7 @@ export function resolveAction(
   const slot = audio?.slots[action.slot];
   const on = {
     slip: slot?.slip,
+    rollSlip: slot?.rollSlip,
     reverse: slot?.reverse,
     beatFxOn: audio?.beatFx?.[action.slot]?.on,
     keyLock: slot?.tuning.keyLock,

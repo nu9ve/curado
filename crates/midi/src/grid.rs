@@ -850,7 +850,7 @@ mod tests {
             click: true,
         };
         assert_eq!(cue.pressed(all).kind, "clearCue");
-        assert_eq!(deck["pad-1-1"].pressed(Mods::CLICK).kind, BEAT_TOUCH);
+        assert_eq!(deck["pad-1-1"].pressed(Mods::CLICK).kind, "fxTouch");
         assert_eq!(lp.click.as_deref(), Some("left-2"));
         assert_eq!(cue.color, Color::Pink);
     }

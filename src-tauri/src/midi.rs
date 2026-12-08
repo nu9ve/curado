@@ -313,6 +313,7 @@ pub(crate) fn is_toggle(kind: &str) -> bool {
     matches!(
         kind,
         "slip"
+            | "rollSlip"
             | "reverse"
             | "beatFxOn"
             | "sync"
@@ -331,6 +332,7 @@ pub fn flipped(snapshot: &curado_audio::Snapshot, action: &Action) -> Option<f64
     let slot = || snapshot.slots.get(action.slot);
     let on = match action.kind.as_str() {
         "slip" => slot()?.slip,
+        "rollSlip" => slot()?.roll_slip,
         "reverse" => slot()?.reverse,
         "beatFxOn" => snapshot.beat_fx.get(action.slot)?.on,
         "sync" => slot()?.sync,

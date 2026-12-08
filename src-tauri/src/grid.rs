@@ -204,6 +204,8 @@ pub struct View {
     pub beat_kind: [u8; 3],
     pub beat_beats: [f32; 3],
     pub beat_depth: [f32; 3],
+    /// The touch unit's kind while it plays: A, B and master.
+    pub touch: [Option<u8>; 3],
     /// curado is in mix mode, not player.
     pub mix: bool,
 }
@@ -261,6 +263,7 @@ impl View {
             beat_kind: std::array::from_fn(|u| unit(u).map_or(0, |f| f.kind)),
             beat_beats: std::array::from_fn(|u| unit(u).map_or(0., |f| f.beats)),
             beat_depth: std::array::from_fn(|u| unit(u).map_or(0., |f| f.depth)),
+            touch: std::array::from_fn(|u| s.touch_fx.get(u).filter(|f| f.on).map(|f| f.kind)),
             mix,
         }
     }
@@ -339,7 +342,7 @@ pub fn state_of(m: &GridMapping, view: &View, held: bool) -> ActionState {
         "transpose" => deck.is_some_and(|d| f64::from(d.semitones) == a.value),
         "colorFx" => deck.is_some_and(|d| f64::from(d.color_fx) == a.value),
         "beatFxOn" => view.beat_fx[unit],
-        grid::BEAT_TOUCH => view.beat_fx[unit] && f64::from(view.beat_kind[unit]) == a.value,
+        grid::BEAT_TOUCH | "fxTouch" => view.touch[unit].is_some_and(|k| f64::from(k) == a.value),
         "beatFx" => f64::from(view.beat_kind[unit]) == a.value,
         "beatFxBeats" => (f64::from(view.beat_beats[unit]) - a.value).abs() < 1e-6,
         "masterCue" => view.cue_master,
@@ -1179,11 +1182,11 @@ impl Grid {
                 self.error = app.action(engine(&action, 1.).with_kind("rate")).err();
                 return;
             }
+            // An older grid file's beat touch plays on the touch unit too, like `fx.touch`.
             grid::BEAT_TOUCH => {
-                let result = app
-                    .action(engine(&action, action.value).with_kind("beatFx"))
-                    .and_then(|()| app.action(engine(&action, 1.).with_kind("beatFxOn")));
-                self.error = result.err();
+                self.error = app
+                    .action(engine(&action, action.value).with_kind("fxTouch"))
+                    .err();
                 self.held.insert(id, action);
                 return;
             }
@@ -1392,7 +1395,7 @@ fn release(action: &PresetAction, app: &AppState, error: &mut Option<String>) {
     let end = match action.kind.as_str() {
         "roll" => "rollEnd",
         "releaseFx" => "releaseEnd",
-        grid::BEAT_TOUCH => "beatFxOn",
+        grid::BEAT_TOUCH | "fxTouch" => "fxTouchEnd",
         _ => return,
     };
     if let Err(e) = app.action(engine(action, 0.).with_kind(end)) {
@@ -1539,9 +1542,7 @@ mod tests {
                         let sent: &[(&str, f64)] = match action.kind.as_str() {
                             grid::LOOP_MOVE => &[("beatJump", 4.), ("beatJump", -64.)],
                             grid::TEMPO_RESET => &[("rate", 1.)],
-                            grid::BEAT_TOUCH => {
-                                &[("beatFx", action.value), ("beatFxOn", 1.), ("beatFxOn", 0.)]
-                            }
+                            grid::BEAT_TOUCH => &[("fxTouch", action.value), ("fxTouchEnd", 0.)],
                             _ => &[],
                         };
                         if !sent.is_empty() {
@@ -1559,6 +1560,7 @@ mod tests {
                         assert!(a.validate().is_ok(), "{} {a:?}", m.control);
                         if let Some(end) = match action.kind.as_str() {
                             "roll" => Some("rollEnd"),
+                            "fxTouch" => Some("fxTouchEnd"),
                             "releaseFx" => Some("releaseEnd"),
                             _ => None,
                         } {
@@ -1690,7 +1692,7 @@ mod tests {
         );
         assert_eq!(cue.kind, "cue");
         assert_eq!(cue.shift.as_ref().unwrap().color, Some("orange"));
-        assert_eq!(cue.click.as_ref().unwrap().kind, grid::BEAT_TOUCH);
+        assert_eq!(cue.click.as_ref().unwrap().kind, "fxTouch");
         assert_eq!(cue.delete.as_ref().unwrap().color, Some("red"));
         assert_eq!((at("top-5").row, at("top-5").col), (0, 5));
         assert_eq!((at("bottom-8").row, at("bottom-8").col), (9, 8));

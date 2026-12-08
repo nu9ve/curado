@@ -49,7 +49,7 @@ Layout follows your keyboard: **A left, B right, mixer center, samples below**.
 
 **Headphones:** with an output of 4 or more channels, 3 and 4 are the cue: channel **CUE**, **MASTER**, **MIXING** and **LEVEL**. Holding the waveform of the selected track in **información** is **TOUCH PREVIEW**: it goes to the headphones, or at half level through the speakers on a stereo output, and says so.
 
-Dimmed controls (mic, AUX, input switches, booth, LINK) have no function: they need other inputs and outputs. **herramientas** in the side panel holds curado's own LP/HP, echo, grid and key editing, linked transport, sample levels and the full mixer. The **curado** layout has the same pad modes, slip, reverse and scratch, with color and beat effects in **herramientas**.
+Dimmed controls (mic, AUX, input switches, booth, LINK) have no function: they need other inputs and outputs. **herramientas** in the side panel holds curado's own LP/HP, echo, grid and key editing, linked transport, sample levels and the full mixer. The **curado** layout has the same pad modes, slip, reverse and scratch, and **ROLL ▸ / ROLL ↺** (a roll returns to where the track would be, or carries on from what it repeated); while a roll or slip loop plays, the detailed waveform shows what plays on top and the track's real time below, with color and beat effects in **herramientas**.
 
 ## Mixing screen
 
@@ -178,7 +178,7 @@ For any other controller, keyboard or pad unit:
 - **Aprender**: choose an action, move the control and let go. Learning a control again replaces what it did.
 - **Asistente: controlador DJ** asks for each common control in turn; **Asistente: teclado o pads** maps samples and hot cues. **Saltar** skips what the unit lacks.
 
-A jog scratches while its top is touched and bends the tempo otherwise. The browse knob and LOAD move and load the list like the arrows. Toggles (sync, key lock, headphone cue, slip, reverse, Beat FX, FX 1–3) flip what the engine reports. On the DDJ-SB each side's three FX buttons switch that channel's FX 1, 2 and 3 and its FX knob is their shared level; slip and reverse are on the screen and keys. Player mode still blocks deck B and samples through MIDI. Track cues are shared across decks holding the same track. Not yet: controller lights, MIDI Clock, SysEx. On Windows, close other DJ software: only one program can open a MIDI port. How detection works and how to add a controller: [MIDI](MIDI.md).
+A jog scratches while its top is touched and bends the tempo otherwise. The browse knob and LOAD move and load the list like the arrows. Toggles (sync, key lock, headphone cue, slip, roll slip, reverse, Beat FX, FX 1–3) flip what the engine reports. On the DDJ-SB each side's three FX buttons switch that channel's FX 1, 2 and 3 and its FX knob is their shared level; slip and reverse are on the screen and keys. Player mode still blocks deck B and samples through MIDI. Track cues are shared across decks holding the same track. Not yet: controller lights, MIDI Clock, SysEx. On Windows, close other DJ software: only one program can open a MIDI port. How detection works and how to add a controller: [MIDI](MIDI.md).
 
 ## Radio and web services
 
