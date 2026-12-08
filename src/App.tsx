@@ -83,6 +83,7 @@ import { Visual } from './components/Visual';
 import { Settings } from './components/Settings';
 import { ZoomWave } from './components/Waveform';
 import { KeyHud } from './components/KeyboardMap';
+import { MidiGuide } from './components/MidiGuide';
 import { BottomBar, MiniPlayer, NowPlaying } from './components/Player';
 import { Logo, Wordmark } from './components/Logo';
 import { WebExplorer } from './components/WebExplorer';
@@ -1255,6 +1256,7 @@ function MixView({
     { id: 'library', label: tr('biblioteca', 'library') },
     { id: 'tools', label: tr('herramientas', 'tools') },
     { id: 'keyboard', label: tr('teclado', 'keyboard') },
+    { id: 'midi', label: 'midi' },
   ];
   const workspaceRef = useRef<HTMLDivElement>(null);
   const moveSplit = (x: number) => {
@@ -1536,6 +1538,7 @@ function MixView({
               {workspace.panel === 'keyboard' && (
                 <KeyboardGuide keys={keys} onTrigger={onTrigger} />
               )}
+              {workspace.panel === 'midi' && <MidiGuide />}
             </div>
           </aside>
         </>

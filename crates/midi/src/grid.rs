@@ -49,6 +49,9 @@ struct Alternative {
     action: String,
     #[serde(default)]
     argument: Argument,
+    /// The pad's color while this layer's modifier is held, so the change shows.
+    #[serde(default)]
+    color: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -175,6 +178,9 @@ pub struct GridMapping {
     pub shift: Option<PresetAction>,
     /// With Delete held.
     pub delete: Option<PresetAction>,
+    /// The colors of the Shift and Delete layers, when they differ from `color`.
+    pub shift_color: Option<Color>,
+    pub delete_color: Option<Color>,
     pub condition: Condition,
 }
 
@@ -192,6 +198,18 @@ impl GridMapping {
             }
         }
         &self.action
+    }
+
+    /// The color a pad shows with these modifiers held: a layer that changes what it does can
+    /// change its color too (loops turn yellow for roll under Shift).
+    pub fn color_with(&self, shift: bool, delete: bool) -> Option<Color> {
+        if delete && self.delete.is_some() {
+            return self.delete_color;
+        }
+        if shift && self.shift.is_some() {
+            return self.shift_color;
+        }
+        None
     }
 }
 
@@ -258,6 +276,14 @@ impl GridPreset {
                     entry.control
                 ));
             }
+            let layer_color = |a: &Option<Alternative>| {
+                a.as_ref()
+                    .and_then(|a| a.color.as_deref())
+                    .map(color)
+                    .transpose()
+            };
+            let shift_color = layer_color(&entry.shift)?;
+            let delete_color = layer_color(&entry.delete)?;
             let alternative =
                 |a: Option<Alternative>| a.map(|a| read(&a.action, &a.argument)).transpose();
             Ok(GridMapping {
@@ -269,6 +295,8 @@ impl GridPreset {
                 show: entry.show.unwrap_or_default(),
                 shift: alternative(entry.shift)?,
                 delete: alternative(entry.delete)?,
+                shift_color,
+                delete_color,
                 condition: entry.condition,
             })
         };

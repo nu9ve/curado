@@ -1,3 +1,4 @@
+import { GridDot } from './MidiGuide';
 import {
   createContext,
   useContext,
@@ -96,6 +97,15 @@ const KeysContext = createContext<KeyBinding[]>([]);
  * a hot cue, since those are the pad's own keys.
  */
 function KeyBadge({ action }: { action?: string }) {
+  return (
+    <>
+      <KeyLetter action={action} />
+      <GridDot action={action} />
+    </>
+  );
+}
+
+function KeyLetter({ action }: { action?: string }) {
   const keys = useContext(KeysContext);
   if (!action) return null;
   for (const token of action.split(' ')) {

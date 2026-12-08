@@ -19,12 +19,91 @@ use std::sync::{atomic::Ordering::Acquire, Arc};
 const SCAN_MS: u64 = 2000;
 /// Lights follow the engine at 25 frames a second, and at once after a press.
 const PAINT_MS: u64 = 40;
+/// The interface's copy of the grid's state is refreshed as often as the lights.
+pub const STATUS_MS: u64 = PAINT_MS;
 
 #[derive(Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GridPageInfo {
     pub id: String,
     pub title: String,
+    pub color: &'static str,
+}
+
+/// What one control of the shown page does, for the interface's legend and its dots.
+#[derive(Clone, Serialize, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GridPad {
+    pub control: String,
+    /// On a 10 × 10 frame: row 0 is the top row of buttons, 9 the bottom; column 0 the left
+    /// buttons, 9 the right (Scene) ones; pads are rows and columns 1–8.
+    pub row: u8,
+    pub col: u8,
+    pub color: &'static str,
+    pub idle: Option<&'static str>,
+    pub kind: String,
+    pub slot: usize,
+    pub value: f64,
+    pub position: Option<f64>,
+    pub shift: Option<GridLayer>,
+    pub delete: Option<GridLayer>,
+}
+
+#[derive(Clone, Serialize, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GridLayer {
+    pub kind: String,
+    pub slot: usize,
+    pub value: f64,
+    pub color: Option<&'static str>,
+}
+
+/// Where a control sits on the 10 × 10 frame of a Launchpad Pro.
+fn place(control: &str) -> Option<(u8, u8)> {
+    let (side, rest) = control.split_once('-')?;
+    let mut numbers = rest.split('-').map(|n| n.parse::<u8>().ok());
+    let first = numbers.next()??;
+    Some(match side {
+        "pad" => (first, numbers.next()??),
+        "top" => (0, first),
+        "bottom" => (9, first),
+        "left" => (first, 0),
+        "right" => (first, 9),
+        _ => return None,
+    })
+}
+
+/// The shown page's controls, the grid's own buttons included.
+pub fn pads(preset: &GridPreset, page: Option<usize>, provided: &BTreeSet<String>) -> Vec<GridPad> {
+    let layer = |action: &Option<PresetAction>, color: Option<Color>| {
+        action.as_ref().map(|a| GridLayer {
+            kind: a.kind.clone(),
+            slot: a.slot,
+            value: a.value,
+            color: color.map(Color::name),
+        })
+    };
+    let mut out: Vec<GridPad> = preset
+        .layer(page, provided)
+        .filter_map(|m| {
+            let (row, col) = place(&m.control)?;
+            Some(GridPad {
+                control: m.control.clone(),
+                row,
+                col,
+                color: m.color.name(),
+                idle: m.idle.map(Color::name),
+                kind: m.action.kind.clone(),
+                slot: m.action.slot,
+                value: m.action.value,
+                position: m.position,
+                shift: layer(&m.shift, m.shift_color),
+                delete: layer(&m.delete, m.delete_color),
+            })
+        })
+        .collect();
+    out.sort_by_key(|p| (p.row, p.col));
+    out
 }
 
 /// What the interface shows of the grid.
@@ -40,6 +119,11 @@ pub struct GridStatus {
     /// A mixer is connected, so the grid leaves the mix to it.
     pub mixer: bool,
     pub error: Option<String>,
+    /// The shown page's controls; empty while the grid is off.
+    pub pads: Vec<GridPad>,
+    pub shift: Option<String>,
+    pub delete: Option<String>,
+    pub page_controls: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -269,9 +353,10 @@ pub fn lights(
     let mut out = BTreeMap::new();
     for m in preset.layer(page, provided) {
         let state = state_of(m, view, held.contains_key(&m.control));
-        let color = match state {
-            ActionState::Available => m.idle.unwrap_or(m.color),
-            _ => m.color,
+        let color = match (m.color_with(modifiers.0, modifiers.1), state) {
+            (Some(layer), _) => layer,
+            (None, ActionState::Available) => m.idle.unwrap_or(m.color),
+            (None, _) => m.color,
         };
         out.insert(m.control.clone(), Light::for_state(state, color));
     }
@@ -364,6 +449,7 @@ impl Grid {
                     .map(|i| GridPageInfo {
                         id: p.pages[i].id.clone(),
                         title: p.pages[i].title.clone(),
+                        color: p.pages[i].color.name(),
                     })
                     .collect()
             })
@@ -382,6 +468,19 @@ impl Grid {
             pages,
             mixer: self.provided.contains("mixer"),
             error: self.error.clone(),
+            pads: self
+                .preset
+                .as_ref()
+                .filter(|_| self.enabled)
+                .map(|p| pads(p, self.page, &self.provided))
+                .unwrap_or_default(),
+            shift: self.preset.as_ref().map(|p| p.shift.clone()),
+            delete: self.preset.as_ref().map(|p| p.delete.clone()),
+            page_controls: self
+                .preset
+                .as_ref()
+                .map(|p| p.page_controls.clone())
+                .unwrap_or_default(),
         }
     }
 
@@ -801,9 +900,21 @@ mod tests {
             lit(&l, "pad-4-6"),
             Light::for_state(ActionState::Available, Color::Red)
         );
-        // Jumps of 4 stand apart from jumps of 1.
+        // Jumps of 4 purple around two rolls, yellow; the modes each their own color.
         assert_eq!(lit(&l, "pad-6-1").color, Some(Color::Purple));
-        assert_eq!(lit(&l, "pad-6-2").color, Some(Color::White));
+        assert_eq!(lit(&l, "pad-6-2").color, Some(Color::Yellow));
+        let modes: BTreeSet<_> = (1..=4)
+            .map(|c| lit(&l, &format!("pad-7-{c}")).color)
+            .collect();
+        assert_eq!(modes.len(), 4);
+        // Shift turns the loop pads yellow (roll) and the cues white (save); Delete the cues red.
+        let shifted = lights(&lp, page, &alone, &view, &held, (true, false));
+        assert_eq!(lit(&shifted, "pad-3-1").color, Some(Color::Yellow));
+        assert_eq!(lit(&shifted, "pad-1-1").color, Some(Color::White));
+        assert!(!lit(&shifted, "pad-1-1").dim);
+        let deleting = lights(&lp, page, &alone, &view, &held, (false, true));
+        assert_eq!(lit(&deleting, "pad-1-1").color, Some(Color::Red));
+        assert_eq!(lit(&deleting, "pad-3-1").color, Some(Color::Orange));
         // The 4-beat loop plays on deck A; deck B's same pad stays dim.
         assert!(!lit(&l, "pad-3-3").dim);
         assert!(lit(&l, "pad-3-7").dim);
@@ -909,6 +1020,28 @@ mod tests {
         // Shift on a quick loop rolls.
         let pad = lp.find(deck, &alone, "pad-3-1").unwrap();
         assert_eq!(pad.pressed(true, false).kind, "roll");
+    }
+
+    #[test]
+    fn the_interface_gets_the_shown_page_on_a_ten_by_ten_frame() {
+        let lp = launchpad();
+        let alone = BTreeSet::new();
+        let shown = pads(&lp, page(&lp, &alone, "deck"), &alone);
+        let at = |control: &str| shown.iter().find(|p| p.control == control).unwrap();
+        let cue = at("pad-1-1");
+        assert_eq!(
+            (cue.row, cue.col, cue.color, cue.idle),
+            (1, 1, "pink", Some("white"))
+        );
+        assert_eq!(cue.kind, "cue");
+        assert_eq!(cue.shift.as_ref().unwrap().color, Some("white"));
+        assert_eq!(cue.delete.as_ref().unwrap().color, Some("red"));
+        assert_eq!((at("top-5").row, at("top-5").col), (0, 5));
+        assert_eq!((at("bottom-8").row, at("bottom-8").col), (9, 8));
+        // Pads come row by row, left to right.
+        assert!(shown
+            .windows(2)
+            .all(|w| (w[0].row, w[0].col) < (w[1].row, w[1].col)));
     }
 
     #[test]

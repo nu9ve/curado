@@ -1,4 +1,5 @@
 import { tr } from '../lib/language';
+import { GridDot } from './MidiGuide';
 import { limiterLevel } from '../lib/limiter';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
@@ -291,7 +292,10 @@ export function Knob({
         </svg>
         <i className="knob-cap" />
       </span>
-      <span className="knob-label">{label}</span>
+      <span className="knob-label">
+        {label}
+        <GridDot action={action} />
+      </span>
       <b className="knob-value">{format ? format(shown) : Math.round(t * 100)}</b>
     </div>
   );
@@ -408,6 +412,7 @@ export function Slider({
       </div>
       <span className="slider-label">
         {label}
+        <GridDot action={action} />
         <b>{format ? format(shown) : `${Math.round(t * 100)}`}</b>
       </span>
     </div>

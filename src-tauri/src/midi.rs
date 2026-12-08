@@ -246,6 +246,7 @@ const BASELINE_MS: u64 = 3000;
 
 pub struct Midi {
     pub state: Arc<Mutex<MidiStatus>>,
+    next_grid_status: u64,
     queue: Arc<ArrayQueue<Raw>>,
     dropped: Arc<AtomicU64>,
     connection: Option<MidiInputConnection<()>>,
@@ -402,6 +403,7 @@ impl Midi {
             connection: None,
             app: None,
             grid: grid::Grid::new(grid_enabled),
+            next_grid_status: 0,
             clock: Instant::now(),
             explorer: Explorer::default(),
             msb: HashMap::new(),
@@ -628,6 +630,11 @@ impl Midi {
             }
         };
         self.grid.tick(now, app, &local);
+        // The interface's copy, with the page's pads, at the lights' pace rather than each tick.
+        if now < self.next_grid_status {
+            return;
+        }
+        self.next_grid_status = now + grid::STATUS_MS;
         let status = self.grid.status();
         let mut state = self.state.lock().unwrap();
         if state.grid != status {

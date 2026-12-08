@@ -1,5 +1,33 @@
 # curado status
 
+## Launchpad colors under Shift, rolls on the Deck, the MIDI guide · 2026-12-08
+
+The Deck page's row 6 is jump −4, roll ½, roll 1, jump +4 (the 1-beat jumps
+gave way to rolls), and SYNC, MASTER, KEY, SLIP are blue, cyan, green and
+white. A Shift or Delete layer can carry its own color: under Shift the loop
+pads turn yellow (roll) and the cues white (save); under Delete the cues turn
+red. The side panel has a **midi** tab: the shown page drawn as the device
+draws it, the pages and the current one in their colors, each pad named on
+pointing, the Shift and Delete layers previewed and a legend of what each
+color means. Console knobs, faders and keys driven by the current page carry
+a dot in the pad's color. `GridStatus` now carries the page's pads, refreshed
+at 25 Hz instead of every MIDI tick. MIDI.md, Grid controllers.
+
+**Verified.** `cargo test --workspace` (279 passed; new: layer colors, the
+pads on a 10 × 10 frame), `cargo clippy --workspace --all-targets -- -D
+warnings`, `cargo fmt --all -- --check`, `bun run check` (178; new: labels,
+layer colors, the legend, the pads behind a screen control), `bun run
+format:check`, `bun run build`, `bun run core:check`. Installed with `bun run
+desktop:install` (signed and verified, not launched; binary SHA-256
+`69e89dcc60dbe65c…`).
+
+**Not verified.** Neither the device nor the app was opened: the MIDI tab and
+the dots have not been seen, and the colors are not checked on the pads.
+
+**Next.** Look at the MIDI tab and the dots, and play the Deck page with Shift.
+Dots for the DDJ-SB's mappings (they have no color yet), and choosing a page
+from the MIDI tab.
+
 ## Launchpad: Mezcla, EQ, FX and Sampler pages, mode and page buttons · 2026-12-08
 
 The grid now has every page the maintainer asked for (ADR-050,

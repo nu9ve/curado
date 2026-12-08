@@ -241,10 +241,37 @@ export interface GridStatus {
   port: string | null;
   name: string | null;
   page: string | null;
-  pages: { id: string; title: string }[];
+  pages: { id: string; title: string; color?: GridColor }[];
   /** A mixer is connected, so the grid leaves the mix to it. */
   mixer: boolean;
   error: string | null;
+  /** The shown page's controls; empty while the grid is off. */
+  pads?: GridPad[];
+  shift?: string | null;
+  delete?: string | null;
+  pageControls?: string[];
+}
+export type GridColor =
+  'red' | 'orange' | 'yellow' | 'green' | 'cyan' | 'blue' | 'purple' | 'pink' | 'white';
+export interface GridLayer {
+  kind: string;
+  slot: number;
+  value: number;
+  color: GridColor | null;
+}
+/** One control of the grid's shown page, on a 10 × 10 frame (pads are rows/columns 1–8). */
+export interface GridPad {
+  control: string;
+  row: number;
+  col: number;
+  color: GridColor;
+  idle: GridColor | null;
+  kind: string;
+  slot: number;
+  value: number;
+  position: number | null;
+  shift: GridLayer | null;
+  delete: GridLayer | null;
 }
 export interface MidiState {
   connected: string | null;

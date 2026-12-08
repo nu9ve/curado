@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-08 · See the Launchpad on screen
+
+A new **midi** tab in the side panel shows the Launchpad's current page as it
+lights up, the pages in their colors, what each pad does when you point at
+it, and what each color means. The knobs, faders and keys the current page
+moves have a small dot of the same color. On the Launchpad, holding Shift
+turns the loop pads yellow (they roll) and the cues white (they save); Delete
+turns the cues red. The Deck page has roll ½ and roll 1 between the 4-beat
+jumps, and SYNC, MASTER, KEY and SLIP each have their own color.
+
 ## 2026-12-08 · Every page on the Launchpad
 
 With only the Launchpad, the Scene buttons on the right now open Deck,

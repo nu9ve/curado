@@ -186,20 +186,24 @@ A grid controller is not chosen as the MIDI input: curado finds it by its port n
 
 **The set-up decides the pages.** A preset may say what its controller brings: the DDJ-SB's says `"provides": ["mixer"]`. A grid page or pad can carry `"when": "mixer"` or `"unless": "mixer"`. With only the Launchpad, it carries the mix; with the DDJ-SB connected too, what the mixer already does leaves the grid and other things take its place. A page that goes away while shown gives way to the first one shown, and held pads end what they hold (roll, release FX) first.
 
-| Page    | Shown           | Each half (left deck A, right deck B, mirrored)                                                                                                                          |
-| ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Deck    | Launchpad alone | Hot cues 1–8 · loops 1/2/4/8 (Shift: roll ¼–2) · IN, OUT, ½, ×2 · kill HI, MID, LOW, filter to centre · jump −4 −1 +1 +4 · SYNC, MASTER, KEY, SLIP · PLAY, CUE, PFL, REV |
-| Pads    | With a mixer    | The same, with roll ¼–2 on row 5 instead of the kills · SLIP, REV, BRAKE (release FX), KEY · −1 st, +1 st, KEY SYNC, QUANT                                               |
-| Mezcla  | Launchpad alone | Four columns of eight pads, filled from the bottom: VOL (white), FILTRO (cyan), TRIM (yellow), ECHO (pink)                                                               |
-| EQ      | Launchpad alone | HI blue, MID green, LOW red columns; the fourth column kills each band (a point at 0), the master's headphones and auto gain, master and phones levels                   |
-| FX      | Always          | Color FX 1–6 and off · beat FX kind (8) · division ¼–2 · depth · beat FX on and a filter point · release FX. Shift aims beat FX at the master unit                       |
-| Sampler | Always          | Samples 1–8 as 2×2 blocks, bank −/+, sampler level · transpose −3..+4 per deck · KEY, KEY SYNC, ±1 st                                                                    |
+| Page    | Shown           | Each half (left deck A, right deck B, mirrored)                                                                                                                                          |
+| ------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deck    | Launchpad alone | Hot cues 1–8 · loops 1/2/4/8 (Shift: roll ¼–2) · IN, OUT, ½, ×2 · kill HI, MID, LOW, filter to centre · jump −4, roll ½, roll 1, jump +4 · SYNC, MASTER, KEY, SLIP · PLAY, CUE, PFL, REV |
+| Pads    | With a mixer    | The same, with roll ¼–2 on row 5 instead of the kills · SLIP, REV, BRAKE (release FX), KEY · −1 st, +1 st, KEY SYNC, QUANT                                                               |
+| Mezcla  | Launchpad alone | Four columns of eight pads, filled from the bottom: VOL (white), FILTRO (cyan), TRIM (yellow), ECHO (pink)                                                                               |
+| EQ      | Launchpad alone | HI blue, MID green, LOW red columns; the fourth column kills each band (a point at 0), the master's headphones and auto gain, master and phones levels                                   |
+| FX      | Always          | Color FX 1–6 and off · beat FX kind (8) · division ¼–2 · depth · beat FX on and a filter point · release FX. Shift aims beat FX at the master unit                                       |
+| Sampler | Always          | Samples 1–8 as 2×2 blocks, bank −/+, sampler level · transpose −3..+4 per deck · KEY, KEY SYNC, ±1 st                                                                                    |
 
 The bottom row is the crossfader in 8 places when curado is the mixer; with a mixer it is beat FX A/B/master, PFL A/B and sample bank −/+.
 
 **Layout.** Top 1–2 move the list, Top 3–4 load to A or B, Top 5–6 switch curado to Player or Mix, Top 7–8 go to the previous or next page. Shift (Left 1) saves a hot cue, Delete (Left 4) removes it. The right column picks a page, the first shown page on Scene 1; the shown page is bright, the others dim. Page and mode buttons are the grid's own actions (`surface.page.next`, `surface.page.previous`, `app.mode` with 0 or 1): the mode goes through the interface like the screen's own switch, so the transport and queue rules of a mode change still apply. In Player mode the engine refuses deck B, as it does from the keyboard.
 
-**Lights.** Color says what a pad does, the same on every page; brightness says its state; the half says the deck. From the engine's snapshot 25 times a second and at once after a press. Hot cues pink (an empty one dim white), loops orange, IN green and OUT red (bright while looping), loop size and roll yellow, jumps of 1 white and of 4 purple, modes blue, PLAY green, CUE white, PFL purple. EQ is HI blue, MID green, LOW red on the Deck, EQ and Mezcla pages alike; the filter is cyan everywhere; beat FX kinds blue, color FX purple, samples orange, banks white. On the top row the list is white, loading green and Player/Mix blue. A page's Scene button wears its page's color: Deck and Pads pink, Mezcla white, EQ green, FX purple, Sampler orange. A saved cue, the loop that plays, an engaged toggle, the master deck, the crossfader's place, a killed band, a filter off its centre, a sounding sample and a held pad are bright; the rest dim, and an empty sample pad dark. `LightBoard` from `nu9ve-midi` sends only what changed, packed in the profile's batches.
+**Lights.** Color says what a pad does, the same on every page; brightness says its state; the half says the deck. From the engine's snapshot 25 times a second and at once after a press. Hot cues pink (an empty one dim white), loops orange, IN green and OUT red (bright while looping), loop size and roll yellow, 4-beat jumps purple, SYNC blue, MASTER cyan, KEY green, SLIP white, PLAY green, CUE white, PFL purple. EQ is HI blue, MID green, LOW red on the Deck, EQ and Mezcla pages alike; the filter is cyan everywhere; beat FX kinds blue, color FX purple, samples orange, banks white. On the top row the list is white, loading green and Player/Mix blue. A page's Scene button wears its page's color: Deck and Pads pink, Mezcla white, EQ green, FX purple, Sampler orange. A saved cue, the loop that plays, an engaged toggle, the master deck, the crossfader's place, a killed band, a filter off its centre, a sounding sample and a held pad are bright; the rest dim, and an empty sample pad dark. `LightBoard` from `nu9ve-midi` sends only what changed, packed in the profile's batches.
+
+**Shift and Delete change colors.** While Shift is held the loop pads turn yellow, since they roll, and the hot cues white, since they save; while Delete is held the hot cues turn red. A layer's `color` in the file says it.
+
+**On screen.** The side panel's **midi** tab draws the shown page as the Launchpad does (a 10 × 10 frame, Scene buttons in their pages' colors, the current one bright), names each pad on pointing, previews the Shift and Delete layers, and lists what each color means on the page. Knobs, faders and keys of the console that the current page drives carry a small dot in the pad's color; the setting that hides key badges hides them too. The grid sends its shown page to the interface with its state (`GridStatus.pads`) 25 times a second.
 
 **Columns of pads.** A pad that sets a continuous command carries a `position` (0–1). A column lights as a bar up to where the engine is (`"show": "bar"`, the default), only the pad at that place (`"point"`, a kill) or while the value is away from that place (`"away"`, a pad that sets back to rest). On a control whose rest is the centre (EQ bands, trim, filter, crossfader), pressing its lit pad again returns it to the centre: a kill pressed twice restores the band.
 
@@ -228,8 +232,17 @@ The bottom row is the crossfader in 8 places when curado is the mixer; with a mi
           "action": "deck.hot_cue",
           "argument": { "deck": "a", "value": 0 },
           "color": "pink",
-          "shift": { "action": "deck.save_hot_cue", "argument": { "deck": "a", "value": 0 } },
-          "delete": { "action": "deck.delete_hot_cue", "argument": { "deck": "a", "value": 0 } }
+          "idle": "white",
+          "shift": {
+            "action": "deck.save_hot_cue",
+            "argument": { "deck": "a", "value": 0 },
+            "color": "white"
+          },
+          "delete": {
+            "action": "deck.delete_hot_cue",
+            "argument": { "deck": "a", "value": 0 },
+            "color": "red"
+          }
         }
       ]
     }
@@ -249,7 +262,7 @@ The bottom row is the crossfader in 8 places when curado is the mixer; with a mi
 }
 ```
 
-Actions and arguments are the catalog's, read like a preset's. `color` is one of the nine of `nu9ve-controller-map-v1` §2, and `idle` an optional other one for the dim state; `show` is `bar`, `point` or `away` for positioned pads. The file is refused when, for any set-up, a control means two things on one page, lands on a modifier or page button, no page is shown, or a position is given to a button. The file is generated by hand from a short script; keep both halves mirrored (a test checks it).
+Actions and arguments are the catalog's, read like a preset's. `color` is one of the nine of `nu9ve-controller-map-v1` §2, `idle` an optional other one for the dim state, and a `shift` or `delete` layer may carry its own `color`; `show` is `bar`, `point` or `away` for positioned pads. The file is refused when, for any set-up, a control means two things on one page, lands on a modifier or page button, no page is shown, or a position is given to a button. The file is generated by hand from a short script; keep both halves mirrored (a test checks it).
 
 ## What is missing
 

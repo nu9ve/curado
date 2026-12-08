@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { parseSort } from './sorting';
 import type { TrackSort } from './sorting';
 
-export type SidePanel = 'library' | 'tools' | 'keyboard';
+export type SidePanel = 'library' | 'tools' | 'keyboard' | 'midi';
 export interface Workspace {
   /** The sidebar is a rail of icons. Each mode remembers its own, since mixing needs the room. */
   railMix: boolean;
@@ -63,7 +63,10 @@ export function parseWorkspace(text: string | null | undefined): Workspace {
     railMix: flag('railMix'),
     railPlayer: flag('railPlayer'),
     panelOpen: flag('panelOpen'),
-    panel: saved.panel === 'tools' || saved.panel === 'keyboard' ? saved.panel : 'library',
+    panel:
+      saved.panel === 'tools' || saved.panel === 'keyboard' || saved.panel === 'midi'
+        ? saved.panel
+        : 'library',
     info: flag('info'),
     autoGain: flag('autoGain'),
     badges: flag('badges'),

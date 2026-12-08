@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
-import type { Action, AppSnapshot, DeviceInfo } from './types';
+import type { Action, AppSnapshot, DeviceInfo, GridStatus } from './types';
 import { EMPTY_MIDI } from './types';
 import { tr } from './language';
 import { receivePositions } from './position';
@@ -31,6 +31,11 @@ let devices: DeviceInfo[] = [];
 export function useDevices() {
   return useSyncExternalStore(subscribe, () => devices);
 }
+let grid: GridStatus | undefined;
+/** The grid's state, a new object only when it changes, so its dots do not redraw each frame. */
+export function useGrid() {
+  return useSyncExternalStore(subscribe, () => grid);
+}
 export function useMode() {
   return useSyncExternalStore(subscribe, () => snapshot.mode);
 }
@@ -42,6 +47,7 @@ export const getSnapshot = () => snapshot;
 function update(s: AppSnapshot) {
   snapshot = s;
   if (JSON.stringify(s.devices) !== JSON.stringify(devices)) devices = s.devices;
+  if (JSON.stringify(s.midi?.grid) !== JSON.stringify(grid)) grid = s.midi?.grid;
   listeners.forEach((f) => f());
 }
 export async function connect() {
