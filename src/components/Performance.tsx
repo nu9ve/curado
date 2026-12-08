@@ -22,7 +22,7 @@ import type { PadMode } from '../lib/console-pads';
 import { actionKey } from '../lib/feedback';
 import { currentPressure, detent, haptic, onPressure } from '../lib/haptics';
 import { tr } from '../lib/language';
-import type { BeatFxState, Slot } from '../lib/types';
+import type { BeatFxState, FxSlotsState, Slot } from '../lib/types';
 import { Knob, tabbed } from './Controls';
 
 const act = (slot: number, kind: string, value = 0) => actionKey({ slot, kind, value });
@@ -179,10 +179,11 @@ function TriggerPad({
     const feel = detent(level.current, next, 0, 1, 0, 8);
     if (feel) haptic(feel);
     level.current = next;
-    parameter(index, 'beatFxDepth', triggerDepth(next), onError);
+    parameter(index, 'fxTouchDepth', triggerDepth(next), onError);
   };
   const lift = () => trigger.lift(kind, send);
-  const on = trigger.active() === kind && !!getSnapshot().audio?.beatFx[index]?.on;
+  const touching = () => !!getSnapshot().audio?.touchFx?.[index]?.on;
+  const on = trigger.active() === kind && touching();
   const label = BEAT_FX[kind];
   return (
     <button
@@ -194,15 +195,9 @@ function TriggerPad({
         'Mantén: suena mientras presionas, más fuerte o arrastrando hacia arriba es más. Shift: se queda hasta volver a tocarlo. La pista no se detiene.',
         'Hold: sounds while pressed, harder or dragging up is more. Shift: stays until touched again. The track never stops.',
       )}
-      data-action={act(index, 'beatFx', kind)}
+      data-action={act(index, 'fxTouch', kind)}
       onPointerDown={(e) => {
-        const fx = getSnapshot().audio?.beatFx[index];
-        trigger.press(
-          kind,
-          e.shiftKey || shift,
-          { kind: fx?.kind ?? kind, depth: fx?.depth ?? 0.5, on: fx?.on ?? false },
-          send,
-        );
+        trigger.press(kind, e.shiftKey || shift, touching(), send);
         level.current = 0;
         const startY = e.clientY;
         const move = (event: PointerEvent) => {
@@ -220,13 +215,7 @@ function TriggerPad({
       onKeyDown={(e) => {
         if (tabbed() && (e.key === 'Enter' || e.key === ' ') && !e.repeat) {
           e.preventDefault();
-          const fx = getSnapshot().audio?.beatFx[index];
-          trigger.press(
-            kind,
-            false,
-            { kind: fx?.kind ?? kind, depth: fx?.depth ?? 0.5, on: fx?.on ?? false },
-            send,
-          );
+          trigger.press(kind, false, touching(), send);
         }
       }}
       onKeyUp={(e) => {
@@ -446,6 +435,96 @@ export function ColorFxPanel({ slots, onError }: { slots: Slot[]; onError: (e: u
 }
 
 const UNIT_LABELS = ['CH 1', 'CH 2', 'MST'];
+const IDLE_SLOTS: FxSlotsState = {
+  slots: [
+    { kind: 1, on: false },
+    { kind: 3, on: false },
+    { kind: 4, on: false },
+  ],
+  depth: 0.5,
+  beats: 1,
+};
+/**
+ * A channel's three effect slots (ADR-051): each picks its effect and goes on by itself, and one
+ * knob and one division serve all three, as on the DDJ-SB. They run beside the Beat FX unit.
+ */
+export function FxSlotsPanel({
+  banks,
+  onError,
+}: {
+  banks: FxSlotsState[];
+  onError: (e: unknown) => void;
+}) {
+  const [deck, setDeck] = useState(0);
+  const bank = banks[deck] ?? IDLE_SLOTS;
+  const send = (kind: string, value: number) => control(deck, kind, value).catch(onError);
+  return (
+    <>
+      <strong>FX 1 · 2 · 3</strong>
+      <div className="rx-fx-units" role="group" aria-label={tr('Canal', 'Channel')}>
+        {UNIT_LABELS.slice(0, 2).map((label, i) => (
+          <button
+            key={label}
+            aria-pressed={deck === i}
+            className={banks[i]?.slots.some((slot) => slot.on) ? 'is-on' : ''}
+            onClick={() => setDeck(i)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {bank.slots.map((slot, i) => (
+        <div className="rx-fx-slot" key={i}>
+          <select
+            aria-label={tr(`Efecto de FX ${i + 1}`, `FX ${i + 1} effect`)}
+            value={slot.kind}
+            data-action={act(deck, `fxSlot${i + 1}Kind`, slot.kind)}
+            onChange={(e) => send(`fxSlot${i + 1}Kind`, +e.target.value)}
+          >
+            {BEAT_FX.map((label, kind) => (
+              <option key={label} value={kind}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <button
+            className="rx-fx-on"
+            aria-pressed={slot.on}
+            data-action={act(deck, `fxSlot${i + 1}On`, slot.on ? 0 : 1)}
+            onClick={() => send(`fxSlot${i + 1}On`, slot.on ? 0 : 1)}
+          >
+            FX {i + 1}
+          </button>
+        </div>
+      ))}
+      <div className="rx-fx-beat">
+        <button
+          aria-label={tr('División más corta', 'Shorter division')}
+          data-action={act(deck, 'fxSlotsBeats', nextDivision(bank.beats, -1))}
+          onClick={() => send('fxSlotsBeats', nextDivision(bank.beats, -1))}
+        >
+          ◀
+        </button>
+        <b>{beatLabel(bank.beats)}</b>
+        <button
+          aria-label={tr('División más larga', 'Longer division')}
+          data-action={act(deck, 'fxSlotsBeats', nextDivision(bank.beats, 1))}
+          onClick={() => send('fxSlotsBeats', nextDivision(bank.beats, 1))}
+        >
+          ▶
+        </button>
+      </div>
+      <Knob
+        label="LEVEL / DEPTH"
+        tone="master"
+        action={act(deck, 'fxSlotsDepth')}
+        defaultValue={0.5}
+        value={bank.depth}
+        onChange={(v) => parameter(deck, 'fxSlotsDepth', v, onError)}
+      />
+    </>
+  );
+}
 /** One panel over three independent units: switching what it shows changes nothing on the others. */
 export function BeatFxPanel({
   units,

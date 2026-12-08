@@ -1,5 +1,52 @@
 # curado status
 
+## Three effect slots per channel and a touch unit apart · 2026-12-08
+
+Each music channel has, after its Beat FX unit, **three effect slots** that
+can be on together, with one shared depth and division (ADR-051), and then a
+**touch unit**; the master has a touch unit after its own. Trigger FX pads,
+the XY STUTTER/RECYCLE/GATE/PITCH surfaces and Release FX Echo Out play on the
+touch unit and never change the channel's Beat FX, so the two-second and
+six-second restores are gone. New commands: `fx.slot1_on`–`fx.slot3_on`,
+`fx.slot1_kind`–`fx.slot3_kind`, `fx.slots_depth`, `fx.slots_division`,
+`fx.touch`, `fx.touch_end`, `fx.touch_depth`, `fx.touch_division`; snapshot
+`fxSlots` and `touchFx`. The DDJ-SB's three FX buttons per side toggle slots
+1–3 and its FX knob is their depth (slip and reverse leave the hardware). The
+**curado** layout's herramientas shows FX 1 · 2 · 3; the DDJ-SB console on
+screen shows the three buttons by effect name.
+
+Memory: Recycler now records into the roll line, so a unit holds two 8 s lines
+(about 6.3 MB at 48 kHz); twelve units are some 75 MB against 28 MB for three.
+CPU: a unit that is off and silent for a whole echo line sleeps.
+`fx_budget` (release, off a real-time thread, 256 frames, 11 s warm-up, run
+back to back against `HEAD`): two decks with no effects 6.7 % median against
+6.9 %; all reverbs, EQ and filters 14.1 % against 14.0 %; with three slots per
+channel and every touch also on, 15.7 %. p99 and worst cases on this machine
+vary from run to run by several times and say little.
+
+**Verified.** `cargo test --workspace` (287 passed; new: three slots at once in
+order under one depth, slots off pass audio exactly, a touch leaves the unit
+and slots alone, the master's touch, Echo Out on the touch unit, Player mode
+switches them off, argument checks, a unit sleeps only after its tail and
+wakes to play, kinds sharing the roll line; the allocation audit runs every
+kind on three slots and every touch, and a sleep and wake),
+`cargo clippy --workspace --all-targets -- -D warnings`, `bun run check`
+(179; Trigger FX and XY on the touch unit, toggles, the id shape), `bun run
+build`, Prettier. `cargo fmt -- --check` passes on the three workspace
+packages; `cargo fmt --all` cannot run in this worktree, which sits inside the
+main checkout, so cargo takes the outer workspace for `vendor/`.
+`bun run core:check` passes in the main checkout; here it misses two
+`nu9ve-stems` fixture logs that the root `.gitignore` (`*.log`) keeps out of
+git, and this change touches nothing in `vendor/`.
+
+**Not verified.** How any of it sounds; the DDJ-SB buttons on the device; the
+new panel and console seen in the app. The `.app` was not built or installed.
+
+**Next.** The grid's `fx.beat_touch` still borrows the channel's Beat FX: move
+it to `fx.touch`/`fx.touch_end` and add slot pads (note left for the grid
+session). Listen to three slots and a touch together, and check the DDJ-SB
+buttons and knob on the device.
+
 ## Click as a second Shift, loop cues, FX touch, and the blackout that waits · 2026-12-08
 
 The Launchpad lit with curado's own page after quitting: the blackout was

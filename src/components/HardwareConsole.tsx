@@ -1534,11 +1534,13 @@ function XYPad({
   index,
   slot,
   fx,
+  touch,
   onError,
 }: {
   index: number;
   slot: Slot;
   fx: BeatFxState;
+  touch: BeatFxState;
   onError: (e: unknown) => void;
 }) {
   const [mode, setMode] = useState<XYMode>('color');
@@ -1556,7 +1558,7 @@ function XYPad({
       1 - (e.clientY - bounds.top) / bounds.height,
     );
   };
-  const [x, y] = xyPoint(mode, slot, fx);
+  const [x, y] = xyPoint(mode, slot, fx, touch);
   // A tracked hand is one more way of pointing, through the same moves as a finger.
   const tracked = useTrackedPoint(index);
   const overlayMode = useTrackingOverlay();
@@ -2444,10 +2446,22 @@ export function HardwareConsole({
               onRecallBank={onRecallBank}
               onSaveBank={onSaveBank}
             />
-            <XYPad index={0} slot={slots[0]} fx={audio?.beatFx?.[0] ?? IDLE_FX} onError={onError} />
+            <XYPad
+              index={0}
+              slot={slots[0]}
+              fx={audio?.beatFx?.[0] ?? IDLE_FX}
+              touch={audio?.touchFx?.[0] ?? IDLE_FX}
+              onError={onError}
+            />
           </div>
           <div className="rx-top rx-top-right">
-            <XYPad index={1} slot={slots[1]} fx={audio?.beatFx?.[1] ?? IDLE_FX} onError={onError} />
+            <XYPad
+              index={1}
+              slot={slots[1]}
+              fx={audio?.beatFx?.[1] ?? IDLE_FX}
+              touch={audio?.touchFx?.[1] ?? IDLE_FX}
+              onError={onError}
+            />
             <ConnectionsPanel onSettings={() => onScreenKey('menu')} onError={onError} />
           </div>
           <div className="rx-chassis" />

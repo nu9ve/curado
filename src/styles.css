@@ -3833,6 +3833,12 @@ input[type='color'] {
   border-color: var(--line);
   font-size: 10px;
 }
+.classic-fx .rx-fx-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  width: 100%;
+}
 .classic-fx .rx-fx-row {
   font-size: 10px;
   grid-template-columns: minmax(0, 1fr) 22px 22px;

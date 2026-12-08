@@ -12,14 +12,19 @@ export const XY_MODES: { mode: XYMode; label: string }[] = [
   { mode: 'gate', label: 'GATE' },
   { mode: 'pitch', label: 'PITCH' },
 ];
-/** The modes that play on the channel's Beat FX, and the effect each one picks. */
+/**
+ * The modes that pick their own effect, and which. They play on the touch unit (ADR-051), so the
+ * channel's Beat FX dial and its slots stay as they were.
+ */
 const BEAT_MODE_KIND: Partial<Record<XYMode, number>> = {
   stutter: BEAT_FX.indexOf('STUTTER'),
   recycler: BEAT_FX.indexOf('RECYCLER'),
   gate: BEAT_FX.indexOf('TRANS'),
   pitch: BEAT_FX.indexOf('PITCH'),
 };
+/** Whether a mode plays on a unit: the Beat FX one (BEAT FX) or the touch one (the rest). */
 export const usesBeatFx = (mode: XYMode) => mode === 'beat' || mode in BEAT_MODE_KIND;
+export const usesTouch = (mode: XYMode) => mode in BEAT_MODE_KIND;
 /** What each surface is on now, for a face deciding where it can go. */
 export const xyModesNow: [XYMode, XYMode] = ['color', 'color'];
 export interface XYMove {
@@ -50,19 +55,22 @@ export function xyMoves(mode: XYMode, x: number, y: number): XYMove[] {
     case 'recycler':
     case 'gate':
     case 'pitch':
-    case 'beat':
+    case 'beat': {
+      const beats =
+        BEAT_DIVISIONS[Math.min(BEAT_DIVISIONS.length - 1, Math.floor(px * BEAT_DIVISIONS.length))];
+      if (mode === 'beat')
+        return [
+          { kind: 'beatFxBeats', value: beats },
+          { kind: 'beatFxDepth', value: py },
+          { kind: 'beatFxOn', value: 1 },
+        ];
+      // The touch first: a new one starts from the unit's settings, which these then replace.
       return [
-        ...(mode === 'beat' ? [] : [{ kind: 'beatFx', value: BEAT_MODE_KIND[mode]! }]),
-        {
-          kind: 'beatFxBeats',
-          value:
-            BEAT_DIVISIONS[
-              Math.min(BEAT_DIVISIONS.length - 1, Math.floor(px * BEAT_DIVISIONS.length))
-            ],
-        },
-        { kind: 'beatFxDepth', value: py },
-        { kind: 'beatFxOn', value: 1 },
+        { kind: 'fxTouch', value: BEAT_MODE_KIND[mode]! },
+        { kind: 'fxTouchBeats', value: beats },
+        { kind: 'fxTouchDepth', value: py },
       ];
+    }
     case 'eq':
       return [
         { kind: 'low', value: Math.min(1, px * 2) },
@@ -86,6 +94,7 @@ export function xyRelease(mode: XYMode): XYMove[] {
     case 'recycler':
     case 'gate':
     case 'pitch':
+      return [{ kind: 'fxTouchEnd', value: 0 }];
     case 'beat':
       return [{ kind: 'beatFxOn', value: 0 }];
     case 'eq':
@@ -97,7 +106,12 @@ export function xyRelease(mode: XYMode): XYMove[] {
   }
 }
 /** Where the engine's state puts the point, so MIDI and the knobs show up here too. */
-export function xyPoint(mode: XYMode, slot: Slot, fx: BeatFxState): [number, number] {
+export function xyPoint(
+  mode: XYMode,
+  slot: Slot,
+  fx: BeatFxState,
+  touch: BeatFxState = fx,
+): [number, number] {
   switch (mode) {
     case 'color':
       return [(slot.color + 1) / 2, slot.colorParam];
@@ -108,8 +122,9 @@ export function xyPoint(mode: XYMode, slot: Slot, fx: BeatFxState): [number, num
     case 'gate':
     case 'pitch':
     case 'beat': {
-      const at = BEAT_DIVISIONS.indexOf(fx.beats);
-      return [(Math.max(at, 0) + 0.5) / BEAT_DIVISIONS.length, fx.depth];
+      const unit = mode === 'beat' ? fx : touch;
+      const at = BEAT_DIVISIONS.indexOf(unit.beats);
+      return [(Math.max(at, 0) + 0.5) / BEAT_DIVISIONS.length, unit.depth];
     }
     case 'eq':
       return [slot.low < 1 ? slot.low / 2 : slot.high < 1 ? 1 - slot.high / 2 : 0.5, slot.mid / 2];
@@ -152,7 +167,9 @@ export function faceUnit(engaged: [boolean, boolean], modes: [XYMode, XYMode]): 
 /** A face has distance too: nearer is deeper, within what its height asks for. */
 export function faceMoves(mode: XYMode, x: number, y: number, z: number): XYMove[] {
   return xyMoves(mode, x, y).map((move) =>
-    move.kind === 'beatFxDepth' ? { ...move, value: move.value * (0.5 + 0.5 * clamp(z)) } : move,
+    move.kind === 'beatFxDepth' || move.kind === 'fxTouchDepth'
+      ? { ...move, value: move.value * (0.5 + 0.5 * clamp(z)) }
+      : move,
   );
 }
 export const FACE_MODES = XY_MODES.filter(({ mode }) => usesBeatFx(mode));

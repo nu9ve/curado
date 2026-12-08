@@ -1,5 +1,16 @@
 # Change history
 
+## 2026-12-08 · Three effects per channel, and touch effects of their own
+
+Each channel now has three more effects, **FX 1, 2 and 3**, that can be on at
+the same time as the filter and the Beat FX, with one knob for how much and
+one division, as on the DDJ-SB. Its three FX buttons now switch them, and its
+FX knob is their level. Trigger FX pads, the STUTTER, RECYCLE, GATE and PITCH
+surfaces and Echo Out play on a touch unit of their own, so they never change
+the channel's Beat FX: there is nothing to give back when you let go. The
+master has a touch unit too. Effects that are off and silent stop costing
+CPU after a few seconds.
+
 ## 2026-12-08 · Click as a second Shift on the Launchpad
 
 Click (left side, second button) is now a second Shift. With it, the first row

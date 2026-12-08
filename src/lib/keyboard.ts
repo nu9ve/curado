@@ -103,7 +103,17 @@ export const DEFAULT_KEYS: KeyBinding[] = [
   ),
 ];
 /** A key can only say "pressed": these flip whatever the engine reports now. */
-export const TOGGLE_KINDS = new Set(['slip', 'reverse', 'beatFxOn', 'keyLock', 'sync', 'quantize']);
+export const TOGGLE_KINDS = new Set([
+  'slip',
+  'reverse',
+  'beatFxOn',
+  'keyLock',
+  'sync',
+  'quantize',
+  'fxSlot1On',
+  'fxSlot2On',
+  'fxSlot3On',
+]);
 /** Handled by the interface: they move through a list, which the engine knows nothing about. */
 export const LOCAL_KINDS = new Set(['listMove', 'listLoad', 'saveLoop', 'bankMove']);
 /** What can be typed in. It keeps its keys while it has focus, and only then. */
@@ -232,6 +242,18 @@ export function actionLabel(kind: string) {
       beatFxBeats: 'Beat FX division',
       beatFxDepth: 'Beat FX level/depth',
       beatFxBpm: 'Beat FX tempo',
+      fxSlot1On: 'FX 1 on/off',
+      fxSlot2On: 'FX 2 on/off',
+      fxSlot3On: 'FX 3 on/off',
+      fxSlot1Kind: 'FX 1 effect',
+      fxSlot2Kind: 'FX 2 effect',
+      fxSlot3Kind: 'FX 3 effect',
+      fxSlotsDepth: 'FX 1–3 level/depth',
+      fxSlotsBeats: 'FX 1–3 division',
+      fxTouch: 'Touch FX (while held)',
+      fxTouchEnd: 'Touch FX release',
+      fxTouchDepth: 'Touch FX level/depth',
+      fxTouchBeats: 'Touch FX division',
       slip: 'Slip',
       reverse: 'Reverse',
       roll: 'Roll',
@@ -302,6 +324,18 @@ export function actionLabel(kind: string) {
         beatFxBeats: 'División Beat FX',
         beatFxDepth: 'Nivel/profundidad Beat FX',
         beatFxBpm: 'Tempo Beat FX',
+        fxSlot1On: 'FX 1 on/off',
+        fxSlot2On: 'FX 2 on/off',
+        fxSlot3On: 'FX 3 on/off',
+        fxSlot1Kind: 'Efecto de FX 1',
+        fxSlot2Kind: 'Efecto de FX 2',
+        fxSlot3Kind: 'Efecto de FX 3',
+        fxSlotsDepth: 'Nivel/profundidad FX 1–3',
+        fxSlotsBeats: 'División FX 1–3',
+        fxTouch: 'FX touch (mientras se mantiene)',
+        fxTouchEnd: 'Soltar FX touch',
+        fxTouchDepth: 'Nivel/profundidad FX touch',
+        fxTouchBeats: 'División FX touch',
         slip: 'Slip',
         reverse: 'Reversa',
         roll: 'Roll',
@@ -381,6 +415,9 @@ export function resolveAction(
     keyLock: slot?.tuning.keyLock,
     sync: slot?.sync,
     quantize: slot?.quantize,
+    fxSlot1On: audio?.fxSlots?.[action.slot]?.slots[0]?.on,
+    fxSlot2On: audio?.fxSlots?.[action.slot]?.slots[1]?.on,
+    fxSlot3On: audio?.fxSlots?.[action.slot]?.slots[2]?.on,
   }[action.kind];
   return { ...action, value: on ? 0 : 1 };
 }

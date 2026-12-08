@@ -360,9 +360,24 @@ export interface BeatFxState {
   depth: number;
   bpm: number;
 }
+/** One of a channel's three effect slots (ADR-051). */
+export interface FxSlotState {
+  kind: number;
+  on: boolean;
+}
+/** A channel's three slots and the depth and division they share. */
+export interface FxSlotsState {
+  slots: FxSlotState[];
+  depth: number;
+  beats: number;
+}
 export interface Audio {
   /** Channel A, channel B, master. */
   beatFx: BeatFxState[];
+  /** Channel A's and B's effect slots. */
+  fxSlots?: FxSlotsState[];
+  /** What a held effect is doing on channel A, channel B and the master. */
+  touchFx?: BeatFxState[];
   sampler: number;
   autoGain: boolean;
   crossfaderCurve: number;

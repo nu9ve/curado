@@ -1,4 +1,4 @@
-use crate::fx::{self, BeatFx, ColorFx};
+use crate::fx::{self, BeatFx, BeatKind, BeatSettings, ColorFx};
 
 #[derive(Clone, Copy)]
 pub struct Params {
@@ -127,6 +127,40 @@ impl Sweep {
 pub struct ChannelFx {
     pub color: ColorFx,
     pub beat: BeatFx,
+    /// Three effects that can be on at once, like the DDJ-SB's three FX buttons. They share one
+    /// depth and one division, kept on each unit's settings (ADR-051).
+    pub slots: [BeatFx; FX_SLOTS],
+    /// Momentary effects (Trigger FX, a grid touch, Echo Out) play here, so they never take
+    /// the channel's unit or its slots.
+    pub touch: BeatFx,
+}
+/// Effect slots per music channel.
+pub const FX_SLOTS: usize = 3;
+/// What the slots start as: Echo, Reverb and Flanger.
+pub const FX_SLOT_KINDS: [BeatKind; FX_SLOTS] =
+    [BeatKind::Echo, BeatKind::Reverb, BeatKind::Flanger];
+impl ChannelFx {
+    fn new(sr: u32) -> Self {
+        Self {
+            color: ColorFx::new(sr),
+            beat: BeatFx::new(sr),
+            slots: std::array::from_fn(|i| {
+                let mut unit = BeatFx::new(sr);
+                unit.set(BeatSettings {
+                    kind: FX_SLOT_KINDS[i],
+                    ..BeatSettings::default()
+                });
+                unit
+            }),
+            touch: BeatFx::new(sr),
+        }
+    }
+    /// Every post-fader unit, in signal order, for clocking and switching off.
+    pub fn units(&mut self) -> impl Iterator<Item = &mut BeatFx> {
+        std::iter::once(&mut self.beat)
+            .chain(self.slots.iter_mut())
+            .chain(std::iter::once(&mut self.touch))
+    }
 }
 pub struct Effects {
     sr: f32,
@@ -183,12 +217,7 @@ impl Effects {
             delay_frames: rate * 0.25,
             delay_target: rate * 0.25,
             smoothing,
-            channel: channel.then(|| {
-                Box::new(ChannelFx {
-                    color: ColorFx::new(sr),
-                    beat: BeatFx::new(sr),
-                })
-            }),
+            channel: channel.then(|| Box::new(ChannelFx::new(sr))),
             pre_fader: [0.; 2],
         }
     }
@@ -266,7 +295,11 @@ impl Effects {
         self.delay[self.head] = written;
         self.head = (self.head + 1) % self.delay.len();
         if let Some(channel) = &mut self.channel {
-            out = channel.beat.process(out);
+            // Beat FX unit, the three slots, then a touch: all after the fader, so a closed
+            // fader lets every tail ring out.
+            for unit in channel.units() {
+                out = unit.process(out);
+            }
         }
         out
     }

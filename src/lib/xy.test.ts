@@ -5,6 +5,7 @@ import {
   faceUnit,
   MASTER_FX_UNIT,
   usesBeatFx,
+  usesTouch,
   xyMoves,
   xyPoint,
   xyRelease,
@@ -26,6 +27,10 @@ test('every value a point sets is one the engine accepts', () => {
     beatFxDepth: [0, 1],
     beatFxBeats: [0.0625, 32],
     beatFxOn: [0, 1],
+    fxTouch: [0, 15],
+    fxTouchEnd: [0, 0],
+    fxTouchDepth: [0, 1],
+    fxTouchBeats: [0.0625, 32],
     low: [0, 2],
     mid: [0, 2],
     high: [0, 2],
@@ -61,17 +66,25 @@ test('the point comes back from what the engine reports', () => {
   expect(xyPoint('filter', { ...EMPTY_SLOT, highPass: 0.5 }, fx)[0]).toBe(0.75);
 });
 
-test('the new surfaces pick their effect and let go of it', () => {
+test('the new surfaces play their effect on the touch unit and let go of it', () => {
   const kinds = { stutter: 14, recycler: 15, gate: 7, pitch: 10 } as const;
   for (const [mode, kind] of Object.entries(kinds) as [keyof typeof kinds, number][]) {
     const moves = xyMoves(mode, 0.5, 0.5);
-    expect(moves[0]).toEqual({ kind: 'beatFx', value: kind });
-    expect(moves.at(-1)).toEqual({ kind: 'beatFxOn', value: 1 });
-    expect(xyRelease(mode)).toEqual([{ kind: 'beatFxOn', value: 0 }]);
-    expect(usesBeatFx(mode)).toBe(true);
+    expect(moves[0]).toEqual({ kind: 'fxTouch', value: kind });
+    expect(moves.every((m) => m.kind.startsWith('fxTouch'))).toBe(true);
+    expect(xyRelease(mode)).toEqual([{ kind: 'fxTouchEnd', value: 0 }]);
+    expect(usesBeatFx(mode) && usesTouch(mode)).toBe(true);
   }
-  expect(xyMoves('beat', 0.5, 0.5).some((m) => m.kind === 'beatFx')).toBe(false);
-  expect(usesBeatFx('color')).toBe(false);
+  // BEAT FX stays the dial's own effect, on its unit.
+  const beat = xyMoves('beat', 0.5, 0.5).map((m) => m.kind);
+  expect(beat).toEqual(['beatFxBeats', 'beatFxDepth', 'beatFxOn']);
+  expect(usesTouch('beat') || usesBeatFx('color')).toBe(false);
+});
+
+test('a touch surface shows the touch unit, BEAT FX shows the dial', () => {
+  const touch = { kind: 14, on: true, beats: 0.25, depth: 0.8, bpm: 0 };
+  expect(xyPoint('stutter', EMPTY_SLOT, fx, touch)[1]).toBe(0.8);
+  expect(xyPoint('beat', EMPTY_SLOT, fx, touch)[1]).toBe(0.5);
 });
 
 test('distance is neutral where the pinch began, and moves both ways from there', () => {
@@ -100,7 +113,7 @@ test('a face takes a second effect on the channel at work, or the master', () =>
   expect(faceUnit([false, true], ['eq', 'filter'])).toBe(1);
   expect(faceUnit([true, false], ['stutter', 'color'])).toBe(MASTER_FX_UNIT);
   const depth = (z: number) =>
-    faceMoves('stutter', 0.5, 1, z).find((m) => m.kind === 'beatFxDepth')?.value;
+    faceMoves('stutter', 0.5, 1, z).find((m) => m.kind === 'fxTouchDepth')?.value;
   expect(depth(1)).toBe(1);
   expect(depth(0)).toBe(0.5);
 });

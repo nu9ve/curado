@@ -16,6 +16,7 @@ use annotations::CUE_AT_START;
 use annotations::HOT_CUES;
 use crossbeam_queue::ArrayQueue;
 use decode::Clip;
+pub use dsp::FX_SLOTS;
 use dsp::{Effects, Params};
 use fx::{BeatFx, BeatKind, BeatSettings, ColorKind, BEAT_DIVISIONS};
 use limiter::Limiter;
@@ -40,8 +41,6 @@ const BRAKE_LONG: f32 = 2.;
 const BACKSPIN_SHORT: f64 = 0.5;
 const BACKSPIN_LONG: f64 = 1.5;
 const BACKSPIN_SPEED: f64 = 5.;
-/// How long the echo keeps its own settings after Echo Out, so its tail is not cut short.
-const ECHO_OUT_TAIL_SECONDS: f64 = 6.;
 const BUILD_UP_BEATS: f32 = 16.;
 /// Beat FX units: one per music channel, then the master's, addressed as slot 2.
 pub const BEAT_UNITS: usize = 3;
@@ -129,6 +128,20 @@ pub enum Control {
     BeatFxBeats(f32),
     BeatFxDepth(f32),
     BeatFxBpm(f32),
+    /// One of a channel's three effect slots on or off (ADR-051).
+    FxSlotOn(usize, bool),
+    /// The beat FX kind a channel's slot plays.
+    FxSlotKind(usize, u8),
+    /// The one depth all three slots of a channel share.
+    FxSlotsDepth(f32),
+    /// The one division all three slots of a channel share.
+    FxSlotsBeats(f32),
+    /// Starts a momentary effect of this kind on a unit's own touch unit, which leaves the beat
+    /// FX unit and the slots alone. Again while on, it only changes the kind.
+    TouchFx(u8),
+    TouchEnd,
+    TouchDepth(f32),
+    TouchBeats(f32),
     Slip(bool),
     Reverse(bool),
     Roll(f64),
@@ -258,6 +271,36 @@ impl Action {
             "beatFxBpm" if self.slot < BEAT_UNITS && (v == 0. || (40.0..=300.0).contains(&v)) => {
                 Control::BeatFxBpm(v)
             }
+            "fxSlot1On" | "fxSlot2On" | "fxSlot3On"
+                if self.slot < 2 && matches!(self.value, 0.0 | 1.0) =>
+            {
+                Control::FxSlotOn(fx_slot_index(&self.kind), self.value == 1.)
+            }
+            "fxSlot1Kind" | "fxSlot2Kind" | "fxSlot3Kind"
+                if self.slot < 2
+                    && self.value.fract() == 0.
+                    && (0.0..BeatKind::COUNT as f64).contains(&self.value) =>
+            {
+                Control::FxSlotKind(fx_slot_index(&self.kind), self.value as u8)
+            }
+            "fxSlotsDepth" if self.slot < 2 && (0.0..=1.0).contains(&v) => Control::FxSlotsDepth(v),
+            "fxSlotsBeats" if self.slot < 2 && BEAT_DIVISIONS.contains(&self.value) => {
+                Control::FxSlotsBeats(v)
+            }
+            "fxTouch"
+                if self.slot < BEAT_UNITS
+                    && self.value.fract() == 0.
+                    && (0.0..BeatKind::COUNT as f64).contains(&self.value) =>
+            {
+                Control::TouchFx(self.value as u8)
+            }
+            "fxTouchEnd" if self.slot < BEAT_UNITS => Control::TouchEnd,
+            "fxTouchDepth" if self.slot < BEAT_UNITS && (0.0..=1.0).contains(&v) => {
+                Control::TouchDepth(v)
+            }
+            "fxTouchBeats" if self.slot < BEAT_UNITS && BEAT_DIVISIONS.contains(&self.value) => {
+                Control::TouchBeats(v)
+            }
             "toggleBoth" => Control::ToggleBoth,
             "releaseFx"
                 if self.slot < 2
@@ -312,6 +355,14 @@ impl Action {
         })
     }
 }
+/// The slot an `fxSlotNOn` or `fxSlotNKind` kind names, from 0.
+fn fx_slot_index(kind: &str) -> usize {
+    match kind.as_bytes().get(6) {
+        Some(b'2') => 1,
+        Some(b'3') => 2,
+        _ => 0,
+    }
+}
 pub enum Command {
     Load(usize, Arc<Clip>, u64, bool),
     Control(usize, Control),
@@ -358,12 +409,38 @@ struct Meter {
     cue: AtomicBool,
 }
 #[derive(Default)]
+struct SlotsMeter {
+    kinds: [AtomicU32; FX_SLOTS],
+    on: [AtomicBool; FX_SLOTS],
+    depth: AtomicU32,
+    beats: AtomicU32,
+}
+#[derive(Default)]
 struct BeatMeter {
     kind: AtomicU32,
     on: AtomicBool,
     beats: AtomicU32,
     depth: AtomicU32,
     bpm: AtomicU32,
+}
+impl BeatMeter {
+    fn store(&self, settings: BeatSettings) {
+        self.kind.store(settings.kind.index() as u32, Relaxed);
+        self.on.store(settings.on, Relaxed);
+        self.beats.store(settings.beats.to_bits(), Relaxed);
+        self.depth.store(settings.depth.to_bits(), Relaxed);
+        self.bpm.store(settings.bpm.to_bits(), Relaxed);
+    }
+    fn read(&self) -> BeatFxSnapshot {
+        let f = |v: &AtomicU32| f32::from_bits(v.load(Relaxed));
+        BeatFxSnapshot {
+            kind: self.kind.load(Relaxed) as u8,
+            on: self.on.load(Relaxed),
+            beats: f(&self.beats),
+            depth: f(&self.depth),
+            bpm: f(&self.bpm),
+        }
+    }
 }
 pub struct Shared {
     commands: ArrayQueue<Command>,
@@ -387,6 +464,8 @@ pub struct Shared {
     master: AtomicU32,
     master_deck: AtomicUsize,
     beat_meters: [BeatMeter; BEAT_UNITS],
+    touch_meters: [BeatMeter; BEAT_UNITS],
+    slot_meters: [SlotsMeter; 2],
     sampler: AtomicU32,
     auto_gain: AtomicBool,
     crossfader_curve: AtomicU32,
@@ -448,6 +527,20 @@ pub struct BeatFxSnapshot {
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FxSlotSnapshot {
+    pub kind: u8,
+    pub on: bool,
+}
+/// A music channel's three effect slots and what they share.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FxSlotsSnapshot {
+    pub slots: [FxSlotSnapshot; FX_SLOTS],
+    pub depth: f32,
+    pub beats: f32,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub slots: Vec<SlotSnapshot>,
     pub peak: f32,
@@ -466,6 +559,10 @@ pub struct Snapshot {
     pub master_deck: usize,
     /// Channel A, channel B, master.
     pub beat_fx: Vec<BeatFxSnapshot>,
+    /// Channel A's and B's effect slots.
+    pub fx_slots: Vec<FxSlotsSnapshot>,
+    /// The touch units of channel A, channel B and the master: what a held effect is doing.
+    pub touch_fx: Vec<BeatFxSnapshot>,
     pub sampler: f32,
     pub auto_gain: bool,
     pub crossfader_curve: u8,
@@ -625,7 +722,12 @@ impl EngineHandle {
                         | Control::Color(_)
                         | Control::ColorFx(_)
                         | Control::ColorParam(_)
+                        | Control::FxSlotOn(_, _)
+                        | Control::FxSlotKind(_, _)
+                        | Control::FxSlotsDepth(_)
+                        | Control::FxSlotsBeats(_)
                 ))
+            || matches!(control, Control::FxSlotOn(i, _) | Control::FxSlotKind(i, _) if i >= FX_SLOTS)
             || (slot >= BEAT_UNITS
                 && matches!(
                     control,
@@ -634,6 +736,10 @@ impl EngineHandle {
                         | Control::BeatFxBeats(_)
                         | Control::BeatFxDepth(_)
                         | Control::BeatFxBpm(_)
+                        | Control::TouchFx(_)
+                        | Control::TouchEnd
+                        | Control::TouchDepth(_)
+                        | Control::TouchBeats(_)
                 ))
         {
             return Err("Deck o cue inválido".into());
@@ -754,18 +860,21 @@ impl EngineHandle {
             limited: self.0.limited.load(Relaxed),
             limiter_db: f(&self.0.limiter_db),
             master_deck: self.0.master_deck.load(Relaxed),
-            beat_fx: self
+            beat_fx: self.0.beat_meters.iter().map(BeatMeter::read).collect(),
+            fx_slots: self
                 .0
-                .beat_meters
+                .slot_meters
                 .iter()
-                .map(|m| BeatFxSnapshot {
-                    kind: m.kind.load(Relaxed) as u8,
-                    on: m.on.load(Relaxed),
-                    beats: f(&m.beats),
+                .map(|m| FxSlotsSnapshot {
+                    slots: std::array::from_fn(|i| FxSlotSnapshot {
+                        kind: m.kinds[i].load(Relaxed) as u8,
+                        on: m.on[i].load(Relaxed),
+                    }),
                     depth: f(&m.depth),
-                    bpm: f(&m.bpm),
+                    beats: f(&m.beats),
                 })
                 .collect(),
+            touch_fx: self.0.touch_meters.iter().map(BeatMeter::read).collect(),
             sampler: f(&self.0.sampler),
             auto_gain: self.0.auto_gain.load(Relaxed),
             crossfader_curve: self.0.crossfader_curve.load(Relaxed) as u8,
@@ -846,10 +955,8 @@ struct Deck {
     /// Backspin: frames left of how many, and the deck stops when they end.
     spin_left: u32,
     spin_total: u32,
-    /// Echo Out: frames until the deck stops, then until the unit gets its settings back.
+    /// Echo Out: frames until the deck stops. It plays on the touch unit, which keeps ringing.
     echo_out_left: u32,
-    echo_restore_left: u32,
-    echo_restore: Option<BeatSettings>,
     building: bool,
     build: f32,
     ducking: bool,
@@ -1093,10 +1200,23 @@ impl Deck {
             self.stop_now(sr);
         }
     }
+    /// Stops feeding the touch unit; what it holds rings out.
+    fn end_touch(&mut self) {
+        if let Some(channel) = &mut self.effects.channel {
+            let settings = channel.touch.settings();
+            channel.touch.set(BeatSettings {
+                on: false,
+                ..settings
+            });
+        }
+    }
     fn stop_now(&mut self, sr: u32) {
         self.braking = false;
         self.ramp = 1.;
         self.spin_left = 0;
+        if self.echo_out_left > 0 {
+            self.end_touch();
+        }
         self.echo_out_left = 0;
         if self.playing {
             let step = self.step(sr);
@@ -1291,8 +1411,6 @@ impl Deck {
             spin_left: 0,
             spin_total: 1,
             echo_out_left: 0,
-            echo_restore_left: 0,
-            echo_restore: None,
             building: false,
             build: 0.,
             ducking: false,
@@ -1421,23 +1539,8 @@ impl Deck {
         if self.echo_out_left > 0 {
             self.echo_out_left -= 1;
             if self.echo_out_left == 0 {
+                self.end_touch();
                 self.stop_now(sr);
-                if let Some(channel) = &mut self.effects.channel {
-                    let settings = channel.beat.settings();
-                    channel.beat.set(BeatSettings {
-                        on: false,
-                        ..settings
-                    });
-                }
-            }
-        } else if self.echo_restore_left > 0 {
-            self.echo_restore_left -= 1;
-            if self.echo_restore_left == 0 {
-                if let (Some(channel), Some(saved)) =
-                    (&mut self.effects.channel, self.echo_restore.take())
-                {
-                    channel.beat.set(saved);
-                }
             }
         }
         let out = self.effects.process(input, self.params);
@@ -1469,20 +1572,16 @@ impl Deck {
             4 => {
                 let frames_per_beat = self.clock(sr) as f64;
                 if let Some(channel) = &mut self.effects.channel {
-                    let saved = channel.beat.settings();
-                    if self.echo_restore.is_none() {
-                        self.echo_restore = Some(saved);
-                    }
-                    channel.beat.set(BeatSettings {
+                    // On the touch unit, so the channel's own unit and slots stay as they are.
+                    channel.touch.set(BeatSettings {
                         kind: BeatKind::Echo,
                         on: true,
                         beats: 0.5,
                         depth: 1.,
-                        bpm: saved.bpm,
+                        bpm: channel.beat.settings().bpm,
                     });
                     // Half a beat of feed, then the track goes and the repeats carry on.
-                    self.echo_out_left = (frames_per_beat * 0.5) as u32;
-                    self.echo_restore_left = (ECHO_OUT_TAIL_SECONDS * sr as f64) as u32;
+                    self.echo_out_left = (frames_per_beat * 0.5).max(1.) as u32;
                 }
             }
             5 => self.building = true,
@@ -1637,6 +1736,26 @@ impl Deck {
                     channel.color.set_param(v);
                 }
             }
+            Control::FxSlotOn(..)
+            | Control::FxSlotKind(..)
+            | Control::FxSlotsDepth(_)
+            | Control::FxSlotsBeats(_) => {
+                if let Some(channel) = &mut self.effects.channel {
+                    for (i, unit) in channel.slots.iter_mut().enumerate() {
+                        let mut settings = unit.settings();
+                        match c {
+                            Control::FxSlotOn(slot, on) if slot == i => settings.on = on,
+                            Control::FxSlotKind(slot, kind) if slot == i => {
+                                settings.kind = BeatKind::from_index(kind);
+                            }
+                            Control::FxSlotsDepth(depth) => settings.depth = depth,
+                            Control::FxSlotsBeats(beats) => settings.beats = beats,
+                            _ => continue,
+                        }
+                        unit.set(settings);
+                    }
+                }
+            }
             Control::SetLoopCue(i) => {
                 let entered = self.looping;
                 if !entered {
@@ -1761,6 +1880,8 @@ pub struct Renderer {
     visual_request: usize,
     master_deck: usize,
     master_fx: Box<BeatFx>,
+    /// The master's momentary effects, after its unit.
+    master_touch: Box<BeatFx>,
     sampler: f32,
     sampler_level: f32,
     auto_gain: bool,
@@ -1769,6 +1890,13 @@ pub struct Renderer {
     cue_master: bool,
     cue_mix: f32,
     cue_level: f32,
+}
+fn switch_off(unit: &mut BeatFx) {
+    let settings = unit.settings();
+    unit.set(BeatSettings {
+        on: false,
+        ..settings
+    });
 }
 pub fn engine(sample_rate: u32) -> (EngineHandle, Renderer) {
     resample::prepare();
@@ -1794,6 +1922,8 @@ pub fn engine(sample_rate: u32) -> (EngineHandle, Renderer) {
         master: AtomicU32::new(0.75_f32.to_bits()),
         master_deck: AtomicUsize::new(0),
         beat_meters: Default::default(),
+        touch_meters: Default::default(),
+        slot_meters: Default::default(),
         sampler: AtomicU32::new(1_f32.to_bits()),
         auto_gain: AtomicBool::new(false),
         crossfader_curve: AtomicU32::new(1),
@@ -1826,6 +1956,7 @@ pub fn engine(sample_rate: u32) -> (EngineHandle, Renderer) {
             visual_request: 0,
             master_deck: 0,
             master_fx: Box::new(BeatFx::new(sample_rate)),
+            master_touch: Box::new(BeatFx::new(sample_rate)),
             sampler: 1.,
             sampler_level: 1.,
             auto_gain: false,
@@ -1949,6 +2080,9 @@ impl Renderer {
                     d.ramp = 1.;
                     d.bend = 0.;
                     d.spin_left = 0;
+                    if d.echo_out_left > 0 {
+                        d.end_touch();
+                    }
                     d.echo_out_left = 0;
                     d.building = false;
                     d.build = 0.;
@@ -2110,6 +2244,32 @@ impl Renderer {
                     }
                 }
                 Command::Control(
+                    slot,
+                    c @ (Control::TouchFx(_)
+                    | Control::TouchEnd
+                    | Control::TouchDepth(_)
+                    | Control::TouchBeats(_)),
+                ) => {
+                    let from = self.beat_unit(slot).map(|unit| unit.settings());
+                    if let (Some(touch), Some(from)) = (self.touch_unit(slot), from) {
+                        let mut settings = touch.settings();
+                        match c {
+                            Control::TouchFx(kind) => {
+                                // A new touch starts from the unit's division, depth and tempo.
+                                if !settings.on {
+                                    settings = BeatSettings { on: true, ..from };
+                                }
+                                settings.kind = BeatKind::from_index(kind);
+                            }
+                            Control::TouchEnd => settings.on = false,
+                            Control::TouchDepth(depth) => settings.depth = depth,
+                            Control::TouchBeats(beats) => settings.beats = beats,
+                            _ => unreachable!(),
+                        }
+                        touch.set(settings);
+                    }
+                }
+                Command::Control(
                     _,
                     c @ (Control::PlayBoth | Control::PauseBoth | Control::CueBoth(_)),
                 ) => {
@@ -2146,21 +2306,15 @@ impl Renderer {
                             deck.slip = false;
                             deck.excursion = false;
                             deck.bend = 0.;
+                            deck.echo_out_left = 0;
                             if let Some(channel) = &mut deck.effects.channel {
                                 channel.color.set_kind(ColorKind::Off);
                                 channel.color.set_amount(0.);
-                                let settings = channel.beat.settings();
-                                channel.beat.set(BeatSettings {
-                                    on: false,
-                                    ..settings
-                                });
+                                channel.units().for_each(switch_off);
                             }
                         }
-                        let settings = self.master_fx.settings();
-                        self.master_fx.set(BeatSettings {
-                            on: false,
-                            ..settings
-                        });
+                        switch_off(&mut self.master_fx);
+                        switch_off(&mut self.master_touch);
                     }
                 }
                 Command::Control(_, Control::Panic) => {
@@ -2239,14 +2393,11 @@ impl Renderer {
         let block = (output.len() / channels.max(1)) as i32;
         let relax = self.bend_relax.powi(block);
         for i in 0..BEAT_UNITS {
-            let settings = self.beat_unit(i).map(|unit| unit.settings());
-            let meter = &self.shared.beat_meters[i];
-            if let Some(settings) = settings {
-                meter.kind.store(settings.kind.index() as u32, Relaxed);
-                meter.on.store(settings.on, Relaxed);
-                meter.beats.store(settings.beats.to_bits(), Relaxed);
-                meter.depth.store(settings.depth.to_bits(), Relaxed);
-                meter.bpm.store(settings.bpm.to_bits(), Relaxed);
+            if let Some(settings) = self.beat_unit(i).map(|unit| unit.settings()) {
+                self.shared.beat_meters[i].store(settings);
+            }
+            if let Some(settings) = self.touch_unit(i).map(|unit| unit.settings()) {
+                self.shared.touch_meters[i].store(settings);
             }
         }
         let (master_beat, master_position) = {
@@ -2254,6 +2405,7 @@ impl Renderer {
             (lead.clock(self.sample_rate), lead.beats_position())
         };
         self.master_fx.set_clock(master_beat, master_position);
+        self.master_touch.set_clock(master_beat, master_position);
         for (i, d) in self.decks.iter_mut().enumerate() {
             d.peak = 0.;
             d.bend *= relax;
@@ -2280,7 +2432,9 @@ impl Renderer {
             let beats = d.beats_position();
             if let Some(channel) = &mut d.effects.channel {
                 channel.color.set_tempo(clock);
-                channel.beat.set_clock(clock, beats);
+                for unit in channel.units() {
+                    unit.set_clock(clock, beats);
+                }
             }
             // Finished fades give their PCM back here, never dropping it in the callback. If
             // reclamation has no room, the clip simply waits for the next block.
@@ -2356,7 +2510,7 @@ impl Renderer {
                     cue[1] += deck.effects.pre_fader[1];
                 }
             }
-            let stereo = self.master_fx.process(stereo);
+            let stereo = self.master_touch.process(self.master_fx.process(stereo));
             let (mut stereo, gain) = self
                 .limiter
                 .process(stereo.map(|value| value * self.master));
@@ -2467,6 +2621,16 @@ impl Renderer {
                     .store(channel.color.parameter().to_bits(), Relaxed);
                 m.color_fx
                     .store(channel.color.selected().index() as u32, Relaxed);
+                if let Some(meter) = self.shared.slot_meters.get(i) {
+                    for (s, unit) in channel.slots.iter().enumerate() {
+                        let settings = unit.settings();
+                        meter.kinds[s].store(settings.kind.index() as u32, Relaxed);
+                        meter.on[s].store(settings.on, Relaxed);
+                    }
+                    let first = channel.slots[0].settings();
+                    meter.depth.store(first.depth.to_bits(), Relaxed);
+                    meter.beats.store(first.beats.to_bits(), Relaxed);
+                }
             }
         }
         self.shared
@@ -2531,6 +2695,17 @@ impl Renderer {
             .channel
             .as_mut()
             .map(|channel| &mut channel.beat)
+    }
+    fn touch_unit(&mut self, slot: usize) -> Option<&mut BeatFx> {
+        if slot == MASTER_UNIT {
+            return Some(&mut self.master_touch);
+        }
+        self.decks
+            .get_mut(slot)?
+            .effects
+            .channel
+            .as_mut()
+            .map(|channel| &mut channel.touch)
     }
     /// Where the master will be when a cue pre-rolled now on `slot` reaches its target.
     fn scheduled_master_position(&self, slot: usize) -> f64 {

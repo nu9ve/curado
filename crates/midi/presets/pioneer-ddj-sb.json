@@ -4,7 +4,7 @@
   "notes": [
     "The jog scale of 0.0025 s a step assumes 720 steps a turn and is not yet measured.",
     "The FILTER knobs drive the colour effect, so connecting selects Filter on both channels.",
-    "The FX buttons were given Beat FX, slip and reverse by curado; the hardware prints no names for them.",
+    "The three FX buttons of each side turn that channel's FX slots 1, 2 and 3 on and off, and its FX level knob is the depth they share (ADR-051). The hardware prints no names for them; slip and reverse stay on the screen and keys.",
     "Actions are command ids from crates/midi/commands.json, with the deck, sample or unit and the value as the argument (ADR-046). A continuous action takes its value from the control."
   ],
   "init": [
@@ -99,13 +99,13 @@
     {"control": "browse-turn", "action": "library.move", "argument": {"value": 1}, "scale": 1},
     {"control": "load-deck-1", "action": "library.load", "argument": {"deck": "a"}},
     {"control": "load-deck-2", "action": "library.load", "argument": {"deck": "b"}},
-    {"control": "fx1-button-1", "action": "fx.beat_on", "argument": {"unit": "a", "value": 1}},
-    {"control": "fx1-button-2", "action": "deck.slip", "argument": {"deck": "a", "value": 1}},
-    {"control": "fx1-button-3", "action": "deck.reverse", "argument": {"deck": "a", "value": 1}},
-    {"control": "fx1-level", "action": "fx.beat_depth", "argument": {"unit": "a"}},
-    {"control": "fx2-button-1", "action": "fx.beat_on", "argument": {"unit": "b", "value": 1}},
-    {"control": "fx2-button-2", "action": "deck.slip", "argument": {"deck": "b", "value": 1}},
-    {"control": "fx2-button-3", "action": "deck.reverse", "argument": {"deck": "b", "value": 1}},
-    {"control": "fx2-level", "action": "fx.beat_depth", "argument": {"unit": "b"}}
+    {"control": "fx1-button-1", "action": "fx.slot1_on", "argument": {"deck": "a", "value": 1}},
+    {"control": "fx1-button-2", "action": "fx.slot2_on", "argument": {"deck": "a", "value": 1}},
+    {"control": "fx1-button-3", "action": "fx.slot3_on", "argument": {"deck": "a", "value": 1}},
+    {"control": "fx1-level", "action": "fx.slots_depth", "argument": {"deck": "a"}},
+    {"control": "fx2-button-1", "action": "fx.slot1_on", "argument": {"deck": "b", "value": 1}},
+    {"control": "fx2-button-2", "action": "fx.slot2_on", "argument": {"deck": "b", "value": 1}},
+    {"control": "fx2-button-3", "action": "fx.slot3_on", "argument": {"deck": "b", "value": 1}},
+    {"control": "fx2-level", "action": "fx.slots_depth", "argument": {"deck": "b"}}
   ]
 }

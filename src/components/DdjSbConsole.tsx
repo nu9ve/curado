@@ -9,7 +9,7 @@ import type { DdjPadMode } from '../lib/ddj-sb-pads';
 import { actionKey } from '../lib/feedback';
 import { tr } from '../lib/language';
 import { EMPTY_SLOT } from '../lib/types';
-import type { BeatFxState, Slot, Track } from '../lib/types';
+import type { FxSlotsState, Slot, Track } from '../lib/types';
 import { Knob, Meter, Slider } from './Controls';
 import { Platter } from './Deck';
 import './ddj-sb-console.css';
@@ -168,7 +168,8 @@ function DdjDeck({
   tempoRange: number;
   tempoPickup: boolean;
   slots: Slot[];
-  fx?: BeatFxState;
+  /** The channel's three effect slots: the hardware's three FX buttons and its level knob. */
+  fx?: FxSlotsState;
   loading: number[];
   selected: number | null;
   onLoad: Load;
@@ -186,6 +187,7 @@ function DdjDeck({
   const rangeLabel = `±${Math.round(tempoRange * 100)}%`;
   const fxToggle = (kind: string, label: string, on: boolean, disabled = false) => (
     <button
+      key={kind}
       type="button"
       disabled={disabled}
       aria-pressed={on}
@@ -214,15 +216,20 @@ function DdjDeck({
         </button>
       </header>
       <div className="sb-fx" role="group" aria-label={`FX · Deck ${name}`}>
-        {fxToggle('beatFxOn', fx ? BEAT_FX[fx.kind] : 'FX', !!fx?.on, !fx)}
-        {fxToggle('slip', 'SLIP', slot.slip, empty)}
-        {fxToggle('reverse', 'REV', slot.reverse, empty)}
+        {[0, 1, 2].map((i) =>
+          fxToggle(
+            `fxSlot${i + 1}On`,
+            fx ? BEAT_FX[fx.slots[i]?.kind ?? 0] : `FX ${i + 1}`,
+            !!fx?.slots[i]?.on,
+            !fx,
+          ),
+        )}
         <Knob
           label={tr('Nivel FX', 'FX level')}
           value={fx?.depth ?? 0.5}
-          action={act(index, 'beatFxDepth')}
+          action={act(index, 'fxSlotsDepth')}
           tone={tone}
-          onChange={(value) => parameter(index, 'beatFxDepth', value, onError)}
+          onChange={(value) => parameter(index, 'fxSlotsDepth', value, onError)}
         />
       </div>
       <div className="sb-platter-row">
@@ -457,7 +464,7 @@ export function DdjSbConsole({
       masterHasBpm={!!slots[masterDeck]?.music.bpm}
       tempoRange={tempoRanges?.[index] ?? 0.1}
       tempoPickup={!!midi.tempoPickup?.[index]}
-      fx={audio?.beatFx?.[index]}
+      fx={audio?.fxSlots?.[index]}
       selected={sampleSelection}
       {...{ slots, loading, onLoad, onError }}
     />

@@ -47,7 +47,8 @@ fn measure(name: &str, setup: &[(usize, Control)], frames: usize) {
     for (slot, control) in setup {
         handle.control(*slot, *control).unwrap();
     }
-    for _ in 0..200 {
+    // Past a whole echo line (8 s), so units that rest are asleep, as they are in a real set.
+    for _ in 0..(11 * SR as usize / frames) {
         renderer.render(&mut output, 2);
     }
     let mut times: Vec<f64> = (0..4000)
@@ -110,6 +111,17 @@ fn main() {
         }
         measure(&format!("{name} on all three units"), &slicing, 256);
     }
+    // Every unit at once: the beat units, three slots per channel and a touch on each unit.
+    let mut all_units = everything.to_vec();
+    for deck in 0..2 {
+        for (i, kind) in [1, 4, 7].into_iter().enumerate() {
+            all_units.extend([(deck, C::FxSlotKind(i, kind)), (deck, C::FxSlotOn(i, true))]);
+        }
+    }
+    for unit in 0..3 {
+        all_units.push((unit, C::TouchFx(15)));
+    }
+    measure("plus three slots each and every touch", &all_units, 256);
     let mut locked = everything.to_vec();
     locked.extend([(0, C::KeyLock(true)), (1, C::KeyLock(true))]);
     measure("all of that with key lock on both", &locked, 256);
