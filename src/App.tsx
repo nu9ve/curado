@@ -187,6 +187,7 @@ export default function App() {
     load: (_slot: number) => {},
     saveLoop: (_slot: number) => {},
     bank: (_delta: number) => {},
+    mode: (_mode: 'player' | 'mix') => {},
   });
   /** Keyboard, keycap clicks and the HUD share one dispatch path to the native queue. */
   const trigger = useCallback(
@@ -423,6 +424,7 @@ export default function App() {
       if (kind === 'listMove') listKeys.current.move(value);
       else if (kind === 'listLoad') listKeys.current.load(slot);
       else if (kind === 'bankMove') listKeys.current.bank(value);
+      else if (kind === 'mode') listKeys.current.mode(value === 1 ? 'mix' : 'player');
     }).then((stop) => {
       if (gone) stop();
       else off = stop;
@@ -638,6 +640,7 @@ export default function App() {
     load: loadChosen,
     saveLoop: (slot) => void saveLoop(slot),
     bank: (delta) => recallBank((workspace.bank + delta + 4) % 4),
+    mode: (next) => void changeMode(next),
   };
   const rail = mode === 'mix' ? workspace.railMix : workspace.railPlayer;
   const inWorkspace = mode === 'mix' && view !== 'web';

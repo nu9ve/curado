@@ -1,5 +1,46 @@
 # curado status
 
+## Launchpad: Mezcla, EQ, FX and Sampler pages, mode and page buttons · 2026-12-08
+
+The grid now has every page the maintainer asked for (ADR-050,
+[Grid controllers](MIDI.md#grid-controllers)). Alone: **Deck**, **Mezcla**
+(VOL, FILTRO, TRIM, ECHO as columns of pads per deck), **EQ** (HI/MID/LOW
+columns, kills, master and phones levels, auto gain), **FX** (color FX, beat FX
+kind, division, depth, on, release FX; Shift aims at the master unit) and
+**Sampler** (samples 1–8, bank, level, transpose). With a mixer: Pads, FX,
+Sampler. The right column picks the page; Top 5–6 switch Player/Mix through
+the interface, Top 7–8 step pages. Columns light as a bar (or a point) from
+the engine's value, and the lit pad of a centred control returns it to the
+centre. `init` sets each deck's color FX to FILTER when the Launchpad is alone.
+Colors now mean the same on every page (MIDI.md, Lights): empty hot cues dim
+white, IN green, OUT red, ½/×2 yellow, jumps of 4 purple; alone, the Deck
+page's row 5 kills HI/MID/LOW and sets the filter back to the centre, and
+roll moves to Shift on the loop pads. The format gained `idle` (dim color) and
+`"show": "away"`. On quit (Quit, tray, SIGTERM/SIGINT through a flag the MIDI
+thread turns into the normal exit; `libc` 0.2, already in the lock), curado
+turns the pads off and closes the device.
+
+The "dead" top-right and Scene buttons reported by the maintainer come from
+the nu9ve agent: while `nu9ve agent serve` runs (with nüün and Stalker) it owns
+the Launchpad, draws the front app's page and routes presses there, so both
+programs draw and presses reach both. curado is not a `nu9ve-surface/1`
+client yet.
+
+**Verified.** `cargo test --workspace` (278 passed; new: kills and filter reset on the Deck page, mix column as a bar,
+sample pads by state, centred return for EQ and gain, internal actions skipped
+by the engine check, nine page buttons), `cargo clippy --workspace
+--all-targets -- -D warnings`, `cargo fmt --all -- --check`, `bun run check`
+(174), `bun run build`, `bun run core:check` (passes, same `nu9ve-stems` note). Installed with `bun run desktop:install` (signed and verified, not launched;
+binary SHA-256 `70073875545e330f…`).
+
+**Not verified.** No device test by the agent: the pages and the off-on-quit
+on the real Launchpad, and Player/Mix from Top 5–6.
+
+**Next.** Try every page on the Launchpad with the nu9ve agent stopped. In
+the core: a Rust `nu9ve-surface/1` client with object arguments and pages
+inside an app, and the documented device lifecycle (open, take over, give
+back, quit, crash) for apps that drive a device directly.
+
 ## The Launchpad Pro as a grid with pages by set-up · 2026-12-08
 
 curado drives a Launchpad Pro by itself next to the chosen MIDI input

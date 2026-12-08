@@ -1,5 +1,20 @@
 # Change history
 
+## 2026-12-08 · Every page on the Launchpad
+
+With only the Launchpad, the Scene buttons on the right now open Deck,
+Mezcla (volume, filter, trim and echo as columns of pads), EQ, FX and Sampler.
+Top 5 and 6 switch curado between Player and Mix, Top 7 and 8 go to the
+previous or next page. The columns light up to where each control is, and
+pressing the lit pad of an EQ band or the filter again returns it to the
+centre. Colors mean the same on every page: an empty hot cue is dim white,
+IN green, OUT red, the 4-beat jumps purple. Alone, the Deck page has three
+kill pads (HI, MID, LOW, press again to bring the band back) and one that
+returns the filter to the centre; roll is Shift on the loop pads. Quitting
+curado, or stopping it from the terminal, now turns the Launchpad off. If the nu9ve agent is
+running (with nüün or Stalker), it takes the Launchpad too: quit them, or turn
+the grid off in Settings → MIDI → Grid. See ADR-050.
+
 ## 2026-12-08 · The Launchpad Pro plays curado
 
 With a Launchpad Pro plugged in, curado drives it by itself next to your

@@ -814,6 +814,7 @@ dependencies = [
  "crossbeam-queue",
  "curado-audio",
  "curado-midi",
+ "libc",
  "midir",
  "nu9ve-fs",
  "nu9ve-jobs",

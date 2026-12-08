@@ -2,17 +2,18 @@
 //! `curado-midi::grid` says what each pad does; this opens the ports, follows what else is
 //! connected, sends actions and draws the lights from the engine's state. See docs/MIDI.md.
 
-use crate::AppState;
+use crate::midi::PresetInit;
+use crate::{session, AppState};
 use crossbeam_queue::ArrayQueue;
 use curado_audio::{Action, Snapshot};
-use curado_midi::grid::{self, GridMapping, GridPreset};
+use curado_midi::grid::{self, GridMapping, GridPreset, Show};
 use curado_midi::message::{Kind, Message};
 use curado_midi::preset::PresetAction;
 use curado_midi::{ActionState, Color, Light, LightBoard};
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
+use std::sync::{atomic::Ordering::Acquire, Arc};
 
 /// How often curado looks for the grid, or notices it gone.
 const SCAN_MS: u64 = 2000;
@@ -62,18 +63,48 @@ pub struct DeckView {
     pub reverse: bool,
     pub cue: bool,
     pub quantize: bool,
+    pub semitones: i8,
+    pub color_fx: u8,
+    pub gain: f32,
+    pub trim: f32,
+    pub low: f32,
+    pub mid: f32,
+    pub high: f32,
+    pub color: f32,
+    pub echo: f32,
+}
+
+/// A sample pad: loaded, and sounding now.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SampleView {
+    pub loaded: bool,
+    pub playing: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct View {
     pub decks: [DeckView; 2],
+    /// Slots 2–9: sample pads 1–8.
+    pub samples: [SampleView; 8],
     pub master_deck: usize,
     pub crossfader: f32,
+    pub master: f32,
+    pub sampler: f32,
+    pub cue_level: f32,
+    pub cue_mix: f32,
+    pub cue_master: bool,
+    pub auto_gain: bool,
+    /// Units A, B and master.
     pub beat_fx: [bool; 3],
+    pub beat_kind: [u8; 3],
+    pub beat_beats: [f32; 3],
+    pub beat_depth: [f32; 3],
+    /// curado is in mix mode, not player.
+    pub mix: bool,
 }
 
 impl View {
-    pub fn from_snapshot(s: &Snapshot) -> Self {
+    pub fn from_snapshot(s: &Snapshot, mix: bool) -> Self {
         let deck = |i: usize| {
             s.slots
                 .get(i)
@@ -89,15 +120,65 @@ impl View {
                     reverse: d.reverse,
                     cue: d.cue,
                     quantize: d.quantize,
+                    semitones: d.tuning.semitones,
+                    color_fx: d.color_fx,
+                    gain: d.gain,
+                    trim: d.trim,
+                    low: d.low,
+                    mid: d.mid,
+                    high: d.high,
+                    color: d.color,
+                    echo: d.echo,
                 })
                 .unwrap_or_default()
         };
+        let unit = |u: usize| s.beat_fx.get(u);
         Self {
             decks: [deck(0), deck(1)],
+            samples: std::array::from_fn(|i| {
+                s.slots
+                    .get(i + 2)
+                    .map(|d| SampleView {
+                        loaded: d.duration > 0.,
+                        playing: d.playing,
+                    })
+                    .unwrap_or_default()
+            }),
             master_deck: s.master_deck,
             crossfader: s.crossfader,
-            beat_fx: std::array::from_fn(|u| s.beat_fx.get(u).is_some_and(|f| f.on)),
+            master: s.master,
+            sampler: s.sampler,
+            cue_level: s.cue_level,
+            cue_mix: s.cue_mix,
+            cue_master: s.cue_master,
+            auto_gain: s.auto_gain,
+            beat_fx: std::array::from_fn(|u| unit(u).is_some_and(|f| f.on)),
+            beat_kind: std::array::from_fn(|u| unit(u).map_or(0, |f| f.kind)),
+            beat_beats: std::array::from_fn(|u| unit(u).map_or(0., |f| f.beats)),
+            beat_depth: std::array::from_fn(|u| unit(u).map_or(0., |f| f.depth)),
+            mix,
         }
+    }
+
+    /// Where a continuous control is, as 0–1 of its travel: the inverse of `midi::continuous`.
+    pub fn travel(&self, kind: &str, slot: usize) -> Option<f32> {
+        let deck = self.decks.get(slot);
+        Some(match kind {
+            "gain" => deck?.gain / 1.5,
+            "trim" => deck?.trim / 2.,
+            "low" => deck?.low / 2.,
+            "mid" => deck?.mid / 2.,
+            "high" => deck?.high / 2.,
+            "color" => (deck?.color + 1.) / 2.,
+            "echo" => deck?.echo,
+            "crossfader" => self.crossfader,
+            "master" => self.master,
+            "sampler" => self.sampler / 1.5,
+            "cueLevel" => self.cue_level,
+            "cueMix" => self.cue_mix,
+            "beatFxDepth" => *self.beat_depth.get(slot)?,
+            _ => return None,
+        })
     }
 }
 
@@ -106,7 +187,16 @@ fn position_pad(x: f32) -> usize {
     (x.clamp(0., 1.) * 7.).round() as usize
 }
 
-/// The state a pad shows: lit bright when what it does is on or held, dim when it is ready.
+/// Controls whose centre is their rest: unity gain, no filter, the crossfader in the middle.
+fn centred(kind: &str) -> bool {
+    matches!(
+        kind,
+        "low" | "mid" | "high" | "trim" | "color" | "crossfader"
+    )
+}
+
+/// The state a pad shows: lit bright when what it does is on or held, dim when it is ready,
+/// dark when there is nothing there (an empty sample pad).
 pub fn state_of(m: &GridMapping, view: &View, held: bool) -> ActionState {
     if held {
         return ActionState::Active;
@@ -114,6 +204,19 @@ pub fn state_of(m: &GridMapping, view: &View, held: bool) -> ActionState {
     let a = &m.action;
     let deck = view.decks.get(a.slot);
     let on = |f: fn(&DeckView) -> bool| deck.is_some_and(f);
+    let unit = a.slot.min(2);
+    if let (Some(p), Some(now)) = (m.position, view.travel(&a.kind, a.slot)) {
+        let lit = match m.show {
+            Show::Bar => p as f32 <= now + 1e-3,
+            Show::Point => position_pad(now) == position_pad(p as f32),
+            Show::Away => position_pad(now) != position_pad(p as f32),
+        };
+        return if lit {
+            ActionState::Active
+        } else {
+            ActionState::Available
+        };
+    }
     let active = match a.kind.as_str() {
         "cue" => deck.is_some_and(|d| d.cues.get(a.value as usize).copied().unwrap_or(false)),
         "toggle" | "play" => on(|d| d.playing),
@@ -124,14 +227,27 @@ pub fn state_of(m: &GridMapping, view: &View, held: bool) -> ActionState {
         "channelCue" => on(|d| d.cue),
         "quantize" => on(|d| d.quantize),
         "masterDeck" => view.master_deck == a.slot && on(|d| d.loaded),
-        "loop" => on(|d| d.looping),
+        "loop" | "loopIn" | "loopOut" => on(|d| d.looping),
         "loopBeats" | "toggleLoopBeats" => {
             deck.is_some_and(|d| d.looping && (d.loop_beats - a.value).abs() < 1e-6)
         }
-        "beatFxOn" => view.beat_fx.get(a.slot).copied().unwrap_or(false),
-        "crossfader" => m
-            .position
-            .is_some_and(|p| position_pad(view.crossfader) == position_pad(p as f32)),
+        "transpose" => deck.is_some_and(|d| f64::from(d.semitones) == a.value),
+        "colorFx" => deck.is_some_and(|d| f64::from(d.color_fx) == a.value),
+        "beatFxOn" => view.beat_fx[unit],
+        "beatFx" => f64::from(view.beat_kind[unit]) == a.value,
+        "beatFxBeats" => (f64::from(view.beat_beats[unit]) - a.value).abs() < 1e-6,
+        "masterCue" => view.cue_master,
+        "autoGain" => view.auto_gain,
+        grid::MODE => view.mix == (a.value == 1.),
+        "trigger" => {
+            let Some(sample) = a.slot.checked_sub(2).and_then(|i| view.samples.get(i)) else {
+                return ActionState::Off;
+            };
+            if !sample.loaded {
+                return ActionState::Off;
+            }
+            sample.playing
+        }
         _ => false,
     };
     if active {
@@ -153,7 +269,11 @@ pub fn lights(
     let mut out = BTreeMap::new();
     for m in preset.layer(page, provided) {
         let state = state_of(m, view, held.contains_key(&m.control));
-        out.insert(m.control.clone(), Light::for_state(state, m.color));
+        let color = match state {
+            ActionState::Available => m.idle.unwrap_or(m.color),
+            _ => m.color,
+        };
+        out.insert(m.control.clone(), Light::for_state(state, color));
     }
     let modifier = |held: bool, color| {
         Light::for_state(
@@ -183,12 +303,12 @@ pub fn lights(
     out
 }
 
-/// The engine value a pad that sets a position sends: the lit pad again returns to the centre.
-pub fn position_value(position: f64, now: f32) -> f64 {
-    if position_pad(now) == position_pad(position as f32) && (0.25..=0.75).contains(&position) {
-        0.5
-    } else {
-        position
+/// The engine value a pad that sets a position sends: pressing the pad where a centred control
+/// already is returns it to the centre.
+pub fn position_value(kind: &str, position: f64, now: Option<f32>) -> f64 {
+    match now {
+        Some(now) if centred(kind) && position_pad(now) == position_pad(position as f32) => 0.5,
+        _ => position,
     }
 }
 
@@ -208,6 +328,8 @@ pub struct Grid {
     next_scan: u64,
     next_paint: u64,
     error: Option<String>,
+    /// The preset's `init` that holds with what is connected, sent to each new engine.
+    init: Vec<PresetInit>,
 }
 
 impl Grid {
@@ -228,6 +350,7 @@ impl Grid {
             next_scan: 0,
             next_paint: 0,
             error: None,
+            init: Vec::new(),
         }
     }
 
@@ -271,6 +394,12 @@ impl Grid {
         self.next_scan = 0;
     }
 
+    /// curado is quitting: the pads go dark and the ports close, so the device is not left lit.
+    pub fn shutdown(&mut self) {
+        self.enabled = false;
+        self.close();
+    }
+
     /// The capabilities of what else is connected: the DDJ-SB brings a mixer.
     pub fn set_provided(&mut self, provided: BTreeSet<String>, app: &AppState) {
         if provided == self.provided {
@@ -279,7 +408,32 @@ impl Grid {
         self.provided = provided;
         self.release_all(app);
         self.follow_pages();
+        self.reset_init();
         self.next_paint = 0;
+    }
+
+    fn reset_init(&mut self) {
+        self.init = self
+            .preset
+            .iter()
+            .flat_map(|p| p.init.iter())
+            .filter(|(_, condition)| condition.holds(&self.provided))
+            .map(|(action, _)| PresetInit::new(action))
+            .collect();
+    }
+
+    /// The init reaches each new engine once, when the session mode allows each action.
+    fn apply_init(&mut self, app: &AppState) {
+        let generation = app.generation.load(Acquire);
+        if app.output.lock().unwrap().is_none() {
+            return;
+        }
+        let mode = *app.mode.lock().unwrap();
+        for init in &mut self.init {
+            if let Err(e) = init.apply(generation, mode, |action| app.action(action)) {
+                self.error = Some(e);
+            }
+        }
     }
 
     /// Keeps the page among the visible ones; the first one when it went away.
@@ -382,6 +536,7 @@ impl Grid {
         self.port = Some(name.to_string());
         self.error = None;
         self.follow_pages();
+        self.reset_init();
         self.next_paint = 0;
         Ok(())
     }
@@ -397,6 +552,7 @@ impl Grid {
         if self.input.is_none() {
             return;
         }
+        self.apply_init(app);
         let mut pressed = false;
         for _ in 0..64 {
             let Some(raw) = self.queue.pop() else { break };
@@ -460,11 +616,29 @@ impl Grid {
         let Some((action, position)) = mapping else {
             return;
         };
+        match action.kind.as_str() {
+            grid::PAGE_NEXT | grid::PAGE_PREVIOUS => {
+                let step = if action.kind == grid::PAGE_NEXT {
+                    1
+                } else {
+                    -1
+                };
+                self.step_page(step, app);
+                return;
+            }
+            grid::MODE => {
+                local(0, "mode", action.value);
+                return;
+            }
+            _ => {}
+        }
         self.held.insert(id, action.clone());
         let result = match (action.kind.as_str(), position) {
             (kind, Some(p)) => {
-                let now = app.snapshot().map_or(0.5, |s| s.crossfader);
-                match crate::midi::continuous(kind, position_value(p, now), None) {
+                let now = app
+                    .snapshot()
+                    .and_then(|s| View::from_snapshot(&s, false).travel(kind, action.slot));
+                match crate::midi::continuous(kind, position_value(kind, p, now), None) {
                     Some(value) => app.action(engine(&action, value)),
                     None => Ok(()),
                 }
@@ -488,6 +662,22 @@ impl Grid {
         self.error = result.err();
     }
 
+    /// The next or previous shown page, round the end.
+    fn step_page(&mut self, step: isize, app: &AppState) {
+        let Some(preset) = &self.preset else { return };
+        let visible = preset.visible_pages(&self.provided);
+        if visible.is_empty() {
+            return;
+        }
+        let at = self
+            .page
+            .and_then(|p| visible.iter().position(|&v| v == p))
+            .unwrap_or(0) as isize;
+        let next = visible[(at + step).rem_euclid(visible.len() as isize) as usize];
+        self.release_all(app);
+        self.page = Some(next);
+    }
+
     /// Held pads end what they hold (roll, release FX) before the layout under them changes.
     fn release_all(&mut self, app: &AppState) {
         for (_, action) in self.held.drain() {
@@ -499,9 +689,10 @@ impl Grid {
 
     fn paint(&mut self, app: &AppState) {
         let Some(preset) = &self.preset else { return };
+        let mix = *app.mode.lock().unwrap() == session::Mode::Mix;
         let view = app
             .snapshot()
-            .map(|s| View::from_snapshot(&s))
+            .map(|s| View::from_snapshot(&s, mix))
             .unwrap_or_default();
         let wanted = lights(
             preset,
@@ -592,15 +783,27 @@ mod tests {
         view.crossfader = 0.;
         let held = HashMap::new();
         let l = lights(&lp, page, &alone, &view, &held, (false, false));
-        // Hot cue 1 is saved, 2 is not: bright against dim, both pink.
+        // Hot cue 1 is saved, bright pink; 2 is empty, dim white.
         assert_eq!(
             lit(&l, "pad-1-1"),
             Light::for_state(ActionState::Active, Color::Pink)
         );
         assert_eq!(
             lit(&l, "pad-1-2"),
-            Light::for_state(ActionState::Available, Color::Pink)
+            Light::for_state(ActionState::Available, Color::White)
         );
+        // IN green and OUT red, bright while the deck loops.
+        assert_eq!(
+            lit(&l, "pad-4-1"),
+            Light::for_state(ActionState::Active, Color::Green)
+        );
+        assert_eq!(
+            lit(&l, "pad-4-6"),
+            Light::for_state(ActionState::Available, Color::Red)
+        );
+        // Jumps of 4 stand apart from jumps of 1.
+        assert_eq!(lit(&l, "pad-6-1").color, Some(Color::Purple));
+        assert_eq!(lit(&l, "pad-6-2").color, Some(Color::White));
         // The 4-beat loop plays on deck A; deck B's same pad stays dim.
         assert!(!lit(&l, "pad-3-3").dim);
         assert!(lit(&l, "pad-3-7").dim);
@@ -611,9 +814,11 @@ mod tests {
         // The crossfader at A lights its first pad only.
         assert!(!lit(&l, "bottom-1").dim);
         assert!(lit(&l, "bottom-2").dim);
-        // The page button of the shown page is bright; no others exist alone.
+        // The page button of the shown page is bright, the other four dim, the rest dark.
         assert!(!lit(&l, "right-1").dim);
-        assert!(lit(&l, "right-2").is_off());
+        assert!(lit(&l, "right-2").dim);
+        assert!(lit(&l, "right-5").dim);
+        assert!(lit(&l, "right-6").is_off());
         // Modifiers rest dim.
         assert!(lit(&l, "left-1").dim);
         assert_eq!(lit(&l, "left-4").color, Some(Color::Red));
@@ -643,7 +848,15 @@ mod tests {
                         .into_iter()
                         .flatten()
                     {
-                        if matches!(action.kind.as_str(), "listMove" | "listLoad" | "bankMove") {
+                        if matches!(
+                            action.kind.as_str(),
+                            "listMove"
+                                | "listLoad"
+                                | "bankMove"
+                                | grid::MODE
+                                | grid::PAGE_NEXT
+                                | grid::PAGE_PREVIOUS
+                        ) {
                             continue;
                         }
                         let value = match m.position {
@@ -665,14 +878,91 @@ mod tests {
         }
     }
 
+    fn page(lp: &GridPreset, provided: &BTreeSet<String>, id: &str) -> Option<usize> {
+        lp.visible_pages(provided)
+            .into_iter()
+            .find(|&p| lp.pages[p].id == id)
+    }
+
+    #[test]
+    fn the_deck_page_kills_bands_and_lights_a_filter_away_from_the_centre() {
+        let lp = launchpad();
+        let alone = BTreeSet::new();
+        let deck = page(&lp, &alone, "deck");
+        let mut view = View::default();
+        view.decks[0].low = 0.;
+        view.decks[0].mid = 1.;
+        view.decks[0].color = 0.4;
+        view.decks[1].mid = 1.;
+        let l = lights(&lp, deck, &alone, &view, &HashMap::new(), (false, false));
+        // LOW is killed on A, MID is not: the kill pads are HI, MID, LOW on row 5.
+        assert_eq!(
+            lit(&l, "pad-5-3"),
+            Light::for_state(ActionState::Active, Color::Red)
+        );
+        assert!(lit(&l, "pad-5-2").dim);
+        // A's filter is off its centre, B's is at it.
+        assert!(!lit(&l, "pad-5-4").dim);
+        assert!(lit(&l, "pad-5-8").dim);
+        // The kill sends the band to 0; pressed again where it is, back to the centre.
+        assert_eq!(position_value("low", 0., Some(0.)), 0.5);
+        // Shift on a quick loop rolls.
+        let pad = lp.find(deck, &alone, "pad-3-1").unwrap();
+        assert_eq!(pad.pressed(true, false).kind, "roll");
+    }
+
+    #[test]
+    fn a_mixing_column_lights_as_a_bar_up_to_where_the_engine_is() {
+        let lp = launchpad();
+        let alone = BTreeSet::new();
+        let mix = page(&lp, &alone, "mix");
+        let mut view = View::default();
+        view.decks[0].gain = 1.5 * 4. / 7.;
+        let l = lights(&lp, mix, &alone, &view, &HashMap::new(), (false, false));
+        // Deck A's volume column: the bottom five pads (positions 0..4/7) are lit, the rest dim.
+        assert!(!lit(&l, "pad-8-1").dim);
+        assert!(!lit(&l, "pad-4-1").dim);
+        assert!(lit(&l, "pad-3-1").dim);
+        assert!(lit(&l, "pad-1-1").dim);
+    }
+
+    #[test]
+    fn a_sample_pad_is_dark_until_loaded_and_bright_while_it_sounds() {
+        let lp = launchpad();
+        let alone = BTreeSet::new();
+        let sampler = page(&lp, &alone, "sampler");
+        let pad = |slot: usize| {
+            lp.layer(sampler, &alone)
+                .find(|m| m.action.kind == "trigger" && m.action.slot == slot)
+                .map(|m| m.control.clone())
+                .unwrap()
+        };
+        let mut view = View::default();
+        view.samples[0].loaded = true;
+        view.samples[1] = SampleView {
+            loaded: true,
+            playing: true,
+        };
+        let l = lights(&lp, sampler, &alone, &view, &HashMap::new(), (false, false));
+        assert!(lit(&l, &pad(2)).dim);
+        assert!(!lit(&l, &pad(3)).dim);
+        assert!(lit(&l, &pad(4)).is_off());
+    }
+
     #[test]
     fn a_crossfader_pad_sets_its_place_and_the_lit_middle_returns_to_centre() {
-        assert_eq!(position_value(0., 0.5), 0.);
-        assert_eq!(position_value(1., 0.), 1.);
+        let x = |p: f64, now: f32| position_value("crossfader", p, Some(now));
+        assert_eq!(x(0., 0.5), 0.);
+        assert_eq!(x(1., 0.), 1.);
         let third = 3. / 7.;
-        assert_eq!(position_value(third, 0.), third);
-        assert_eq!(position_value(third, third as f32), 0.5);
-        // An end pressed again stays at the end.
-        assert_eq!(position_value(0., 0.), 0.);
+        assert_eq!(x(third, 0.), third);
+        assert_eq!(x(third, third as f32), 0.5);
+        // Any lit pad of a centred control, an end too, pressed again returns it to centre.
+        assert_eq!(x(0., 0.), 0.5);
+        // A kill on a centred band is a point at 0: pressed again it returns to centre.
+        assert_eq!(position_value("low", 0., Some(0.)), 0.5);
+        // A level that is not centred stays where it was set.
+        assert_eq!(position_value("gain", 1., Some(1.)), 1.);
+        assert_eq!(position_value("gain", 0.5, None), 0.5);
     }
 }

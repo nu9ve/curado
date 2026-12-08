@@ -186,18 +186,28 @@ A grid controller is not chosen as the MIDI input: curado finds it by its port n
 
 **The set-up decides the pages.** A preset may say what its controller brings: the DDJ-SB's says `"provides": ["mixer"]`. A grid page or pad can carry `"when": "mixer"` or `"unless": "mixer"`. With only the Launchpad, it carries the mix; with the DDJ-SB connected too, what the mixer already does leaves the grid and other things take its place. A page that goes away while shown gives way to the first one shown, and held pads end what they hold (roll, release FX) first.
 
-| Set-up          | Page | Rows 1–6 (each half)                                          | Rows 7–8 (each half)                                               | Bottom row                                   |
-| --------------- | ---- | ------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
-| Launchpad alone | Deck | Hot cues 1–8, loops 1/2/4/8, IN OUT ½ ×2, roll ¼–2, jump ±1/4 | SYNC, MASTER, KEY, SLIP · PLAY, CUE, PFL, REV                      | Crossfader in 8 places                       |
-| With a mixer    | Pads | The same                                                      | SLIP, REV, BRAKE (release FX), KEY · −1 st, +1 st, KEY SYNC, QUANT | Beat FX A/B/master, PFL A/B, sample bank −/+ |
+| Page    | Shown           | Each half (left deck A, right deck B, mirrored)                                                                                                                          |
+| ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Deck    | Launchpad alone | Hot cues 1–8 · loops 1/2/4/8 (Shift: roll ¼–2) · IN, OUT, ½, ×2 · kill HI, MID, LOW, filter to centre · jump −4 −1 +1 +4 · SYNC, MASTER, KEY, SLIP · PLAY, CUE, PFL, REV |
+| Pads    | With a mixer    | The same, with roll ¼–2 on row 5 instead of the kills · SLIP, REV, BRAKE (release FX), KEY · −1 st, +1 st, KEY SYNC, QUANT                                               |
+| Mezcla  | Launchpad alone | Four columns of eight pads, filled from the bottom: VOL (white), FILTRO (cyan), TRIM (yellow), ECHO (pink)                                                               |
+| EQ      | Launchpad alone | HI blue, MID green, LOW red columns; the fourth column kills each band (a point at 0), the master's headphones and auto gain, master and phones levels                   |
+| FX      | Always          | Color FX 1–6 and off · beat FX kind (8) · division ¼–2 · depth · beat FX on and a filter point · release FX. Shift aims beat FX at the master unit                       |
+| Sampler | Always          | Samples 1–8 as 2×2 blocks, bank −/+, sampler level · transpose −3..+4 per deck · KEY, KEY SYNC, ±1 st                                                                    |
 
-**Layout.** The left half is deck A and the right half deck B, mirrored: a section sits at the same height on both. The top row moves the list (Up, Down) and loads to A (Left) or B (Right). Shift (Left 1) saves a hot cue and Delete (Left 4) removes it. The right column picks a page: the first shown page on Scene 1. Session (Top 5) is left alone: it is the suite's page button when the nu9ve agent drives the device.
+The bottom row is the crossfader in 8 places when curado is the mixer; with a mixer it is beat FX A/B/master, PFL A/B and sample bank −/+.
 
-**Lights.** Color says the section and brightness the state, from the engine's snapshot 25 times a second and at once after a press: hot cues pink, loops orange, roll yellow, jumps cyan, modes blue, play green, headphones purple. A saved cue, the loop that plays, an engaged toggle, the master deck, the crossfader's place and a held pad are bright; the rest dim. `LightBoard` from `nu9ve-midi` sends only what changed, packed in the profile's batches, and turns everything off when curado lets go.
+**Layout.** Top 1–2 move the list, Top 3–4 load to A or B, Top 5–6 switch curado to Player or Mix, Top 7–8 go to the previous or next page. Shift (Left 1) saves a hot cue, Delete (Left 4) removes it. The right column picks a page, the first shown page on Scene 1; the shown page is bright, the others dim. Page and mode buttons are the grid's own actions (`surface.page.next`, `surface.page.previous`, `app.mode` with 0 or 1): the mode goes through the interface like the screen's own switch, so the transport and queue rules of a mode change still apply. In Player mode the engine refuses deck B, as it does from the keyboard.
 
-**Crossfader pads.** A pad that sets a continuous command carries a `position` (0–1). Pressing the lit middle pad again returns the crossfader to the centre.
+**Lights.** Color says what a pad does, the same on every page; brightness says its state; the half says the deck. From the engine's snapshot 25 times a second and at once after a press. Hot cues pink (an empty one dim white), loops orange, IN green and OUT red (bright while looping), loop size and roll yellow, jumps of 1 white and of 4 purple, modes blue, PLAY green, CUE white, PFL purple. EQ is HI blue, MID green, LOW red on the Deck, EQ and Mezcla pages alike; the filter is cyan everywhere; beat FX kinds blue, color FX purple, samples orange, banks white. On the top row the list is white, loading green and Player/Mix blue. A page's Scene button wears its page's color: Deck and Pads pink, Mezcla white, EQ green, FX purple, Sampler orange. A saved cue, the loop that plays, an engaged toggle, the master deck, the crossfader's place, a killed band, a filter off its centre, a sounding sample and a held pad are bright; the rest dim, and an empty sample pad dark. `LightBoard` from `nu9ve-midi` sends only what changed, packed in the profile's batches.
 
-**Sharing the device.** The nu9ve agent and other apps of the suite can drive the same Launchpad. curado drives it directly, not through the agent, so both would draw on it at once: **Settings → MIDI → Grid** turns curado's use off (stored as `midi-grid`). A client of `nu9ve-surface/1` in Rust, and object arguments through it, are open in the core.
+**Columns of pads.** A pad that sets a continuous command carries a `position` (0–1). A column lights as a bar up to where the engine is (`"show": "bar"`, the default), only the pad at that place (`"point"`, a kill) or while the value is away from that place (`"away"`, a pad that sets back to rest). On a control whose rest is the centre (EQ bands, trim, filter, crossfader), pressing its lit pad again returns it to the centre: a kill pressed twice restores the band.
+
+**Starting state.** `init` actions are sent once to each new engine when their condition holds: alone, the Launchpad sets each deck's color FX to FILTER so the FILTRO column works at once.
+
+**Quitting.** When curado quits, by Quit, the tray or SIGTERM/SIGINT (a handler only flags it; the MIDI thread calls the same exit), it turns every pad off and closes the Launchpad's ports (`Grid::shutdown` on `RunEvent::Exit`). Closing the window while the tray icon is on only hides curado, which keeps playing and keeps the grid. A crash or SIGKILL cannot let go; the next app to open the device redraws it.
+
+**Sharing the device.** The nu9ve agent (`nu9ve agent serve`, with nüün or Stalker) owns the Launchpad when it runs: it shows the page of the app in front and routes the presses to it. curado drives the device directly, not through the agent, so while the agent runs both draw on it and presses reach both; Scene buttons and Top 5–8 then seem dead or do something else. Until curado is a client of `nu9ve-surface/1`, quit the agent and those apps to use the grid in curado, or turn curado's use off in **Settings → MIDI → Grid** (stored as `midi-grid`). A client of `nu9ve-surface/1` in Rust, object arguments and pages inside an app are open in the core.
 
 ### Grid file format
 
@@ -232,15 +242,18 @@ A grid controller is not chosen as the MIDI input: curado finds it by its port n
       "position": 0,
       "unless": "mixer"
     }
+  ],
+  "init": [
+    { "action": "fx.color_kind", "argument": { "deck": "a", "value": 6 }, "unless": "mixer" }
   ]
 }
 ```
 
-Actions and arguments are the catalog's, read like a preset's. `color` is one of the nine of `nu9ve-controller-map-v1` §2. The file is refused when, for any set-up, a control means two things on one page, lands on a modifier or page button, no page is shown, or a position is given to a button. The file is generated by hand from a short script; keep both halves mirrored (a test checks it).
+Actions and arguments are the catalog's, read like a preset's. `color` is one of the nine of `nu9ve-controller-map-v1` §2, and `idle` an optional other one for the dim state; `show` is `bar`, `point` or `away` for positioned pads. The file is refused when, for any set-up, a control means two things on one page, lands on a modifier or page button, no page is shown, or a position is given to a button. The file is generated by hand from a short script; keep both halves mirrored (a test checks it).
 
 ## What is missing
 
-- **More grid pages.** Mixer (volume, filter, trim, echo as columns of pads), EQ, FX and Sampler, and the screen's pad mode following the grid's page.
+- **The grid through the agent.** curado as a `nu9ve-surface/1` client, so it shares the Launchpad with the suite; and the screen's pad mode following the grid's page.
 - **LEDs on the DDJ-SB.** The grid has lights; the DDJ-SB still needs per-preset feedback: it lights a button when its own note is sent with 0x7F.
 - **Jog calibration.** The 720 steps a turn is assumed. Record one full turn of each jog with the probe and set `scale`.
 - **Soft takeover for more parameters.** Native pickup now covers absolute MIDI tempo. Other absolute mappings still apply immediately.

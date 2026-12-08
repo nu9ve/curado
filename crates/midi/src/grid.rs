@@ -59,15 +59,69 @@ struct Entry {
     #[serde(default)]
     argument: Argument,
     color: String,
+    /// The color while the pad only offers its action (dim), when it is not `color`: an empty
+    /// hot cue dim white, a saved one bright pink.
+    #[serde(default)]
+    idle: Option<String>,
     /// For a continuous command: the position, 0–1 of its travel, a press sets.
     #[serde(default)]
     position: Option<f64>,
+    /// How a pad with a position shows the value: `bar` (default) or `point`.
+    #[serde(default)]
+    show: Option<Show>,
     #[serde(default)]
     shift: Option<Alternative>,
     #[serde(default)]
     delete: Option<Alternative>,
     #[serde(flatten)]
     condition: Condition,
+}
+
+/// How pads that set a position show where the value is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Show {
+    /// Lit up to the value, like a meter: a column of pads as a fader.
+    #[default]
+    Bar,
+    /// Only the pad at the value: the crossfader, a kill, a bipolar knob.
+    Point,
+    /// Lit while the value is away from this place: a pad that sets a control back to rest.
+    Away,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InitEntry {
+    action: String,
+    #[serde(default)]
+    argument: Argument,
+    #[serde(flatten)]
+    condition: Condition,
+}
+
+/// The grid's own actions, outside the catalog: they change the grid or the app's mode.
+pub const PAGE_NEXT: &str = "pageNext";
+pub const PAGE_PREVIOUS: &str = "pagePrevious";
+/// `value` 1 is mix, 0 is player.
+pub const MODE: &str = "mode";
+
+/// The id of a grid action, read as an action with a value, or `None` for a catalog command.
+fn grid_action(id: &str, argument: &Argument) -> Option<Result<PresetAction, String>> {
+    let action = |kind: &str, value: f64| PresetAction {
+        slot: 0,
+        kind: kind.into(),
+        value,
+    };
+    Some(match id {
+        "surface.page.next" => Ok(action(PAGE_NEXT, 0.)),
+        "surface.page.previous" => Ok(action(PAGE_PREVIOUS, 0.)),
+        "app.mode" => match argument.value {
+            Some(v) if v == 0. || v == 1. => Ok(action(MODE, v)),
+            _ => Err("app.mode takes value 0 (player) or 1 (mix)".into()),
+        },
+        _ => return None,
+    })
 }
 
 #[derive(Deserialize)]
@@ -101,6 +155,9 @@ struct GridFile {
     pages: Vec<PageEntry>,
     /// On every page.
     mappings: Vec<Entry>,
+    /// Sent once to each new engine while the grid is connected, as a preset's `init`.
+    #[serde(default)]
+    init: Vec<InitEntry>,
 }
 
 /// One pad or button and what it does.
@@ -109,8 +166,11 @@ pub struct GridMapping {
     pub control: String,
     pub action: PresetAction,
     pub color: Color,
+    /// The dim color when it differs from `color`.
+    pub idle: Option<Color>,
     /// Set for a pad that puts a continuous command at this part of its travel.
     pub position: Option<f64>,
+    pub show: Show,
     /// With Shift held.
     pub shift: Option<PresetAction>,
     /// With Delete held.
@@ -153,6 +213,7 @@ pub struct GridPreset {
     pub page_controls: Vec<String>,
     pub pages: Vec<Page>,
     pub mappings: Vec<GridMapping>,
+    pub init: Vec<(PresetAction, Condition)>,
 }
 
 fn color(name: &str) -> Result<Color, String> {
@@ -173,11 +234,14 @@ impl GridPreset {
                 .map(|_| ())
                 .ok_or_else(|| format!("{}: unknown control {id}", profile.id))
         };
+        let read = |id: &str, argument: &Argument| {
+            grid_action(id, argument).unwrap_or_else(|| resolve(&commands, id, argument))
+        };
         let mapping = |entry: Entry| -> Result<GridMapping, String> {
             known(&entry.control)?;
             entry.condition.validate()?;
             let continuous = commands.get(&entry.action).is_some_and(|c| c.continuous);
-            let mut action = resolve(&commands, &entry.action, &entry.argument)?;
+            let mut action = read(&entry.action, &entry.argument)?;
             match (continuous, entry.position) {
                 (true, Some(p)) if (0. ..=1.).contains(&p) => action.value = p,
                 (false, None) => {}
@@ -188,15 +252,21 @@ impl GridPreset {
                     ))
                 }
             }
-            let alternative = |a: Option<Alternative>| {
-                a.map(|a| resolve(&commands, &a.action, &a.argument))
-                    .transpose()
-            };
+            if entry.show.is_some() && entry.position.is_none() {
+                return Err(format!(
+                    "{}: only a pad with a position shows it",
+                    entry.control
+                ));
+            }
+            let alternative =
+                |a: Option<Alternative>| a.map(|a| read(&a.action, &a.argument)).transpose();
             Ok(GridMapping {
                 control: entry.control,
                 action,
                 color: color(&entry.color)?,
+                idle: entry.idle.as_deref().map(color).transpose()?,
                 position: entry.position,
+                show: entry.show.unwrap_or_default(),
                 shift: alternative(entry.shift)?,
                 delete: alternative(entry.delete)?,
                 condition: entry.condition,
@@ -232,7 +302,16 @@ impl GridPreset {
         {
             known(id)?;
         }
+        let init = file
+            .init
+            .into_iter()
+            .map(|i| {
+                i.condition.validate()?;
+                Ok((resolve(&commands, &i.action, &i.argument)?, i.condition))
+            })
+            .collect::<Result<_, String>>()?;
         let preset = Self {
+            init,
             notes: profile.notes.iter().cloned().chain(file.notes).collect(),
             profile,
             shift: file.modifiers.shift,
@@ -386,8 +465,13 @@ mod tests {
                 .map(|i| lp.pages[i].id.as_str())
                 .collect()
         };
-        assert_eq!(shown(&alone), ["deck"]);
-        assert_eq!(shown(&mixer), ["pads"]);
+        assert_eq!(shown(&alone), ["deck", "mix", "eq", "fx", "sampler"]);
+        assert_eq!(shown(&mixer), ["pads", "fx", "sampler"]);
+        // The filter column needs the FILTER color effect alone; the DDJ-SB sets it itself.
+        assert!(lp
+            .init
+            .iter()
+            .all(|(a, c)| a.kind == "colorFx" && !c.holds(&mixer)));
 
         let deck = layer_map(&lp, Some(lp.visible_pages(&alone)[0]), &alone);
         // The bottom row is the crossfader, ends at 0 and 1.
@@ -411,6 +495,10 @@ mod tests {
         let lp = launchpad();
         let alone = provided(&[]);
         for page in 0..lp.pages.len() {
+            // Deck pages mirror whole; on the others only the deck rows do, checked below.
+            if !["deck", "pads"].contains(&lp.pages[page].id.as_str()) {
+                continue;
+            }
             let layer = layer_map(&lp, Some(page), &alone);
             for row in 1..=8 {
                 for col in 1..=4 {
@@ -434,6 +522,45 @@ mod tests {
         assert_eq!(cue.pressed(false, true).kind, "clearCue");
         assert_eq!(cue.pressed(true, true).kind, "clearCue");
         assert_eq!(cue.color, Color::Pink);
+    }
+
+    #[test]
+    fn mixing_pages_are_columns_of_pads_from_the_bottom_up() {
+        let lp = launchpad();
+        let alone = provided(&[]);
+        let page = |id: &str| lp.pages.iter().position(|p| p.id == id);
+        let mix = layer_map(&lp, page("mix"), &alone);
+        // Volume A is the first column, B the fifth: top full, bottom closed.
+        for (col, slot) in [(1, 0), (5, 1)] {
+            let top = mix[format!("pad-1-{col}").as_str()];
+            let bottom = mix[format!("pad-8-{col}").as_str()];
+            assert_eq!((top.action.kind.as_str(), top.action.slot), ("gain", slot));
+            assert_eq!((top.position, bottom.position), (Some(1.), Some(0.)));
+            assert_eq!(top.show, Show::Bar);
+        }
+        let eq = layer_map(&lp, page("eq"), &alone);
+        // Kills are single pads at the bottom of their band.
+        assert_eq!(eq["pad-1-4"].action.kind, "high");
+        assert_eq!(
+            (eq["pad-1-4"].position, eq["pad-1-4"].show),
+            (Some(0.), Show::Point)
+        );
+        assert_eq!(eq["pad-5-4"].action.kind, "master");
+        assert_eq!(eq["pad-5-8"].action.kind, "cueLevel");
+        // Beat FX: the deck's own unit, the master unit with Shift.
+        let fx = layer_map(&lp, page("fx"), &alone);
+        assert_eq!(fx["pad-3-5"].action.slot, 1);
+        assert_eq!(fx["pad-3-5"].pressed(true, false).slot, 2);
+        // The four top-right buttons: player, mix, previous and next page.
+        let edges: Vec<&str> = ["top-5", "top-6", "top-7", "top-8"]
+            .iter()
+            .map(|c| mix[c].action.kind.as_str())
+            .collect();
+        assert_eq!(edges, [MODE, MODE, PAGE_PREVIOUS, PAGE_NEXT]);
+        assert_eq!(
+            (mix["top-5"].action.value, mix["top-6"].action.value),
+            (0., 1.)
+        );
     }
 
     #[test]

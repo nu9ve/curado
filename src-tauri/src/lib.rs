@@ -1671,6 +1671,37 @@ pub fn job_watchdog() -> Option<i32> {
     None
 }
 
+/// SIGTERM or SIGINT asked curado to stop. The handler only stores this; the MIDI thread
+/// turns it into the same exit as Quit, so `RunEvent::Exit` lets the devices go.
+#[cfg(unix)]
+static STOP_SIGNAL: AtomicBool = AtomicBool::new(false);
+
+#[cfg(unix)]
+extern "C" fn on_stop_signal(_: libc::c_int) {
+    // A store to an atomic is async-signal-safe.
+    STOP_SIGNAL.store(true, Ordering::Relaxed);
+}
+
+#[cfg(unix)]
+fn catch_stop_signals() {
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        // SAFETY: the handler only stores to a static atomic.
+        unsafe {
+            libc::signal(
+                signal,
+                on_stop_signal as extern "C" fn(libc::c_int) as libc::sighandler_t,
+            );
+        }
+    }
+}
+
+fn stop_signalled() -> bool {
+    #[cfg(unix)]
+    return STOP_SIGNAL.swap(false, Ordering::Relaxed);
+    #[cfg(not(unix))]
+    false
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -1827,11 +1858,17 @@ pub fn run() {
                     }
                 })?;
             state.midi.lock().unwrap().app = Some(app.handle().clone());
+            #[cfg(unix)]
+            catch_stop_signals();
             let input = state.clone();
+            let handle = app.handle().clone();
             std::thread::Builder::new()
                 .name("curado-midi".into())
                 .spawn(move || {
                     while input.running.load(Ordering::Relaxed) {
+                        if stop_signalled() {
+                            handle.exit(0);
+                        }
                         input.midi.lock().unwrap().tick(&input);
                         std::thread::sleep(Duration::from_millis(2));
                     }
@@ -1958,6 +1995,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<Arc<AppState>>();
                 state.running.store(false, Ordering::Relaxed);
+                state.midi.lock().unwrap().grid.shutdown();
                 state.notifier.stop();
                 state.stems.cancel();
                 stems::wait_until_idle(&state.stems, Duration::from_secs(2));

@@ -276,13 +276,13 @@ struct TempoContext {
     invert: bool,
 }
 
-struct PresetInit {
+pub(crate) struct PresetInit {
     action: Action,
     generation: Option<u64>,
 }
 
 impl PresetInit {
-    fn new(action: &PresetAction) -> Self {
+    pub(crate) fn new(action: &PresetAction) -> Self {
         Self {
             action: Action {
                 slot: action.slot,
@@ -293,7 +293,7 @@ impl PresetInit {
         }
     }
 
-    fn apply(
+    pub(crate) fn apply(
         &mut self,
         generation: u64,
         mode: session::Mode,

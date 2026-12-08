@@ -44,7 +44,7 @@ pub(crate) struct Argument {
     deck: Option<String>,
     unit: Option<String>,
     sample: Option<usize>,
-    value: Option<f64>,
+    pub(crate) value: Option<f64>,
 }
 
 #[derive(Deserialize)]

@@ -39,6 +39,9 @@ crossbeam-queue = "0.3"
 # Supervises the stem separation process group (macOS and Linux; the crate is empty on Windows).
 [target.'cfg(unix)'.dependencies]
 nu9ve-jobs = { path = "../vendor/nu9ve-core/rust/nu9ve-jobs" }
+# SIGTERM and SIGINT become an orderly exit, so devices are let go (ADR-050). Already in
+# Cargo.lock at 0.2.191 through Tauri and CPAL.
+libc = "0.2"
 
 # System notifications on macOS: the pinned crate's UNUserNotificationCenter adapter (ADR-043, ADR-048).
 # Its objc2 crates were already in Cargo.lock through Tauri, at the versions it pins.
