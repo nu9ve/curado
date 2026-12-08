@@ -1,8 +1,14 @@
 import { expect, test } from 'bun:test';
 import preset from '../../crates/midi/presets/pioneer-ddj-sb.json';
+import { mappingAction, type CommandArguments } from './commands';
 import { DDJ_AUTO_LOOP_BEATS, DDJ_MANUAL_PADS } from './ddj-sb-pads';
 
-const bindings = new Map(preset.mappings.map(({ control, action }) => [control, action]));
+// The preset names command ids (ADR-046); these are the engine actions they become.
+const bindings = new Map(
+  (preset.mappings as { control: string; action: string; argument?: CommandArguments }[]).map(
+    ({ control, action, argument }) => [control, mappingAction(action, argument)],
+  ),
+);
 
 test('DDJ-SB loop pads use the stock deck targets, lengths and secondary actions', () => {
   for (const index of [0, 1]) {

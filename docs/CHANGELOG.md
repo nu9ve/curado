@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-07 · The DDJ-SB preset in command names
+
+The bundled DDJ-SB mapping now names each action by its stable command name,
+with the deck as an argument, as the suite's controller maps do. The
+controller behaves as before. See ADR-046.
+
 ## 2026-12-07 · Commands with stable names
 
 Every action curado takes now has a name that will not change, such as

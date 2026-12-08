@@ -3,787 +3,108 @@
   "notes": [
     "The jog scale of 0.0025 s a step assumes 720 steps a turn and is not yet measured.",
     "The FILTER knobs drive the colour effect, so connecting selects Filter on both channels.",
-    "The FX buttons were given Beat FX, slip and reverse by curado; the hardware prints no names for them."
+    "The FX buttons were given Beat FX, slip and reverse by curado; the hardware prints no names for them.",
+    "Actions are command ids from crates/midi/commands.json, with the deck, sample or unit and the value as the argument (ADR-046). A continuous action takes its value from the control."
   ],
   "init": [
-    {
-      "slot": 0,
-      "kind": "colorFx",
-      "value": 6
-    },
-    {
-      "slot": 1,
-      "kind": "colorFx",
-      "value": 6
-    }
+    {"action": "fx.color_kind", "argument": {"deck": "a", "value": 6}},
+    {"action": "fx.color_kind", "argument": {"deck": "b", "value": 6}}
   ],
   "mappings": [
-    {
-      "control": "deck-1-play-pause",
-      "action": {
-        "slot": 0,
-        "kind": "toggle",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-cue",
-      "action": {
-        "slot": 0,
-        "kind": "cue",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-sync",
-      "action": {
-        "slot": 0,
-        "kind": "sync",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-1-headphone-cue",
-      "action": {
-        "slot": 0,
-        "kind": "channelCue",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-1-key-lock",
-      "action": {
-        "slot": 0,
-        "kind": "keyLock",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-1-jog-touch",
-      "action": {
-        "slot": 0,
-        "kind": "jogTouch",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-1-jog-top",
-      "action": {
-        "slot": 0,
-        "kind": "jog",
-        "value": 0
-      },
-      "scale": 0.0025
-    },
-    {
-      "control": "deck-1-jog-side",
-      "action": {
-        "slot": 0,
-        "kind": "jog",
-        "value": 0
-      },
-      "scale": 0.0025
-    },
-    {
-      "control": "deck-1-channel-fader",
-      "action": {
-        "slot": 0,
-        "kind": "gain",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-tempo",
-      "action": {
-        "slot": 0,
-        "kind": "rate",
-        "value": 1
-      },
-      "range": 0.1
-    },
-    {
-      "control": "deck-1-eq-high",
-      "action": {
-        "slot": 0,
-        "kind": "high",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-eq-mid",
-      "action": {
-        "slot": 0,
-        "kind": "mid",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-eq-low",
-      "action": {
-        "slot": 0,
-        "kind": "low",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-play-pause",
-      "action": {
-        "slot": 1,
-        "kind": "toggle",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-cue",
-      "action": {
-        "slot": 1,
-        "kind": "cue",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-sync",
-      "action": {
-        "slot": 1,
-        "kind": "sync",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-2-headphone-cue",
-      "action": {
-        "slot": 1,
-        "kind": "channelCue",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-2-key-lock",
-      "action": {
-        "slot": 1,
-        "kind": "keyLock",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-2-jog-touch",
-      "action": {
-        "slot": 1,
-        "kind": "jogTouch",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-2-jog-top",
-      "action": {
-        "slot": 1,
-        "kind": "jog",
-        "value": 0
-      },
-      "scale": 0.0025
-    },
-    {
-      "control": "deck-2-jog-side",
-      "action": {
-        "slot": 1,
-        "kind": "jog",
-        "value": 0
-      },
-      "scale": 0.0025
-    },
-    {
-      "control": "deck-2-channel-fader",
-      "action": {
-        "slot": 1,
-        "kind": "gain",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-tempo",
-      "action": {
-        "slot": 1,
-        "kind": "rate",
-        "value": 1
-      },
-      "range": 0.1
-    },
-    {
-      "control": "deck-2-eq-high",
-      "action": {
-        "slot": 1,
-        "kind": "high",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-eq-mid",
-      "action": {
-        "slot": 1,
-        "kind": "mid",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-eq-low",
-      "action": {
-        "slot": 1,
-        "kind": "low",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-hot-cue-pad-1",
-      "action": {
-        "slot": 0,
-        "kind": "cue",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-shift-hot-cue-pad-1",
-      "action": {
-        "slot": 0,
-        "kind": "clearCue",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-auto-loop-pad-1",
-      "action": {
-        "slot": 0,
-        "kind": "loopBeats",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-1-shift-auto-loop-pad-1",
-      "action": {
-        "slot": 0,
-        "kind": "autoLoop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-sampler-pad-1",
-      "action": {
-        "slot": 2,
-        "kind": "trigger",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-hot-cue-pad-2",
-      "action": {
-        "slot": 0,
-        "kind": "cue",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-1-shift-hot-cue-pad-2",
-      "action": {
-        "slot": 0,
-        "kind": "clearCue",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-1-auto-loop-pad-2",
-      "action": {
-        "slot": 0,
-        "kind": "loopBeats",
-        "value": 2
-      }
-    },
-    {
-      "control": "deck-1-shift-auto-loop-pad-2",
-      "action": {
-        "slot": 0,
-        "kind": "autoLoop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-sampler-pad-2",
-      "action": {
-        "slot": 3,
-        "kind": "trigger",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-hot-cue-pad-3",
-      "action": {
-        "slot": 0,
-        "kind": "cue",
-        "value": 2
-      }
-    },
-    {
-      "control": "deck-1-shift-hot-cue-pad-3",
-      "action": {
-        "slot": 0,
-        "kind": "clearCue",
-        "value": 2
-      }
-    },
-    {
-      "control": "deck-1-auto-loop-pad-3",
-      "action": {
-        "slot": 0,
-        "kind": "loopBeats",
-        "value": 4
-      }
-    },
-    {
-      "control": "deck-1-shift-auto-loop-pad-3",
-      "action": {
-        "slot": 0,
-        "kind": "autoLoop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-sampler-pad-3",
-      "action": {
-        "slot": 4,
-        "kind": "trigger",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-hot-cue-pad-4",
-      "action": {
-        "slot": 0,
-        "kind": "cue",
-        "value": 3
-      }
-    },
-    {
-      "control": "deck-1-shift-hot-cue-pad-4",
-      "action": {
-        "slot": 0,
-        "kind": "clearCue",
-        "value": 3
-      }
-    },
-    {
-      "control": "deck-1-auto-loop-pad-4",
-      "action": {
-        "slot": 0,
-        "kind": "loopBeats",
-        "value": 8
-      }
-    },
-    {
-      "control": "deck-1-shift-auto-loop-pad-4",
-      "action": {
-        "slot": 0,
-        "kind": "autoLoop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-sampler-pad-4",
-      "action": {
-        "slot": 5,
-        "kind": "trigger",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-manual-loop-pad-1",
-      "action": {
-        "slot": 0,
-        "kind": "loopIn",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-manual-loop-pad-2",
-      "action": {
-        "slot": 0,
-        "kind": "loopOut",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-manual-loop-pad-3",
-      "action": {
-        "slot": 0,
-        "kind": "loop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-1-manual-loop-pad-4",
-      "action": {
-        "slot": 0,
-        "kind": "loopScale",
-        "value": 0.5
-      }
-    },
-    {
-      "control": "deck-1-manual-loop-shift-pad-1",
-      "action": {
-        "slot": 0,
-        "kind": "beatJump",
-        "value": -4
-      }
-    },
-    {
-      "control": "deck-1-manual-loop-shift-pad-2",
-      "action": {
-        "slot": 0,
-        "kind": "beatJump",
-        "value": 4
-      }
-    },
-    {
-      "control": "deck-1-manual-loop-shift-pad-4",
-      "action": {
-        "slot": 0,
-        "kind": "loopScale",
-        "value": 2
-      }
-    },
-    {
-      "control": "deck-2-hot-cue-pad-1",
-      "action": {
-        "slot": 1,
-        "kind": "cue",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-shift-hot-cue-pad-1",
-      "action": {
-        "slot": 1,
-        "kind": "clearCue",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-auto-loop-pad-1",
-      "action": {
-        "slot": 1,
-        "kind": "loopBeats",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-2-shift-auto-loop-pad-1",
-      "action": {
-        "slot": 1,
-        "kind": "autoLoop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-sampler-pad-1",
-      "action": {
-        "slot": 6,
-        "kind": "trigger",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-hot-cue-pad-2",
-      "action": {
-        "slot": 1,
-        "kind": "cue",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-2-shift-hot-cue-pad-2",
-      "action": {
-        "slot": 1,
-        "kind": "clearCue",
-        "value": 1
-      }
-    },
-    {
-      "control": "deck-2-auto-loop-pad-2",
-      "action": {
-        "slot": 1,
-        "kind": "loopBeats",
-        "value": 2
-      }
-    },
-    {
-      "control": "deck-2-shift-auto-loop-pad-2",
-      "action": {
-        "slot": 1,
-        "kind": "autoLoop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-sampler-pad-2",
-      "action": {
-        "slot": 7,
-        "kind": "trigger",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-hot-cue-pad-3",
-      "action": {
-        "slot": 1,
-        "kind": "cue",
-        "value": 2
-      }
-    },
-    {
-      "control": "deck-2-shift-hot-cue-pad-3",
-      "action": {
-        "slot": 1,
-        "kind": "clearCue",
-        "value": 2
-      }
-    },
-    {
-      "control": "deck-2-auto-loop-pad-3",
-      "action": {
-        "slot": 1,
-        "kind": "loopBeats",
-        "value": 4
-      }
-    },
-    {
-      "control": "deck-2-shift-auto-loop-pad-3",
-      "action": {
-        "slot": 1,
-        "kind": "autoLoop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-sampler-pad-3",
-      "action": {
-        "slot": 8,
-        "kind": "trigger",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-hot-cue-pad-4",
-      "action": {
-        "slot": 1,
-        "kind": "cue",
-        "value": 3
-      }
-    },
-    {
-      "control": "deck-2-shift-hot-cue-pad-4",
-      "action": {
-        "slot": 1,
-        "kind": "clearCue",
-        "value": 3
-      }
-    },
-    {
-      "control": "deck-2-auto-loop-pad-4",
-      "action": {
-        "slot": 1,
-        "kind": "loopBeats",
-        "value": 8
-      }
-    },
-    {
-      "control": "deck-2-shift-auto-loop-pad-4",
-      "action": {
-        "slot": 1,
-        "kind": "autoLoop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-sampler-pad-4",
-      "action": {
-        "slot": 9,
-        "kind": "trigger",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-manual-loop-pad-1",
-      "action": {
-        "slot": 1,
-        "kind": "loopIn",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-manual-loop-pad-2",
-      "action": {
-        "slot": 1,
-        "kind": "loopOut",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-manual-loop-pad-3",
-      "action": {
-        "slot": 1,
-        "kind": "loop",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-manual-loop-pad-4",
-      "action": {
-        "slot": 1,
-        "kind": "loopScale",
-        "value": 0.5
-      }
-    },
-    {
-      "control": "deck-2-manual-loop-shift-pad-1",
-      "action": {
-        "slot": 1,
-        "kind": "beatJump",
-        "value": -4
-      }
-    },
-    {
-      "control": "deck-2-manual-loop-shift-pad-2",
-      "action": {
-        "slot": 1,
-        "kind": "beatJump",
-        "value": 4
-      }
-    },
-    {
-      "control": "deck-2-manual-loop-shift-pad-4",
-      "action": {
-        "slot": 1,
-        "kind": "loopScale",
-        "value": 2
-      }
-    },
-    {
-      "control": "deck-1-filter",
-      "action": {
-        "slot": 0,
-        "kind": "color",
-        "value": 0
-      }
-    },
-    {
-      "control": "deck-2-filter",
-      "action": {
-        "slot": 1,
-        "kind": "color",
-        "value": 0
-      }
-    },
-    {
-      "control": "crossfader",
-      "action": {
-        "slot": 0,
-        "kind": "crossfader",
-        "value": 0
-      }
-    },
-    {
-      "control": "headphones-mix",
-      "action": {
-        "slot": 0,
-        "kind": "cueMix",
-        "value": 0
-      }
-    },
-    {
-      "control": "browse-turn",
-      "action": {
-        "slot": 0,
-        "kind": "listMove",
-        "value": 1
-      },
-      "scale": 1
-    },
-    {
-      "control": "load-deck-1",
-      "action": {
-        "slot": 0,
-        "kind": "listLoad",
-        "value": 0
-      }
-    },
-    {
-      "control": "load-deck-2",
-      "action": {
-        "slot": 1,
-        "kind": "listLoad",
-        "value": 0
-      }
-    },
-    {
-      "control": "fx1-button-1",
-      "action": {
-        "slot": 0,
-        "kind": "beatFxOn",
-        "value": 1
-      }
-    },
-    {
-      "control": "fx1-button-2",
-      "action": {
-        "slot": 0,
-        "kind": "slip",
-        "value": 1
-      }
-    },
-    {
-      "control": "fx1-button-3",
-      "action": {
-        "slot": 0,
-        "kind": "reverse",
-        "value": 1
-      }
-    },
-    {
-      "control": "fx1-level",
-      "action": {
-        "slot": 0,
-        "kind": "beatFxDepth",
-        "value": 0
-      }
-    },
-    {
-      "control": "fx2-button-1",
-      "action": {
-        "slot": 1,
-        "kind": "beatFxOn",
-        "value": 1
-      }
-    },
-    {
-      "control": "fx2-button-2",
-      "action": {
-        "slot": 1,
-        "kind": "slip",
-        "value": 1
-      }
-    },
-    {
-      "control": "fx2-button-3",
-      "action": {
-        "slot": 1,
-        "kind": "reverse",
-        "value": 1
-      }
-    },
-    {
-      "control": "fx2-level",
-      "action": {
-        "slot": 1,
-        "kind": "beatFxDepth",
-        "value": 0
-      }
-    }
+    {"control": "deck-1-play-pause", "action": "deck.play_pause", "argument": {"deck": "a"}},
+    {"control": "deck-1-cue", "action": "deck.hot_cue", "argument": {"deck": "a", "value": 0}},
+    {"control": "deck-1-sync", "action": "deck.sync", "argument": {"deck": "a", "value": 1}},
+    {"control": "deck-1-headphone-cue", "action": "headphones.cue", "argument": {"deck": "a", "value": 1}},
+    {"control": "deck-1-key-lock", "action": "deck.key_lock", "argument": {"deck": "a", "value": 1}},
+    {"control": "deck-1-jog-touch", "action": "deck.platter_touch", "argument": {"deck": "a", "value": 1}},
+    {"control": "deck-1-jog-top", "action": "deck.jog", "argument": {"deck": "a"}, "scale": 0.0025},
+    {"control": "deck-1-jog-side", "action": "deck.jog", "argument": {"deck": "a"}, "scale": 0.0025},
+    {"control": "deck-1-channel-fader", "action": "mixer.volume", "argument": {"deck": "a"}},
+    {"control": "deck-1-tempo", "action": "deck.speed", "argument": {"deck": "a"}, "range": [0.9, 1.1]},
+    {"control": "deck-1-eq-high", "action": "mixer.eq_high", "argument": {"deck": "a"}},
+    {"control": "deck-1-eq-mid", "action": "mixer.eq_mid", "argument": {"deck": "a"}},
+    {"control": "deck-1-eq-low", "action": "mixer.eq_low", "argument": {"deck": "a"}},
+    {"control": "deck-2-play-pause", "action": "deck.play_pause", "argument": {"deck": "b"}},
+    {"control": "deck-2-cue", "action": "deck.hot_cue", "argument": {"deck": "b", "value": 0}},
+    {"control": "deck-2-sync", "action": "deck.sync", "argument": {"deck": "b", "value": 1}},
+    {"control": "deck-2-headphone-cue", "action": "headphones.cue", "argument": {"deck": "b", "value": 1}},
+    {"control": "deck-2-key-lock", "action": "deck.key_lock", "argument": {"deck": "b", "value": 1}},
+    {"control": "deck-2-jog-touch", "action": "deck.platter_touch", "argument": {"deck": "b", "value": 1}},
+    {"control": "deck-2-jog-top", "action": "deck.jog", "argument": {"deck": "b"}, "scale": 0.0025},
+    {"control": "deck-2-jog-side", "action": "deck.jog", "argument": {"deck": "b"}, "scale": 0.0025},
+    {"control": "deck-2-channel-fader", "action": "mixer.volume", "argument": {"deck": "b"}},
+    {"control": "deck-2-tempo", "action": "deck.speed", "argument": {"deck": "b"}, "range": [0.9, 1.1]},
+    {"control": "deck-2-eq-high", "action": "mixer.eq_high", "argument": {"deck": "b"}},
+    {"control": "deck-2-eq-mid", "action": "mixer.eq_mid", "argument": {"deck": "b"}},
+    {"control": "deck-2-eq-low", "action": "mixer.eq_low", "argument": {"deck": "b"}},
+    {"control": "deck-1-hot-cue-pad-1", "action": "deck.hot_cue", "argument": {"deck": "a", "value": 0}},
+    {"control": "deck-1-shift-hot-cue-pad-1", "action": "deck.delete_hot_cue", "argument": {"deck": "a", "value": 0}},
+    {"control": "deck-1-auto-loop-pad-1", "action": "loop.beats", "argument": {"deck": "a", "value": 1}},
+    {"control": "deck-1-shift-auto-loop-pad-1", "action": "loop.auto", "argument": {"deck": "a"}},
+    {"control": "deck-1-sampler-pad-1", "action": "sampler.trigger", "argument": {"sample": 1}},
+    {"control": "deck-1-hot-cue-pad-2", "action": "deck.hot_cue", "argument": {"deck": "a", "value": 1}},
+    {"control": "deck-1-shift-hot-cue-pad-2", "action": "deck.delete_hot_cue", "argument": {"deck": "a", "value": 1}},
+    {"control": "deck-1-auto-loop-pad-2", "action": "loop.beats", "argument": {"deck": "a", "value": 2}},
+    {"control": "deck-1-shift-auto-loop-pad-2", "action": "loop.auto", "argument": {"deck": "a"}},
+    {"control": "deck-1-sampler-pad-2", "action": "sampler.trigger", "argument": {"sample": 2}},
+    {"control": "deck-1-hot-cue-pad-3", "action": "deck.hot_cue", "argument": {"deck": "a", "value": 2}},
+    {"control": "deck-1-shift-hot-cue-pad-3", "action": "deck.delete_hot_cue", "argument": {"deck": "a", "value": 2}},
+    {"control": "deck-1-auto-loop-pad-3", "action": "loop.beats", "argument": {"deck": "a", "value": 4}},
+    {"control": "deck-1-shift-auto-loop-pad-3", "action": "loop.auto", "argument": {"deck": "a"}},
+    {"control": "deck-1-sampler-pad-3", "action": "sampler.trigger", "argument": {"sample": 3}},
+    {"control": "deck-1-hot-cue-pad-4", "action": "deck.hot_cue", "argument": {"deck": "a", "value": 3}},
+    {"control": "deck-1-shift-hot-cue-pad-4", "action": "deck.delete_hot_cue", "argument": {"deck": "a", "value": 3}},
+    {"control": "deck-1-auto-loop-pad-4", "action": "loop.beats", "argument": {"deck": "a", "value": 8}},
+    {"control": "deck-1-shift-auto-loop-pad-4", "action": "loop.auto", "argument": {"deck": "a"}},
+    {"control": "deck-1-sampler-pad-4", "action": "sampler.trigger", "argument": {"sample": 4}},
+    {"control": "deck-1-manual-loop-pad-1", "action": "loop.set_in", "argument": {"deck": "a"}},
+    {"control": "deck-1-manual-loop-pad-2", "action": "loop.set_out", "argument": {"deck": "a"}},
+    {"control": "deck-1-manual-loop-pad-3", "action": "loop.toggle", "argument": {"deck": "a"}},
+    {"control": "deck-1-manual-loop-pad-4", "action": "loop.scale", "argument": {"deck": "a", "value": 0.5}},
+    {"control": "deck-1-manual-loop-shift-pad-1", "action": "deck.beat_jump", "argument": {"deck": "a", "value": -4}},
+    {"control": "deck-1-manual-loop-shift-pad-2", "action": "deck.beat_jump", "argument": {"deck": "a", "value": 4}},
+    {"control": "deck-1-manual-loop-shift-pad-4", "action": "loop.scale", "argument": {"deck": "a", "value": 2}},
+    {"control": "deck-2-hot-cue-pad-1", "action": "deck.hot_cue", "argument": {"deck": "b", "value": 0}},
+    {"control": "deck-2-shift-hot-cue-pad-1", "action": "deck.delete_hot_cue", "argument": {"deck": "b", "value": 0}},
+    {"control": "deck-2-auto-loop-pad-1", "action": "loop.beats", "argument": {"deck": "b", "value": 1}},
+    {"control": "deck-2-shift-auto-loop-pad-1", "action": "loop.auto", "argument": {"deck": "b"}},
+    {"control": "deck-2-sampler-pad-1", "action": "sampler.trigger", "argument": {"sample": 5}},
+    {"control": "deck-2-hot-cue-pad-2", "action": "deck.hot_cue", "argument": {"deck": "b", "value": 1}},
+    {"control": "deck-2-shift-hot-cue-pad-2", "action": "deck.delete_hot_cue", "argument": {"deck": "b", "value": 1}},
+    {"control": "deck-2-auto-loop-pad-2", "action": "loop.beats", "argument": {"deck": "b", "value": 2}},
+    {"control": "deck-2-shift-auto-loop-pad-2", "action": "loop.auto", "argument": {"deck": "b"}},
+    {"control": "deck-2-sampler-pad-2", "action": "sampler.trigger", "argument": {"sample": 6}},
+    {"control": "deck-2-hot-cue-pad-3", "action": "deck.hot_cue", "argument": {"deck": "b", "value": 2}},
+    {"control": "deck-2-shift-hot-cue-pad-3", "action": "deck.delete_hot_cue", "argument": {"deck": "b", "value": 2}},
+    {"control": "deck-2-auto-loop-pad-3", "action": "loop.beats", "argument": {"deck": "b", "value": 4}},
+    {"control": "deck-2-shift-auto-loop-pad-3", "action": "loop.auto", "argument": {"deck": "b"}},
+    {"control": "deck-2-sampler-pad-3", "action": "sampler.trigger", "argument": {"sample": 7}},
+    {"control": "deck-2-hot-cue-pad-4", "action": "deck.hot_cue", "argument": {"deck": "b", "value": 3}},
+    {"control": "deck-2-shift-hot-cue-pad-4", "action": "deck.delete_hot_cue", "argument": {"deck": "b", "value": 3}},
+    {"control": "deck-2-auto-loop-pad-4", "action": "loop.beats", "argument": {"deck": "b", "value": 8}},
+    {"control": "deck-2-shift-auto-loop-pad-4", "action": "loop.auto", "argument": {"deck": "b"}},
+    {"control": "deck-2-sampler-pad-4", "action": "sampler.trigger", "argument": {"sample": 8}},
+    {"control": "deck-2-manual-loop-pad-1", "action": "loop.set_in", "argument": {"deck": "b"}},
+    {"control": "deck-2-manual-loop-pad-2", "action": "loop.set_out", "argument": {"deck": "b"}},
+    {"control": "deck-2-manual-loop-pad-3", "action": "loop.toggle", "argument": {"deck": "b"}},
+    {"control": "deck-2-manual-loop-pad-4", "action": "loop.scale", "argument": {"deck": "b", "value": 0.5}},
+    {"control": "deck-2-manual-loop-shift-pad-1", "action": "deck.beat_jump", "argument": {"deck": "b", "value": -4}},
+    {"control": "deck-2-manual-loop-shift-pad-2", "action": "deck.beat_jump", "argument": {"deck": "b", "value": 4}},
+    {"control": "deck-2-manual-loop-shift-pad-4", "action": "loop.scale", "argument": {"deck": "b", "value": 2}},
+    {"control": "deck-1-filter", "action": "fx.color", "argument": {"deck": "a"}},
+    {"control": "deck-2-filter", "action": "fx.color", "argument": {"deck": "b"}},
+    {"control": "crossfader", "action": "mixer.crossfader"},
+    {"control": "headphones-mix", "action": "headphones.mix"},
+    {"control": "browse-turn", "action": "library.move", "argument": {"value": 1}, "scale": 1},
+    {"control": "load-deck-1", "action": "library.load", "argument": {"deck": "a"}},
+    {"control": "load-deck-2", "action": "library.load", "argument": {"deck": "b"}},
+    {"control": "fx1-button-1", "action": "fx.beat_on", "argument": {"unit": "a", "value": 1}},
+    {"control": "fx1-button-2", "action": "deck.slip", "argument": {"deck": "a", "value": 1}},
+    {"control": "fx1-button-3", "action": "deck.reverse", "argument": {"deck": "a", "value": 1}},
+    {"control": "fx1-level", "action": "fx.beat_depth", "argument": {"unit": "a"}},
+    {"control": "fx2-button-1", "action": "fx.beat_on", "argument": {"unit": "b", "value": 1}},
+    {"control": "fx2-button-2", "action": "deck.slip", "argument": {"deck": "b", "value": 1}},
+    {"control": "fx2-button-3", "action": "deck.reverse", "argument": {"deck": "b", "value": 1}},
+    {"control": "fx2-level", "action": "fx.beat_depth", "argument": {"unit": "b"}}
   ]
 }

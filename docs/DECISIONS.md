@@ -1,5 +1,16 @@
 # Technical decisions
 
+## ADR-046 · The DDJ-SB preset names command ids — accepted (2026-12-07)
+
+ADR-045 gave every action a command id with the deck as an argument and left the DDJ-SB preset as its next step. `nu9ve-controller-map-v1` §3 writes a mapping as `{control, action: <catalog id>, argument}`, so the bundled preset now does.
+
+- **One table.** The kind → id rows move from `commands.ts` to `crates/midi/commands.json`. The catalog builds `COMMAND_SPECS` from it and `crates/midi/src/preset.rs` resolves preset actions with it, so the two cannot drift. Rust checks that no kind or id repeats; a test checks every group and target is known.
+- **The argument is an object.** The contract's example passes one string (a preset's UUID); curado's commands take the deck, sample or unit and sometimes a value, so `argument` is the command's input as the catalog's `input_schema` describes it: `{"deck":"a","value":3}`. Asked of the core as a clarification of §3.
+- **A continuous command leaves `value` out.** The control supplies it (§4). The two tempo faders carried `value: 1` as a placeholder that nothing read; they now resolve to 0. Every other mapping and both `init` actions resolve to exactly the `{slot, kind, value}` they were, checked one by one against the previous file before it was replaced.
+- **`range` is `[min, max]`.** The contract reserves it in that shape; curado's tempo range is symmetric, so the reader takes `[0.9, 1.1]` as ±0.1 and refuses a range off-centre or on anything but the tempo. `scale`, `invert` and `deadband` stay curado's own fields.
+- **What stays.** The wrapper (`profile`, `notes`, `init`, `mappings`) is still curado's preset, not a whole map with `schemaVersion` and `devices`. Saved and learned bindings keep `{slot, kind, value}`: moving the person's stored mappings is a migration of its own. A bad id in a bundled preset is a test failure, not a mapping kept as unavailable as §3 asks of a person's map.
+- **Tested.** Rust: resolution, refusals (unknown id, missing or extra argument, a value on a continuous command, sample out of range, unknown fields) and the tempo range; the earlier DDJ-SB tests in `midi.rs` unchanged. TypeScript: `mappingAction` follows the same rule, and every preset entry resolves and writes back to the same command and argument.
+
 ## ADR-045 · Command ids with the deck as an argument — accepted (2026-12-07)
 
 `nu9ve-commands-v1` asks each app for its commands as data, with ids that never change, so controller maps, flows and an agent can name them. curado's actions are `{slot, kind, value}`, with the same kind on either deck. The maintainer chose (the suite's question 59, as recommended) one command per kind, with the deck as an argument, over one id per deck.

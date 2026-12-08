@@ -4,7 +4,16 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import examples from '../../vendor/nu9ve-core/data/commands-examples-v1.json';
 import ddjSb from '../../crates/midi/presets/pioneer-ddj-sb.json';
-import { COMMAND_SPECS, catalogProblem, commandsCatalog, toAction, toCommand } from './commands';
+import {
+  COMMAND_SPECS,
+  catalogProblem,
+  commandsCatalog,
+  mappingAction,
+  toAction,
+  toCommand,
+  type CommandArguments,
+} from './commands';
+import table from '../../crates/midi/commands.json';
 import { DEFAULT_KEYS, LOCAL_KINDS } from './keyboard';
 import { setLanguage } from './language';
 import { learnTargets } from './midi';
@@ -87,10 +96,8 @@ describe('commands (nu9ve-commands-v1)', () => {
       ...MIXER_TARGETS.flatMap((target) =>
         target.type === 'value' ? [{ slot: target.slot, kind: target.kind, value: 0.5 }] : [],
       ),
-      ...ddjSb.init,
-      ...ddjSb.mappings.map((mapping) => mapping.action),
     ];
-    expect(actions.length).toBeGreaterThan(300);
+    expect(actions.length).toBeGreaterThan(200);
     for (const action of actions) {
       const command = toCommand(action);
       expect(command, JSON.stringify(action)).not.toBeNull();
@@ -100,6 +107,45 @@ describe('commands (nu9ve-commands-v1)', () => {
       expect(toAction(command!.id, command!.arguments), command!.id).toEqual(
         global ? { ...action, slot: 0 } : action,
       );
+    }
+  });
+
+  test('the DDJ-SB preset names every action by command id', () => {
+    const named = [...ddjSb.init, ...ddjSb.mappings] as {
+      action: string;
+      argument?: CommandArguments;
+    }[];
+    expect(named.length).toBe(97);
+    for (const { action, argument } of named) {
+      const resolved = mappingAction(action, argument);
+      expect(resolved, `${action} ${JSON.stringify(argument)}`).not.toBeNull();
+      // Written back, the command is the same one with the same argument, the value aside.
+      const back = toCommand(resolved!)!;
+      expect(back.id).toBe(action);
+      const { value, ...rest } = back.arguments;
+      const { value: given, ...wanted } = argument ?? {};
+      expect(rest).toEqual(wanted);
+      if (COMMAND_SPECS.get(resolved!.kind)!.continuous) expect(given).toBeUndefined();
+      else expect(value).toBe(given);
+    }
+  });
+
+  test('a mapping leaves the value of a continuous command to the control', () => {
+    expect(mappingAction('deck.speed', { deck: 'a' })).toEqual({ slot: 0, kind: 'rate', value: 0 });
+    expect(mappingAction('deck.speed', { deck: 'a', value: 1 })).toBeNull();
+    expect(mappingAction('deck.hot_cue', { deck: 'b' })).toBeNull();
+    expect(mappingAction('deck.hot_cue', { deck: 'b', value: 2 })).toEqual({
+      slot: 1,
+      kind: 'cue',
+      value: 2,
+    });
+  });
+
+  test('the shared table names only known groups and targets', () => {
+    const groups = ['deck', 'loop', 'mixer', 'headphones', 'fx', 'sampler', 'mix', 'library'];
+    for (const row of table.commands) {
+      expect(groups, row.id).toContain(row.group);
+      expect(['deck', 'sample', 'unit', 'none'], row.id).toContain(row.target);
     }
   });
 

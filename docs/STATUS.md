@@ -1,5 +1,33 @@
 # curado status
 
+## The DDJ-SB preset in command ids · 2026-12-07
+
+`crates/midi/presets/pioneer-ddj-sb.json` names its actions as
+`nu9ve-controller-map-v1` §3 does: `{control, action: "deck.play_pause",
+argument: {deck: "a"}}` (ADR-046). The kind → id table moved to
+`crates/midi/commands.json`, which both the catalog (`commands.ts`) and the
+Rust preset reader use. A continuous command leaves its value to the control,
+and the tempo `range` is `[0.9, 1.1]`. Saved and learned bindings are unchanged.
+
+**Verified.** Before replacing the file, every one of the 95 mappings and both
+`init` actions were resolved and compared with the old file: identical except
+the two tempo faders' unread placeholder value (1 → 0). `cargo test
+--workspace` (5 new in `curado-midi`), `cargo clippy … -D warnings`,
+`cargo fmt --check`, `bun run check` (174 tests, 3 new), `bun run build`,
+`bun run format:check`. Installed with `bun run desktop:install` (17.06 MiB,
+not launched; binary SHA-256 `d568bdee532c26b4…`). Not on the device: nothing a controller does should
+change, and that is what the comparison checked.
+
+**Limits.** Two pre-existing timing-sensitive tests failed under load and
+passed alone: `theme contract` (about 4–4.5 s against a 5 s timeout) and
+`tracking::tests` (helper processes). The core moved past `a1453d6`
+(`nu9ve-progress` fix for curado's encargo, the `nu9ve-music` README,
+`serde_json` 1.0.157); synced next as its own change.
+
+**Next.** Saved bindings in command ids (a migration of stored settings); the
+DDJ-SB lights as `onOff` once seen on the device; the keyboard panel reading
+the catalog.
+
 ## Command ids, the deck as an argument · 2026-12-07
 
 `src/lib/commands.ts` (ADR-045): curado's 73 action kinds as a

@@ -10,6 +10,7 @@
  * curado serves no engine methods, so no command has `run` or `mcp` yet: the catalog says what
  * exists, and `toAction` turns a command and its arguments into the action the app already sends.
  */
+import table from '../../crates/midi/commands.json';
 import { actionLabel } from './keyboard';
 import { tr } from './language';
 import type { Action } from './types';
@@ -30,92 +31,20 @@ interface Spec {
   writes?: boolean;
 }
 
-const spec = (
-  kind: string,
-  id: string,
-  group: Group,
-  target: Target,
-  extra: Omit<Spec, 'id' | 'group' | 'target'> = {},
-): [string, Spec] => [kind, { id, group, target, ...extra }];
-const V = { value: true };
-const C = { value: true, continuous: true };
-
-/** Every kind, once. The id on the right is forever: a new kind gets a new id, a gone one keeps its. */
-export const COMMAND_SPECS: ReadonlyMap<string, Spec> = new Map([
-  spec('toggle', 'deck.play_pause', 'deck', 'deck'),
-  spec('play', 'deck.play', 'deck', 'deck'),
-  spec('pause', 'deck.pause', 'deck', 'deck'),
-  spec('seek', 'deck.seek', 'deck', 'deck', V),
-  spec('nudge', 'deck.nudge', 'deck', 'deck', V),
-  spec('cue', 'deck.hot_cue', 'deck', 'deck', V),
-  spec('setCue', 'deck.save_hot_cue', 'deck', 'deck', { value: true, writes: true }),
-  spec('clearCue', 'deck.delete_hot_cue', 'deck', 'deck', { value: true, writes: true }),
-  spec('setLoopCue', 'deck.save_loop_cue', 'deck', 'deck', { value: true, writes: true }),
-  spec('sync', 'deck.sync', 'deck', 'deck', V),
-  spec('masterDeck', 'deck.make_master', 'deck', 'deck'),
-  spec('keyLock', 'deck.key_lock', 'deck', 'deck', V),
-  spec('keySync', 'deck.key_sync', 'deck', 'deck'),
-  spec('tempo', 'deck.tempo', 'deck', 'deck', C),
-  spec('rate', 'deck.speed', 'deck', 'deck', C),
-  spec('transpose', 'deck.transpose', 'deck', 'deck', V),
-  spec('transposeStep', 'deck.transpose_step', 'deck', 'deck', V),
-  spec('slip', 'deck.slip', 'deck', 'deck', V),
-  spec('reverse', 'deck.reverse', 'deck', 'deck', V),
-  spec('brake', 'deck.brake', 'deck', 'deck', V),
-  spec('beatJump', 'deck.beat_jump', 'deck', 'deck', V),
-  spec('quantize', 'deck.quantize', 'deck', 'deck', V),
-  spec('jog', 'deck.jog', 'deck', 'deck', C),
-  spec('jogTouch', 'deck.platter_touch', 'deck', 'deck', V),
-  spec('jogMove', 'deck.platter', 'deck', 'deck', C),
-  spec('jogBend', 'deck.tempo_bend', 'deck', 'deck', C),
-  spec('loop', 'loop.toggle', 'loop', 'deck'),
-  spec('loopIn', 'loop.set_in', 'loop', 'deck'),
-  spec('loopOut', 'loop.set_out', 'loop', 'deck'),
-  spec('autoLoop', 'loop.auto', 'loop', 'deck'),
-  spec('loopBeats', 'loop.beats', 'loop', 'deck', V),
-  spec('toggleLoopBeats', 'loop.toggle_beats', 'loop', 'deck', V),
-  spec('loopScale', 'loop.scale', 'loop', 'deck', V),
-  spec('roll', 'loop.roll', 'loop', 'deck', V),
-  spec('rollEnd', 'loop.roll_end', 'loop', 'deck'),
-  spec('saveLoop', 'loop.save_to_library', 'loop', 'deck', { writes: true }),
-  spec('gain', 'mixer.volume', 'mixer', 'deck', C),
-  spec('trim', 'mixer.trim', 'mixer', 'deck', C),
-  spec('high', 'mixer.eq_high', 'mixer', 'deck', C),
-  spec('mid', 'mixer.eq_mid', 'mixer', 'deck', C),
-  spec('low', 'mixer.eq_low', 'mixer', 'deck', C),
-  spec('filter', 'mixer.filter_lp', 'mixer', 'deck', C),
-  spec('highPass', 'mixer.filter_hp', 'mixer', 'deck', C),
-  spec('echo', 'mixer.echo', 'mixer', 'deck', C),
-  spec('echoBeats', 'mixer.echo_beats', 'mixer', 'deck', V),
-  spec('crossfader', 'mixer.crossfader', 'mixer', 'none', C),
-  spec('crossfaderCurve', 'mixer.crossfader_curve', 'mixer', 'none', V),
-  spec('master', 'mixer.master', 'mixer', 'none', C),
-  spec('autoGain', 'mixer.auto_gain', 'mixer', 'none', V),
-  spec('panic', 'mixer.mute_all', 'mixer', 'none'),
-  spec('channelCue', 'headphones.cue', 'headphones', 'deck', V),
-  spec('masterCue', 'headphones.master', 'headphones', 'none', V),
-  spec('cueMix', 'headphones.mix', 'headphones', 'none', C),
-  spec('cueLevel', 'headphones.level', 'headphones', 'none', C),
-  spec('color', 'fx.color', 'fx', 'deck', C),
-  spec('colorFx', 'fx.color_kind', 'fx', 'deck', V),
-  spec('colorParam', 'fx.color_param', 'fx', 'deck', C),
-  spec('releaseFx', 'fx.release', 'fx', 'deck', V),
-  spec('releaseEnd', 'fx.release_end', 'fx', 'deck'),
-  spec('beatFx', 'fx.beat_kind', 'fx', 'unit', V),
-  spec('beatFxOn', 'fx.beat_on', 'fx', 'unit', V),
-  spec('beatFxBeats', 'fx.beat_division', 'fx', 'unit', V),
-  spec('beatFxDepth', 'fx.beat_depth', 'fx', 'unit', C),
-  spec('beatFxBpm', 'fx.beat_tempo', 'fx', 'unit', V),
-  spec('trigger', 'sampler.trigger', 'sampler', 'sample'),
-  spec('sampler', 'sampler.level', 'sampler', 'none', C),
-  spec('bankMove', 'sampler.bank', 'sampler', 'none', V),
-  spec('toggleBoth', 'mix.play_pause', 'mix', 'none'),
-  spec('playBoth', 'mix.play', 'mix', 'none'),
-  spec('pauseBoth', 'mix.pause', 'mix', 'none'),
-  spec('cueBoth', 'mix.hot_cue', 'mix', 'none', V),
-  spec('listMove', 'library.move', 'library', 'none', V),
-  spec('listLoad', 'library.load', 'library', 'deck'),
-]);
+/**
+ * Every kind, once, from `crates/midi/commands.json`: the one table the catalog here and the
+ * preset reader in Rust share. The id is forever: a new kind gets a new id, a gone one keeps its.
+ */
+export const COMMAND_SPECS: ReadonlyMap<string, Spec> = new Map(
+  table.commands.map(({ kind, id, group, target, ...extra }) => {
+    const flags = extra as { value?: boolean; continuous?: boolean; writes?: boolean };
+    const s: Spec = { id, group: group as Group, target: target as Target };
+    if (flags.value || flags.continuous) s.value = true;
+    if (flags.continuous) s.continuous = true;
+    if (flags.writes) s.writes = true;
+    return [kind, s];
+  }),
+);
 
 const DECKS = ['a', 'b'] as const;
 const UNITS = ['a', 'b', 'master'] as const;
@@ -170,6 +99,21 @@ export function toAction(id: string, args: CommandArguments = {}): Action | null
   const value = s.value ? args.value : 0;
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   return { slot, kind: s.kind, value };
+}
+
+/**
+ * The action a controller mapping names (`nu9ve-controller-map-v1` §3): a command id and its
+ * argument. A continuous command takes its value from the control, so a mapping leaves it out;
+ * the Rust preset reader (`crates/midi/src/preset.rs`) follows the same rule.
+ */
+export function mappingAction(id: string, argument: CommandArguments = {}): Action | null {
+  const s = BY_ID.get(id);
+  if (!s) return null;
+  if (s.continuous) {
+    if (argument.value !== undefined) return null;
+    return toAction(id, { ...argument, value: 0 });
+  }
+  return toAction(id, argument);
 }
 
 function groupTitle(group: Group) {

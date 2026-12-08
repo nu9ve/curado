@@ -42,20 +42,22 @@ Anyone with the controller can do this from a terminal; nothing needs the app.
 {
   "profile": "pioneer-ddj-sb",
   "notes": ["The jog scale assumes 720 steps per turn."],
-  "init": [{ "slot": 0, "kind": "colorFx", "value": 6 }],
+  "init": [{ "action": "fx.color_kind", "argument": { "deck": "a", "value": 6 } }],
   "mappings": [
+    { "control": "deck-1-play-pause", "action": "deck.play_pause", "argument": { "deck": "a" } },
     {
       "control": "deck-1-tempo",
-      "action": { "slot": 0, "kind": "rate", "value": 1 },
-      "range": 0.1
+      "action": "deck.speed",
+      "argument": { "deck": "a" },
+      "range": [0.9, 1.1]
     }
   ]
 }
 ```
 
-- `control` is a stable ID from the hardware profile. Each mapping has an engine action (`Action::validate` in `crates/audio-engine`) or one of MIDI's own actions. `jog` scratches while the top is touched and bends the tempo otherwise. `listMove` and `listLoad` go to the interface. Unmapped IDs remain part of the hardware profile.
-- `scale` sets seconds of music per jog step (default 0.0025), rows per Browse step (1), or the part of 0–1 per step for an endless knob (1/128). `range` sets the tempo range around 1. `invert` reverses an absolute control.
-- `deadband` in a default mapping overrides the profile's calibration. The app uses its resolution-based default when both omit it. Saved bindings keep their own values and wire addresses, including rows saved before the profile migration.
+- `control` is a stable ID from the hardware profile. `action` is a command id from curado's catalog (`crates/midi/commands.json`, ADR-045) and `argument` says which deck (`a`, `b`), sample pad (1–8) or beat FX unit (`a`, `b`, `master`) and, where it matters, the value, as `nu9ve-controller-map-v1` §3 writes a mapping (ADR-046). A continuous command (a fader, a knob, the jog) leaves `value` out: the control supplies it. `crates/midi/src/preset.rs` reads each into the engine's `{slot, kind, value}` and refuses an unknown id or an argument that does not fit. `jog` scratches while the top is touched and bends the tempo otherwise. `listMove` and `listLoad` go to the interface. Unmapped IDs remain part of the hardware profile.
+- `scale` sets seconds of music per jog step (default 0.0025), rows per Browse step (1), or the part of 0–1 per step for an endless knob (1/128). `range` is the tempo's `[min, max]`, centred on 1. `invert` reverses an absolute control.
+- `deadband` in a default mapping overrides the profile's calibration. The app uses its resolution-based default when both omit it. Saved bindings keep their own values and wire addresses, including rows saved before the profile migration; they are still stored as `{slot, kind, value}`.
 - `init` selects mixer defaults, such as Filter for the knobs printed FILTER. It applies when there is audio output and the mode permits the action, once per engine generation for that connection.
 
 ## How detection decides
