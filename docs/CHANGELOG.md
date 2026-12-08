@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-08 · Tempo pickup from the suite
+
+A tempo fader that does not match the deck's tempo still waits until you
+reach it, now with the rule nu9ve/core shares with the other apps. The
+controller behaves as before. See ADR-047.
+
 ## 2026-12-07 · The DDJ-SB preset in command names
 
 The bundled DDJ-SB mapping now names each action by its stable command name,

@@ -159,7 +159,8 @@ The DDJ-SB tests use the CoreMIDI regression fixture from the pin.
 The MIDI worker applies preset initialization once per audio engine generation.
 Actions that need Mix mode wait until it is active.
 
-Absolute tempo controls use pickup on the MIDI worker. The engine publishes
+Absolute tempo controls use pickup on the MIDI worker (`Pickups` from
+`nu9ve-midi`, ADR-047). The engine publishes
 a lightweight rate and revision. Loading, tempo and sync commands advance
 the revision, and a queued MIDI fader action applies only against the
 revision it captured. Output or range changes invalidate the worker's

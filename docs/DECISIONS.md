@@ -1,5 +1,15 @@
 # Technical decisions
 
+## ADR-047 · Tempo pickup from the pinned nu9ve-midi — accepted (2026-12-08)
+
+curado's `crates/midi/src/pickup.rs` was the candidate the suite asked to test before moving it. nu9ve/core now has it as `Pickup` and `Pickups` in `nu9ve-midi` (`83c50a2`), so curado pins `d137ff2` and drops its copy.
+
+- **What moves to the crate.** The capture rule (cross the target or come within tolerance, then follow), `Pickups` keyed by control with its context (a different context starts that control over), the tolerance by bit depth (`default_tolerance`: 0.008 for 7 bits, 0.004 for 14) and the end-of-range rounding: a f32 tempo just past 0–1 counts as the end. `tempo_fader` no longer clamps the target by hand.
+- **What stays curado's.** `TempoContext` (deck generation, revision, range, slot, direction), when to forget (output, range, device and learning), the waiting flag in `MidiStatus`, and the engine's rejection of a stale MIDI tempo by revision.
+- **Unchanged behaviour.** The capture returns the clamped target and sends no tempo, as before: `tempo_fader` compares with `target.clamp(0., 1.)`. A non-finite position is now ignored, which curado never produced.
+- **Dependency.** The same pin brings `slug` to `nu9ve-fs`, which pins `unicode-normalization` `=0.1.26` (MIT or Apache-2.0, for NFC). curado does not call `slug`, but the crate builds it: `Cargo.lock` gains only that package; `tinyvec` was already there.
+- **Tested.** `crates/midi/tests/pickup.rs`: capture then follow, a new revision waits again, and a target rounding past the end. The crate's own tests run in the core. Not on the device: nothing a fader does should change.
+
 ## ADR-046 · The DDJ-SB preset names command ids — accepted (2026-12-07)
 
 ADR-045 gave every action a command id with the deck as an argument and left the DDJ-SB preset as its next step. `nu9ve-controller-map-v1` §3 writes a mapping as `{control, action: <catalog id>, argument}`, so the bundled preset now does.

@@ -7,8 +7,8 @@ use curado_audio::Action;
 use curado_midi::detect::{Detected, Explorer, Seen, Want};
 use curado_midi::input::{combine_cc14, normalize, Gate, Mode};
 use curado_midi::message::{Key, Kind, Message};
-use curado_midi::pickup::Pickup;
 use curado_midi::preset::{self, Preset, PresetAction};
+use curado_midi::{default_tolerance, Pickups};
 use midir::{Ignore, MidiInput, MidiInputConnection};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -249,7 +249,7 @@ pub struct Midi {
     /// The high half of each 14-bit control, waiting for its low half.
     msb: HashMap<(u8, u8), u16>,
     held_toggles: HashSet<Key>,
-    tempo_pickups: HashMap<Key, (TempoContext, Pickup)>,
+    tempo_pickups: Pickups<Key, TempoContext>,
     gates: HashMap<(u8, u8, u8), Gate>,
     /// Position of a relative encoder bound to a parameter with ends.
     positions: HashMap<(u8, u8, u8), f64>,
@@ -395,7 +395,7 @@ impl Midi {
             explorer: Explorer::default(),
             msb: HashMap::new(),
             held_toggles: HashSet::new(),
-            tempo_pickups: HashMap::new(),
+            tempo_pickups: Pickups::new(),
             gates: HashMap::new(),
             positions: HashMap::new(),
             touched: [false; 2],
@@ -662,7 +662,7 @@ impl Midi {
                         .is_some_and(|l| (b.channel, l) == (d.key.channel, d.key.number)));
             !(same || overlaps)
         });
-        self.tempo_pickups.remove(&d.key);
+        self.tempo_pickups.release(&d.key);
         state.tempo_pickup = [false; 2];
         state.bindings.push(Binding::learned(&device, &d, action));
         state.learning = None;
@@ -850,24 +850,15 @@ impl Midi {
             slot,
             invert: b.invert,
         };
-        let entry = self
-            .tempo_pickups
-            .entry(key)
-            .or_insert_with(|| (context, Pickup::default()));
-        if entry.0 != context {
-            *entry = (context, Pickup::default());
-        }
         let target = (rate - 1.) / (2. * range) + 0.5;
-        // A f32 tempo at a range endpoint can round just outside the f64 interval.
-        let target = if (-0.000001..=1.000001).contains(&target) {
-            target.clamp(0., 1.)
-        } else {
-            target
-        };
-        let tolerance = if bits == 14 { 0.004 } else { 0.008 };
-        let caught = entry.1.apply(position, target, tolerance);
+        // A new context (another deck generation, revision, range or direction) starts over, and
+        // a f32 tempo that rounds just outside 0–1 at a range end still counts as that end.
+        let caught =
+            self.tempo_pickups
+                .apply(key, context, position, target, default_tolerance(bits));
         state.tempo_pickup[slot] = caught.is_none();
-        if let Some(position) = caught.filter(|&position| position != target) {
+        // The capture itself returns the target, clamped to 0–1: the tempo does not move.
+        if let Some(position) = caught.filter(|&position| position != target.clamp(0., 1.)) {
             let value = 1. + (position * 2. - 1.) * range;
             let action = Action {
                 slot,

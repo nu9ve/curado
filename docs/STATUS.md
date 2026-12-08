@@ -1,5 +1,33 @@
 # curado status
 
+## nu9ve/core at `d137ff2`, tempo pickup from `nu9ve-midi` · 2026-12-08
+
+The pin moves from `0ef9e1f` to `d137ff2`; the paths are the same. Within
+them: `Pickup`/`Pickups` in `nu9ve-midi`, `argument` as text or object in its
+map reader (curado reads its preset itself, so nothing changes), `slug` in
+`nu9ve-fs`, jiu's icons in `brand/` and documentation in the contracts.
+`crates/midi/src/pickup.rs` is gone; `tempo_fader` uses `Pickups` and
+`default_tolerance` (ADR-047). `Cargo.lock` gains only `unicode-normalization`
+0.1.26, through `nu9ve-fs`.
+
+**Verified.** `bun run core:check` (current), `cargo test --workspace` (266
+passed, 3 new in `crates/midi/tests/pickup.rs`; 263 before the change, also
+green right after the re-pin), `cargo clippy --workspace --all-targets -- -D
+warnings`, `cargo fmt --all -- --check`, `bun run build`, `bun run
+format:check`. Installed with `bun run desktop:install` (17.06 MiB, signed
+and verified, not launched; binary SHA-256 `192411c4afca58df…`).
+`bun run check`: one test failed once right after the Rust
+suite ran, unnamed in that output, and 174 of 174 passed in the two runs
+after; most likely the known timing-sensitive `theme contract`.
+
+**Not verified on the device.** Tempo pickup on the DDJ-SB (still part of its
+hardware checklist).
+
+**Next in the alignment with the core.** `nu9ve-notify` (feature `macos`) in
+place of the generic part of `notify.rs` and all of `notify_macos.rs`; the
+core's stems worker with `separate_worker` in place of `separate.py` (needs a
+real separation); the NSIS kit with `NU_` → `NU9VE_`, on the Windows PC.
+
 ## nu9ve/core re-pinned at `0ef9e1f` · 2026-12-07
 
 Three core commits after `a1453d6` touch curado's paths: `nu9ve-progress`
