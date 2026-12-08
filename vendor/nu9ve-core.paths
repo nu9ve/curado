@@ -26,3 +26,5 @@ scripts/nu9ve_sign.py
 contracts/nu9ve-commands-v1.md
 data/commands-examples-v1.json
 scripts/commands-examples.py
+rust/nu9ve-notify
+data/notify-vectors-v1.json
