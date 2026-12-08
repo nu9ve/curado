@@ -8,10 +8,15 @@
 //! pads that duplicate it go away and others take their place.
 
 use crate::preset::{commands, resolve, Argument, PresetAction};
+use nu9ve_midi::map::{Argument as MapArgument, DeviceMap, MapFile, Mapping};
 use nu9ve_midi::profile::{Profile, NOVATION_LAUNCHPAD_PRO_V2};
 use nu9ve_midi::Color;
 use serde::Deserialize;
+use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// An argument object, as a map file writes it.
+pub type Object = serde_json::Map<String, Value>;
 
 /// What a controller can bring to a set-up. A grid page or pad can depend on it.
 pub const CAPABILITIES: [&str; 1] = ["mixer"];
@@ -75,8 +80,9 @@ pub struct Step {
 struct Entry {
     control: String,
     action: String,
+    /// Kept as written: the agent's map carries it, compared by canonical JSON.
     #[serde(default)]
-    argument: Argument,
+    argument: Object,
     color: String,
     /// The color while the pad only offers its action (dim), when it is not `color`: an empty
     /// hot cue dim white, a saved one bright pink.
@@ -261,6 +267,9 @@ struct GridFile {
 #[derive(Clone, Debug, PartialEq)]
 pub struct GridMapping {
     pub control: String,
+    /// The catalog id and argument as the file writes them: what the agent's map routes.
+    pub id: String,
+    pub argument: Object,
     pub action: PresetAction,
     pub color: Color,
     /// The dim color when it differs from `color`.
@@ -351,7 +360,10 @@ impl GridPreset {
             known(&entry.control)?;
             entry.condition.validate()?;
             let continuous = commands.get(&entry.action).is_some_and(|c| c.continuous);
-            let mut action = read(&entry.action, &entry.argument)?;
+            let argument: Argument =
+                serde_json::from_value(serde_json::Value::Object(entry.argument.clone()))
+                    .map_err(|e| format!("{}: {e}", entry.control))?;
+            let mut action = read(&entry.action, &argument)?;
             match (continuous, entry.position) {
                 (true, Some(p)) if (0. ..=1.).contains(&p) => action.value = p,
                 (false, None) => {}
@@ -409,6 +421,8 @@ impl GridPreset {
             let click = layer(&entry.click)?;
             Ok(GridMapping {
                 control: entry.control,
+                id: entry.action,
+                argument: entry.argument,
                 action,
                 color: color(&entry.color)?,
                 idle: entry.idle.as_deref().map(color).transpose()?,
@@ -536,6 +550,162 @@ impl GridPreset {
         control: &str,
     ) -> Option<&'a GridMapping> {
         self.layer(page, provided).find(|m| m.control == control)
+    }
+}
+
+/// The catalog ids of the modifiers, momentary actions of curado's own (docs/MIDI.md, ADR-051).
+pub const SHIFT_ACTION: &str = "grid.shift";
+pub const DELETE_ACTION: &str = "grid.delete";
+pub const CLICK_ACTION: &str = "grid.click";
+/// `surface.page.<id>` goes to that page (nu9ve-surface-v1 §11).
+pub const PAGE_PREFIX: &str = "surface.page.";
+/// The person's copy of the grid, per profile, next to the agent's maps: `controllers/<profile|_>/`.
+/// Its name is not an app's, so the agent and nüün leave it alone (§6 reads `<app>.json` only).
+pub const SOURCE_FILE: &str = "curado.grid.json";
+/// The plain map the agent reads (§6), written by curado for the page shown.
+pub const MAP_FILE: &str = "curado.json";
+
+/// One routed mapping of the plain map: what a control sends to curado through the agent.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Routed {
+    pub control: String,
+    pub action: String,
+    /// `None` when the argument is empty.
+    pub argument: Option<Object>,
+    /// Set only where two controls of the page share an action and argument but not a color: the
+    /// agent keys a state by action and argument, so only a mapping's color tells them apart.
+    pub color: Option<Color>,
+}
+
+impl GridPreset {
+    /// A grid file written by the person (or the bundled one): its profile must be one curado knows.
+    pub fn read(text: &str) -> Result<Self, String> {
+        #[derive(Deserialize)]
+        struct Head {
+            profile: String,
+        }
+        let head: Head = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let profile = BUNDLED
+            .iter()
+            .map(|(profile, _)| *profile)
+            .find(|p| Profile::from_json(p).is_ok_and(|p| p.id == head.profile))
+            .ok_or_else(|| format!("unknown profile {}", head.profile))?;
+        Self::from_json(profile, text)
+    }
+
+    /// The bundled file this preset came from, for a person who wants their own copy.
+    pub fn bundled_text(&self) -> Option<&'static str> {
+        BUNDLED
+            .iter()
+            .find(|(p, _)| Profile::from_json(p).is_ok_and(|p| p.id == self.profile.id))
+            .map(|(_, text)| *text)
+    }
+
+    /// What every control of the page shown sends through the agent: the page's pads with their
+    /// position in the argument (so each pad of a column has its own state), the modifiers as
+    /// momentary actions and the page buttons as `surface.page.<id>` of the pages shown.
+    pub fn routed(&self, page: Option<usize>, provided: &BTreeSet<String>) -> Vec<Routed> {
+        let mut out: Vec<(Routed, Color)> = Vec::new();
+        for m in self.layer(page, provided) {
+            let mut argument = m.argument.clone();
+            if let Some(p) = m.position {
+                argument.insert("position".into(), json!(p));
+            }
+            out.push((
+                Routed {
+                    control: m.control.clone(),
+                    action: m.id.clone(),
+                    argument: (!argument.is_empty()).then_some(argument),
+                    color: None,
+                },
+                m.color,
+            ));
+        }
+        let plain = |control: &str, action: &str| Routed {
+            control: control.into(),
+            action: action.into(),
+            argument: None,
+            color: None,
+        };
+        for (control, action) in [(&self.shift, SHIFT_ACTION), (&self.delete, DELETE_ACTION)]
+            .into_iter()
+            .chain(self.click.as_ref().map(|c| (c, CLICK_ACTION)))
+        {
+            out.push((plain(control, action), Color::White));
+        }
+        for (button, index) in self.page_controls.iter().zip(self.visible_pages(provided)) {
+            let p = &self.pages[index];
+            out.push((plain(button, &format!("{PAGE_PREFIX}{}", p.id)), p.color));
+        }
+        // serde_json's map keeps its keys sorted, so the text is canonical (nu9ve-json-v1).
+        let key = |r: &Routed| {
+            (
+                r.action.clone(),
+                r.argument
+                    .as_ref()
+                    .map(|a| Value::Object(a.clone()).to_string()),
+            )
+        };
+        let mut colors: BTreeMap<_, BTreeSet<&'static str>> = BTreeMap::new();
+        for (r, c) in &out {
+            colors.entry(key(r)).or_default().insert(c.name());
+        }
+        out.iter()
+            .map(|(r, c)| Routed {
+                color: (colors[&key(r)].len() > 1).then_some(*c),
+                ..r.clone()
+            })
+            .collect()
+    }
+
+    /// The plain map of nu9ve-surface-v1 §6 for the page shown, as the agent reads it. Until the
+    /// agent carries pages (§11, §10.5), curado writes it again when the page changes.
+    pub fn device_map(&self, page: Option<usize>, provided: &BTreeSet<String>) -> DeviceMap {
+        let mappings = self
+            .routed(page, provided)
+            .into_iter()
+            .map(|r| Mapping {
+                control: Some(r.control),
+                key: None,
+                action: r.action,
+                argument: r.argument.map(MapArgument::Object),
+                color: r.color,
+            })
+            .collect();
+        DeviceMap {
+            matches: self.profile.ports.first().cloned().unwrap_or_default(),
+            profile: Some(self.profile.id.clone()),
+            mappings,
+            zones: Vec::new(),
+            modes: None,
+        }
+    }
+
+    /// The whole map file (§6) for the page shown.
+    pub fn map_file(&self, page: Option<usize>, provided: &BTreeSet<String>) -> Value {
+        json!({
+            "schemaVersion": MapFile::VERSION,
+            "enabled": true,
+            "devices": [self.device_map(page, provided)],
+        })
+    }
+
+    /// Every action the agent may send curado for this grid, on any page and set-up: what a
+    /// pad does without a modifier, the modifiers and the pages. Layers stay curado's: the agent
+    /// sends the pad's own action and curado reads the layer by the control.
+    pub fn catalog(&self) -> Vec<String> {
+        let mut ids: BTreeSet<String> = self
+            .mappings
+            .iter()
+            .chain(self.pages.iter().flat_map(|p| &p.mappings))
+            .map(|m| m.id.clone())
+            .collect();
+        ids.extend([SHIFT_ACTION, DELETE_ACTION].map(String::from));
+        if self.click.is_some() {
+            ids.insert(CLICK_ACTION.into());
+        }
+        ids.extend(self.pages.iter().map(|p| format!("{PAGE_PREFIX}{}", p.id)));
+        ids.into_iter().collect()
     }
 }
 
@@ -700,6 +870,17 @@ mod tests {
             assert_eq!(top.show, Show::Bar);
         }
         let eq = layer_map(&lp, page("eq"), &alone);
+        // Bands run low to high, left to right, on each half.
+        for (col, kind) in [(1, "low"), (2, "mid"), (3, "high"), (5, "low"), (7, "high")] {
+            assert_eq!(
+                eq[format!("pad-4-{col}").as_str()].action.kind,
+                kind,
+                "{col}"
+            );
+        }
+        let deck = layer_map(&lp, page("deck"), &alone);
+        assert_eq!(deck["pad-5-1"].action.kind, "low");
+        assert_eq!(deck["pad-5-3"].action.kind, "high");
         // Kills are single pads at the bottom of their band.
         assert_eq!(eq["pad-1-4"].action.kind, "high");
         assert_eq!(
@@ -721,6 +902,85 @@ mod tests {
         assert_eq!(
             (mix["top-5"].action.value, mix["top-6"].action.value),
             (0., 1.)
+        );
+    }
+
+    #[test]
+    fn the_page_shown_becomes_a_plain_map_the_agent_reads() {
+        let lp = launchpad();
+        let alone = provided(&[]);
+        let mixer = provided(&["mixer"]);
+        let page = |p: &BTreeSet<String>, id: &str| {
+            lp.visible_pages(p)
+                .into_iter()
+                .find(|&i| lp.pages[i].id == id)
+        };
+        let deck = lp.routed(page(&alone, "deck"), &alone);
+        let at = |r: &[Routed], c: &str| r.iter().find(|x| x.control == c).cloned().unwrap();
+        // A pad keeps the file's own action and argument; a pad with a position carries it.
+        let cue = at(&deck, "pad-1-1");
+        assert_eq!(cue.action, "deck.hot_cue");
+        assert_eq!(
+            Value::Object(cue.argument.clone().unwrap()),
+            json!({"deck": "a", "value": 0})
+        );
+        assert_eq!(
+            Value::Object(at(&deck, "pad-5-1").argument.unwrap()),
+            json!({"deck": "a", "position": 0.0})
+        );
+        // Modifiers and page buttons are actions too, one per page shown.
+        assert_eq!(at(&deck, "left-1").action, SHIFT_ACTION);
+        assert_eq!(at(&deck, "left-2").action, CLICK_ACTION);
+        assert_eq!(at(&deck, "left-4").action, DELETE_ACTION);
+        assert_eq!(at(&deck, "right-1").action, "surface.page.deck");
+        assert_eq!(at(&deck, "right-5").action, "surface.page.sampler");
+        assert!(deck.iter().all(|r| r.control != "right-6"));
+        // Hot cue 1 of A is a pink pad and the white CUE pad: only those two carry a color.
+        assert_eq!(cue.color, Some(Color::Pink));
+        assert_eq!(at(&deck, "pad-8-2").color, Some(Color::White));
+        assert_eq!(at(&deck, "pad-2-4").color, None);
+        // A column of pads is one state per pad.
+        let mix = lp.routed(page(&alone, "mix"), &alone);
+        let column: BTreeSet<String> = (1..=8)
+            .map(|row| {
+                Value::Object(at(&mix, &format!("pad-{row}-1")).argument.unwrap()).to_string()
+            })
+            .collect();
+        assert_eq!(column.len(), 8);
+        // With a mixer the right column names the pages shown then.
+        let pads = lp.routed(page(&mixer, "pads"), &mixer);
+        assert_eq!(at(&pads, "right-1").action, "surface.page.pads");
+        assert_eq!(at(&pads, "bottom-1").action, "fx.beat_on");
+        // The file reads back as a map of nu9ve-controller-map-v1 §3.
+        let file = lp.map_file(page(&alone, "deck"), &alone);
+        let read = MapFile::from_json(&file.to_string()).unwrap();
+        let device = read.device("Launchpad Pro Standalone Port").unwrap();
+        assert_eq!(device.profile.as_deref(), Some("novation-launchpad-pro"));
+        assert_eq!(device.mappings.len(), deck.len());
+    }
+
+    #[test]
+    fn the_catalog_has_every_page_and_the_person_s_copy_reads_like_the_bundled_one() {
+        let lp = launchpad();
+        let catalog = lp.catalog();
+        for id in [
+            "deck.hot_cue",
+            "mixer.crossfader",
+            "fx.beat_on",
+            SHIFT_ACTION,
+            CLICK_ACTION,
+            "surface.page.mix",
+            "surface.page.pads",
+        ] {
+            assert!(catalog.iter().any(|c| c == id), "{id}");
+        }
+        // Layers are curado's: the agent never sends them.
+        assert!(!catalog.iter().any(|c| c == "deck.save_loop_cue"));
+        let text = lp.bundled_text().unwrap();
+        let copy = GridPreset::read(text).unwrap();
+        assert_eq!(copy.pages.len(), lp.pages.len());
+        assert!(
+            GridPreset::read(&text.replacen("novation-launchpad-pro", "akai-apc40", 1)).is_err()
         );
     }
 

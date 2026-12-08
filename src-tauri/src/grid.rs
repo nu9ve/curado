@@ -13,7 +13,9 @@ use curado_midi::{ActionState, Color, Light, LightBoard};
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{atomic::Ordering::Acquire, Arc};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU8, Ordering::Acquire, Ordering::Release};
+use std::sync::{Arc, Mutex};
 
 /// How often curado looks for the grid, or notices it gone.
 const SCAN_MS: u64 = 2000;
@@ -135,6 +137,14 @@ pub struct GridStatus {
     pub delete: Option<String>,
     pub click: Option<String>,
     pub page_controls: Vec<String>,
+    /// Who draws the Launchpad: curado itself, the nu9ve agent, or nobody for now.
+    pub owner: Owner,
+    /// The agent's version, while it has the Launchpad open for curado.
+    pub agent: Option<String>,
+    /// The person's grid file in use; none means curado's own.
+    pub source: Option<String>,
+    /// Where the person's grid file goes, next to the agent's maps.
+    pub map_folder: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -451,13 +461,88 @@ pub fn stepped(step: grid::Step, position: f64, now: Option<f32>) -> f64 {
     (now + by).clamp(0., 1.)
 }
 
-pub struct Grid {
-    preset: Option<GridPreset>,
-    queue: Arc<ArrayQueue<Raw>>,
+/// Who draws the grid now (nu9ve-surface-v1 §7.1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Owner {
+    /// The grid is off in curado's settings.
+    #[default]
+    Off,
+    /// No agent: curado opens the Launchpad itself.
+    Direct,
+    /// The nu9ve agent owns the Launchpad and sends curado its actions.
+    Agent,
+    /// The agent went away; for up to 2 s nobody draws, then direct mode.
+    Waiting,
+}
+
+const DIRECT: u8 = 0;
+const AGENT: u8 = 1;
+const WAITING: u8 = 2;
+
+/// The device's own ports, open only in direct mode. Shared with the agent client's callback,
+/// which lets go of them before it connects (§7.1, taking the device over).
+#[derive(Default)]
+struct Ports {
     input: Option<MidiInputConnection<()>>,
     output: Option<MidiOutputConnection>,
     board: Option<LightBoard>,
     port: Option<String>,
+}
+
+impl Ports {
+    /// Everything curado lit goes dark; nothing is left for a later blackout.
+    fn blackout(&mut self) {
+        if let (Some(board), Some(output)) = (&mut self.board, &mut self.output) {
+            for message in board.blackout() {
+                let _ = output.send(&message);
+            }
+        }
+        self.board = None;
+    }
+
+    fn close(&mut self) {
+        self.blackout();
+        self.input = None;
+        self.output = None;
+        self.port = None;
+    }
+}
+
+/// The connection to the nu9ve agent (`nu9ve-surface/1`).
+#[cfg(unix)]
+struct Surface {
+    client: nu9ve_surface::Client,
+    actions: Arc<ArrayQueue<nu9ve_surface::Action>>,
+    mode: Arc<AtomicU8>,
+}
+
+/// `controllers/<profile|_>` of nu9ve-surface-v1 §6: `NU9VE_CONTROLLERS_DIR` (absolute only),
+/// else next to the agent's folder. curado does not run with a profile of the person yet, so `_`.
+pub fn controllers_dir() -> Option<PathBuf> {
+    let root = match std::env::var_os("NU9VE_CONTROLLERS_DIR") {
+        Some(over) => Some(PathBuf::from(over)).filter(|p| p.is_absolute())?,
+        #[cfg(unix)]
+        None => nu9ve_surface::agent_folder()?.parent()?.join("controllers"),
+        #[cfg(not(unix))]
+        None => return None,
+    };
+    Some(root.join(PROFILE_FOLDER))
+}
+
+/// The profile folder: `_` until curado adopts nu9ve-profile-v1.
+const PROFILE_FOLDER: &str = "_";
+/// A grid file larger than this is not read.
+const MAX_SOURCE: u64 = 1024 * 1024;
+
+pub struct Grid {
+    preset: Option<GridPreset>,
+    /// The person's `curado.grid.json` in use, when it reads; else the bundled grid.
+    source: Option<PathBuf>,
+    source_stamp: Option<std::time::SystemTime>,
+    controllers: Option<PathBuf>,
+    queue: Arc<ArrayQueue<Raw>>,
+    ports: Arc<Mutex<Ports>>,
     enabled: bool,
     page: Option<usize>,
     provided: BTreeSet<String>,
@@ -468,17 +553,24 @@ pub struct Grid {
     error: Option<String>,
     /// The preset's `init` that holds with what is connected, sent to each new engine.
     init: Vec<PresetInit>,
+    #[cfg(unix)]
+    surface: Option<Surface>,
+    /// The map file last written, and what it routes.
+    written: Option<String>,
+    routed: Vec<grid::Routed>,
+    map_dirty: bool,
+    owner_seen: Owner,
 }
 
 impl Grid {
     pub fn new(enabled: bool) -> Self {
-        Self {
+        let mut grid = Self {
             preset: grid::bundled().into_iter().next(),
+            source: None,
+            source_stamp: None,
+            controllers: controllers_dir(),
             queue: Arc::new(ArrayQueue::new(256)),
-            input: None,
-            output: None,
-            board: None,
-            port: None,
+            ports: Arc::default(),
             enabled,
             page: None,
             provided: BTreeSet::new(),
@@ -488,7 +580,57 @@ impl Grid {
             next_paint: 0,
             error: None,
             init: Vec::new(),
+            #[cfg(unix)]
+            surface: None,
+            written: None,
+            routed: Vec::new(),
+            map_dirty: true,
+            owner_seen: Owner::Off,
+        };
+        grid.load_source();
+        grid.follow_pages();
+        grid
+    }
+
+    /// Who draws the grid now.
+    pub fn owner(&self) -> Owner {
+        if !self.enabled {
+            return Owner::Off;
         }
+        #[cfg(unix)]
+        if let Some(s) = &self.surface {
+            return match s.mode.load(Acquire) {
+                AGENT => Owner::Agent,
+                WAITING => Owner::Waiting,
+                _ => Owner::Direct,
+            };
+        }
+        Owner::Direct
+    }
+
+    /// The agent has the Launchpad open for curado, and its version when connected.
+    fn agent(&self) -> (bool, Option<String>, bool) {
+        #[cfg(unix)]
+        if let Some(s) = &self.surface {
+            return s.client.session(|s| {
+                (
+                    !s.devices().is_empty(),
+                    s.agent().map(str::to_owned),
+                    s.object_arguments(),
+                )
+            });
+        }
+        (false, None, false)
+    }
+
+    fn agent_port(&self) -> Option<String> {
+        #[cfg(unix)]
+        if let Some(s) = &self.surface {
+            return s
+                .client
+                .session(|s| s.devices().first().map(|d| d.port.clone()));
+        }
+        None
     }
 
     pub fn status(&self) -> GridStatus {
@@ -506,9 +648,23 @@ impl Grid {
                     .collect()
             })
             .unwrap_or_default();
+        let owner = self.owner();
+        let (open, agent, objects) = self.agent();
+        let port = match owner {
+            Owner::Agent => self.agent_port(),
+            Owner::Direct => self.ports.lock().unwrap().port.clone(),
+            _ => None,
+        };
+        // An agent before 0.6.1 does not route object arguments: every pad stays dark.
+        let error = match (owner, &agent) {
+            (Owner::Agent, Some(version)) if !objects => Some(format!(
+                "El agente nu9ve {version} no enruta los pads de curado: hace falta 0.6.1 o después."
+            )),
+            _ => self.error.clone(),
+        };
         GridStatus {
             enabled: self.enabled,
-            port: self.port.clone(),
+            port,
             name: self
                 .preset
                 .as_ref()
@@ -519,7 +675,7 @@ impl Grid {
                 .map(|p| p.id.clone()),
             pages,
             mixer: self.provided.contains("mixer"),
-            error: self.error.clone(),
+            error,
             pads: self
                 .preset
                 .as_ref()
@@ -534,38 +690,74 @@ impl Grid {
                 .as_ref()
                 .map(|p| p.page_controls.clone())
                 .unwrap_or_default(),
+            owner,
+            agent: agent.filter(|_| open || owner == Owner::Agent),
+            source: self.source.as_ref().map(|p| p.display().to_string()),
+            map_folder: self.controllers.as_ref().map(|p| p.display().to_string()),
         }
     }
 
-    /// On by default. Off lets another program (the nu9ve agent) have the Launchpad.
+    /// Writes the bundled grid as the person's `curado.grid.json`, never over one that exists. The
+    /// next scan reads it.
+    pub fn copy_source(&mut self) -> Result<String, String> {
+        let dir = self
+            .controllers
+            .clone()
+            .ok_or("No hay carpeta de mapas de la suite en este sistema.")?;
+        let path = dir.join(grid::SOURCE_FILE);
+        if path.exists() {
+            return Err(format!("Ya existe {}.", path.display()));
+        }
+        let text = grid::bundled()
+            .into_iter()
+            .next()
+            .and_then(|p| p.bundled_text())
+            .ok_or("Sin rejilla")?;
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        nu9ve_fs::atomic_write_with(&path, text.as_bytes(), nu9ve_fs::SyncMode::Plain)
+            .map_err(|e| e.to_string())?;
+        self.next_scan = 0;
+        Ok(path.display().to_string())
+    }
+
+    /// curado came to the front: with the agent, its page goes to curado (nu9ve-surface-v1 §5).
+    pub fn focus(&self) {
+        #[cfg(unix)]
+        if let Some(s) = &self.surface {
+            s.client.focus();
+        }
+    }
+
+    /// On by default. Off, curado leaves the Launchpad and the agent alone.
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
         if !enabled {
-            self.close();
+            self.leave_agent();
+            self.ports.lock().unwrap().close();
+            self.reset_hands();
         }
         self.next_scan = 0;
     }
 
-    /// curado is quitting: the pads go dark and the ports close, so the device is not left lit.
-    /// The blackout is the last message (nu9ve-surface-v1 §7.1). CoreMIDI sends after the call
-    /// returns, so the ports stay open a moment for it to leave before they close.
+    /// curado is quitting (§7.1, leaving in order). With the agent: every action off, a moment
+    /// for the agent to draw it, then `bye`. In direct mode the blackout is the last message;
+    /// CoreMIDI sends after the call returns, so the ports stay open a moment before they close.
     pub fn shutdown(&mut self) {
         self.enabled = false;
-        if self.output.is_some() {
-            self.close_after(SHUTDOWN_DRAIN);
+        self.leave_agent();
+        let mut ports = self.ports.lock().unwrap();
+        if ports.output.is_some() {
+            ports.blackout();
+            std::thread::sleep(SHUTDOWN_DRAIN);
         }
-        self.close();
+        ports.close();
     }
 
-    fn close_after(&mut self, drain: std::time::Duration) {
-        if let (Some(board), Some(output)) = (&mut self.board, &mut self.output) {
-            for message in board.blackout() {
-                let _ = output.send(&message);
-            }
+    fn leave_agent(&mut self) {
+        #[cfg(unix)]
+        if let Some(s) = self.surface.take() {
+            s.client.leave(nu9ve_surface::LEAVE_DELAY);
         }
-        // Nothing is left for `close` to darken.
-        self.board = None;
-        std::thread::sleep(drain);
     }
 
     /// The capabilities of what else is connected: the DDJ-SB brings a mixer.
@@ -578,6 +770,48 @@ impl Grid {
         self.follow_pages();
         self.reset_init();
         self.next_paint = 0;
+    }
+
+    /// Reads the person's grid file when it appears, changes or goes away. A file that does not
+    /// read leaves the bundled grid and says why. True when the grid changed.
+    fn load_source(&mut self) -> bool {
+        let Some(path) = self.controllers.as_ref().map(|d| d.join(grid::SOURCE_FILE)) else {
+            return false;
+        };
+        let meta = std::fs::metadata(&path).ok().filter(|m| m.is_file());
+        let stamp = meta.as_ref().and_then(|m| m.modified().ok());
+        if stamp == self.source_stamp {
+            return false;
+        }
+        self.source_stamp = stamp;
+        let read = match meta {
+            None => None,
+            Some(m) if m.len() > MAX_SOURCE => Some(Err("es demasiado grande".to_string())),
+            Some(_) => Some(
+                std::fs::read_to_string(&path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| GridPreset::read(&t)),
+            ),
+        };
+        let (preset, source) = match read {
+            Some(Ok(preset)) => {
+                self.error = None;
+                (Some(preset), Some(path))
+            }
+            Some(Err(e)) => {
+                self.error = Some(format!(
+                    "{}: {e}. Uso la rejilla de curado.",
+                    path.display()
+                ));
+                (grid::bundled().into_iter().next(), None)
+            }
+            None => (grid::bundled().into_iter().next(), None),
+        };
+        self.preset = preset;
+        self.source = source;
+        self.page = None;
+        self.map_dirty = true;
+        true
     }
 
     fn reset_init(&mut self) {
@@ -611,21 +845,79 @@ impl Grid {
         if !self.page.is_some_and(|p| visible.contains(&p)) {
             self.page = visible.first().copied();
         }
+        self.map_dirty = true;
     }
 
-    fn close(&mut self) {
-        if let (Some(board), Some(output)) = (&mut self.board, &mut self.output) {
-            for message in board.blackout() {
-                let _ = output.send(&message);
-            }
+    /// Connects to the agent when curado has a grid to offer; the client then says who owns it.
+    #[cfg(unix)]
+    fn ensure_surface(&mut self) {
+        use nu9ve_surface::{Client, Config, Event, Mode, Notice, Session};
+        if self.surface.is_some() || !self.enabled || self.controllers.is_none() {
+            return;
         }
-        self.input = None;
-        self.output = None;
-        self.board = None;
-        self.port = None;
-        self.mods = Mods::NONE;
-        self.held.clear();
-        while self.queue.pop().is_some() {}
+        let (Some(preset), Some(folder)) = (&self.preset, nu9ve_surface::agent_folder()) else {
+            return;
+        };
+        let items = catalog(preset);
+        // The map is there before `hello`, so the agent opens the Launchpad for curado (§8).
+        self.write_map();
+        let ports = self.ports.clone();
+        let mode = Arc::new(AtomicU8::new(DIRECT));
+        let actions = Arc::new(ArrayQueue::new(256));
+        let (m, queue) = (mode.clone(), actions.clone());
+        let client = Client::start(
+            Config::new(&folder),
+            Session::new("curado", None, items),
+            move |notice| match notice {
+                // Before connecting: curado lets go of the Launchpad here, so the agent never
+                // draws on a device curado still draws (§7.1).
+                Notice::Mode(Mode::Agent) => {
+                    ports.lock().unwrap().close();
+                    m.store(AGENT, Release);
+                }
+                Notice::Mode(Mode::Waiting) => m.store(WAITING, Release),
+                Notice::Mode(Mode::Direct) => m.store(DIRECT, Release),
+                Notice::Event(Event::Action(action)) => {
+                    let _ = queue.push(action);
+                }
+                Notice::Event(_) => {}
+            },
+        );
+        self.surface = Some(Surface {
+            client,
+            actions,
+            mode,
+        });
+    }
+
+    /// Writes the plain map of the page shown where the agent reads it (§6, §11), when it changed.
+    fn write_map(&mut self) {
+        self.map_dirty = false;
+        let (Some(preset), Some(dir)) = (&self.preset, &self.controllers) else {
+            return;
+        };
+        self.routed = preset.routed(self.page, &self.provided);
+        let Ok(text) = serde_json::to_string_pretty(&preset.map_file(self.page, &self.provided))
+        else {
+            return;
+        };
+        if self.written.as_deref() == Some(text.as_str()) {
+            return;
+        }
+        let result = std::fs::create_dir_all(dir)
+            .map_err(|e| e.to_string())
+            .and_then(|()| {
+                nu9ve_fs::atomic_write_with(
+                    &dir.join(grid::MAP_FILE),
+                    text.as_bytes(),
+                    nu9ve_fs::SyncMode::Plain,
+                )
+                .map_err(|e| e.to_string())
+            });
+        match result {
+            Ok(()) => self.written = Some(text),
+            Err(e) => self.error = Some(format!("No pude escribir el mapa de curado: {e}")),
+        }
     }
 
     fn scan(&mut self) {
@@ -640,9 +932,11 @@ impl Grid {
             .iter()
             .filter_map(|p| input.port_name(p).ok())
             .collect();
-        if let Some(port) = self.port.clone() {
+        let open = self.ports.lock().unwrap().port.clone();
+        if let Some(port) = open {
             if !names.contains(&port) {
-                self.close();
+                self.ports.lock().unwrap().close();
+                self.reset_hands();
                 self.error = Some(format!("{port} se desconectó."));
             }
             return;
@@ -651,7 +945,7 @@ impl Grid {
             return;
         };
         if let Err(e) = self.open(input, &name) {
-            self.close();
+            self.ports.lock().unwrap().close();
             self.error = Some(e);
         }
     }
@@ -697,10 +991,13 @@ impl Grid {
         for message in board.forget() {
             output.send(&message).map_err(|e| e.to_string())?;
         }
-        self.input = Some(input);
-        self.output = Some(output);
-        self.board = Some(board);
-        self.port = Some(name.to_string());
+        while self.queue.pop().is_some() {}
+        *self.ports.lock().unwrap() = Ports {
+            input: Some(input),
+            output: Some(output),
+            board: Some(board),
+            port: Some(name.to_string()),
+        };
         self.error = None;
         self.follow_pages();
         self.reset_init();
@@ -708,47 +1005,105 @@ impl Grid {
         Ok(())
     }
 
-    /// Reads presses, sends actions and repaints. `local` takes what belongs to the interface.
+    /// Reads presses (from the ports, or from the agent), sends actions and repaints. `local`
+    /// takes what belongs to the interface.
     pub fn tick(&mut self, now: u64, app: &AppState, local: &dyn Fn(usize, &'static str, f64)) {
         if now >= self.next_scan {
             self.next_scan = now + SCAN_MS;
+            if self.load_source() {
+                self.release_all(app);
+                self.follow_pages();
+                self.reset_init();
+                #[cfg(unix)]
+                if let (Some(s), Some(p)) = (&self.surface, &self.preset) {
+                    s.client.set_catalog(catalog(p));
+                }
+            }
             if self.enabled {
-                self.scan();
+                #[cfg(unix)]
+                self.ensure_surface();
+                if self.owner() == Owner::Direct {
+                    self.scan();
+                }
             }
         }
-        if self.input.is_none() {
-            return;
+        let owner = self.owner();
+        if owner != self.owner_seen {
+            // The device changed hands: nothing stays held across it.
+            self.release_all(app);
+            self.owner_seen = owner;
+            self.next_paint = 0;
         }
-        self.apply_init(app);
+        #[cfg(unix)]
+        if self.map_dirty && self.surface.is_some() {
+            self.write_map();
+        }
         let mut pressed = false;
-        for _ in 0..64 {
-            let Some(raw) = self.queue.pop() else { break };
-            let Some(message) = Message::parse(&[raw.status, raw.number, raw.value]) else {
-                continue;
-            };
-            if matches!(message.key.kind, Kind::Note | Kind::Cc) {
-                self.press(message, app, local);
-                pressed = true;
+        match owner {
+            Owner::Off | Owner::Waiting => return,
+            Owner::Direct => {
+                if self.ports.lock().unwrap().input.is_none() {
+                    return;
+                }
+                self.apply_init(app);
+                for _ in 0..64 {
+                    let Some(raw) = self.queue.pop() else { break };
+                    let Some(message) = Message::parse(&[raw.status, raw.number, raw.value]) else {
+                        continue;
+                    };
+                    if !matches!(message.key.kind, Kind::Note | Kind::Cc) {
+                        continue;
+                    }
+                    let control = self
+                        .preset
+                        .as_ref()
+                        .and_then(|p| p.profile.control_by_key(message.key))
+                        .map(|c| c.id.clone());
+                    if let Some(control) = control {
+                        self.press(&control, message.value > 0, app, local);
+                        pressed = true;
+                    }
+                }
+            }
+            Owner::Agent => {
+                if self.agent().0 {
+                    self.apply_init(app);
+                }
+                #[cfg(unix)]
+                for _ in 0..64 {
+                    let Some(action) = self.surface.as_ref().and_then(|s| s.actions.pop()) else {
+                        break;
+                    };
+                    match action.value {
+                        // A momentary trigger: 1 down, 0 up (agent 0.5.2 and later).
+                        Some(v) => self.press(&action.control, v > 0., app, local),
+                        // An older agent sends the press alone: a tap.
+                        None => {
+                            self.press(&action.control, true, app, local);
+                            self.press(&action.control, false, app, local);
+                        }
+                    }
+                    pressed = true;
+                }
             }
         }
         if pressed || now >= self.next_paint {
             self.next_paint = now + PAINT_MS;
-            self.paint(app);
+            self.paint(app, owner);
         }
     }
 
+    /// A control went down or up, with the modifiers held. The grid resolves it by the control,
+    /// from the same file the agent's map came from, so a layer stays curado's.
     fn press(
         &mut self,
-        message: Message,
+        id: &str,
+        down: bool,
         app: &AppState,
         local: &dyn Fn(usize, &'static str, f64),
     ) {
-        let down = message.value > 0;
         let Some(preset) = &self.preset else { return };
-        let Some(control) = preset.profile.control_by_key(message.key) else {
-            return;
-        };
-        let id = control.id.clone();
+        let id = id.to_string();
         let is_shift = id == preset.shift;
         let is_delete = id == preset.delete;
         let is_click = preset.click.as_ref() == Some(&id);
@@ -781,6 +1136,7 @@ impl Grid {
             if let (true, Some(page)) = (down, page) {
                 self.release_all(app);
                 self.page = Some(page);
+                self.map_dirty = true;
             }
             return;
         }
@@ -889,6 +1245,7 @@ impl Grid {
         let next = visible[(at + step).rem_euclid(visible.len() as isize) as usize];
         self.release_all(app);
         self.page = Some(next);
+        self.map_dirty = true;
     }
 
     /// Held pads end what they hold (roll, release FX) before the layout under them changes.
@@ -899,7 +1256,14 @@ impl Grid {
         self.mods = Mods::NONE;
     }
 
-    fn paint(&mut self, app: &AppState) {
+    /// Forgets what is held without sending anything: the device is gone.
+    fn reset_hands(&mut self) {
+        self.mods = Mods::NONE;
+        self.held.clear();
+        while self.queue.pop().is_some() {}
+    }
+
+    fn paint(&mut self, app: &AppState, owner: Owner) {
         let Some(preset) = &self.preset else { return };
         let mix = *app.mode.lock().unwrap() == session::Mode::Mix;
         let view = app
@@ -914,22 +1278,92 @@ impl Grid {
             &self.held,
             self.mods,
         );
-        let (Some(board), Some(output)) = (&mut self.board, &mut self.output) else {
-            return;
-        };
-        for message in board.update(&wanted) {
-            if let Err(e) = output.send(&message) {
-                self.error = Some(e.to_string());
-                break;
+        match owner {
+            Owner::Direct => {
+                let mut ports = self.ports.lock().unwrap();
+                let Ports { board, output, .. } = &mut *ports;
+                let (Some(board), Some(output)) = (board, output) else {
+                    return;
+                };
+                for message in board.update(&wanted) {
+                    if let Err(e) = output.send(&message) {
+                        self.error = Some(e.to_string());
+                        break;
+                    }
+                }
             }
+            #[cfg(unix)]
+            Owner::Agent => {
+                if let Some(s) = &self.surface {
+                    s.client.update(states(&self.routed, &wanted));
+                }
+            }
+            _ => {}
         }
     }
 }
 
 impl Drop for Grid {
     fn drop(&mut self) {
-        self.close();
+        self.leave_agent();
+        self.ports.lock().unwrap().close();
     }
+}
+
+/// The catalog curado declares to the agent: every action a pad of the grid sends without a
+/// modifier, the modifiers and the pages, as momentary triggers (value 1 down, 0 up), so a held
+/// pad (a roll, a beat FX touch) ends on release and a modifier is held like a key.
+#[cfg(unix)]
+fn catalog(preset: &GridPreset) -> Vec<nu9ve_surface::Item> {
+    preset
+        .catalog()
+        .into_iter()
+        .map(|id| {
+            let group = id.split('.').next().unwrap_or("curado").to_string();
+            let title = preset
+                .pages
+                .iter()
+                .find(|p| id.strip_prefix(grid::PAGE_PREFIX) == Some(p.id.as_str()))
+                .map_or_else(|| id.clone(), |p| format!("Página {}", p.title));
+            nu9ve_surface::Item::trigger(&id, &title, &group).momentary()
+        })
+        .collect()
+}
+
+/// The states the agent draws: each routed control's light, as the state of its action and
+/// argument. Two controls with one action and argument share a state, the first one's.
+#[cfg(unix)]
+pub fn states(
+    routed: &[grid::Routed],
+    lights: &BTreeMap<String, Light>,
+) -> Vec<nu9ve_surface::State> {
+    let mut seen = BTreeSet::new();
+    routed
+        .iter()
+        .filter(|r| {
+            seen.insert((
+                r.action.clone(),
+                r.argument
+                    .as_ref()
+                    .map(|a| serde_json::Value::Object(a.clone()).to_string()),
+            ))
+        })
+        .map(|r| {
+            let light = lights.get(&r.control).copied().unwrap_or(Light::OFF);
+            let state = if light.is_off() {
+                ActionState::Off
+            } else if light.dim {
+                ActionState::Available
+            } else {
+                ActionState::Active
+            };
+            let s = nu9ve_surface::State::new(&r.action, state).light(light);
+            match &r.argument {
+                Some(a) => s.argument(nu9ve_surface::Argument::Object(a.clone())),
+                None => s,
+            }
+        })
+        .collect()
 }
 
 fn local_kind(kind: &str) -> &'static str {
@@ -1153,9 +1587,9 @@ mod tests {
         view.decks[0].color = 0.4;
         view.decks[1].mid = 1.;
         let l = lights(&lp, deck, &alone, &view, &HashMap::new(), Mods::NONE);
-        // LOW is killed on A, MID is not: the kill pads are HI, MID, LOW on row 5.
+        // LOW is killed on A, MID is not: the kill pads are LOW, MID, HI on row 5, low on the left.
         assert_eq!(
-            lit(&l, "pad-5-3"),
+            lit(&l, "pad-5-1"),
             Light::for_state(ActionState::Active, Color::Red)
         );
         assert!(lit(&l, "pad-5-2").dim);
@@ -1167,6 +1601,80 @@ mod tests {
         // Shift on a quick loop rolls.
         let pad = lp.find(deck, &alone, "pad-3-1").unwrap();
         assert_eq!(pad.pressed(Mods::SHIFT).kind, "roll");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn through_the_agent_every_routed_control_is_the_state_of_its_action() {
+        let lp = launchpad();
+        let alone = BTreeSet::new();
+        let deck = page(&lp, &alone, "deck");
+        let mut view = View::default();
+        view.decks[0].loaded = true;
+        view.decks[0].playing = true;
+        view.decks[0].low = 0.;
+        let routed = lp.routed(deck, &alone);
+        let l = lights(&lp, deck, &alone, &view, &HashMap::new(), Mods::SHIFT);
+        // Every routed control has a light of curado's: nothing the agent draws is left to it.
+        assert!(
+            routed.iter().all(|r| l.contains_key(&r.control)),
+            "a routed control without a light"
+        );
+        let states = states(&routed, &l);
+        let object = |v: serde_json::Value| match v {
+            serde_json::Value::Object(o) => Some(nu9ve_surface::Argument::Object(o)),
+            _ => None,
+        };
+        let find = |action: &str, argument: serde_json::Value| {
+            let argument = object(argument);
+            states
+                .iter()
+                .find(|s| s.action == action && s.argument == argument)
+                .cloned()
+                .unwrap_or_else(|| panic!("{action} {argument:?}"))
+        };
+        let color = |s: &nu9ve_surface::State| s.light.and_then(|l| l.color);
+        // Play is on: bright green without a modifier, yellow (stutter) under Shift.
+        let plain = super::states(
+            &routed,
+            &lights(&lp, deck, &alone, &view, &HashMap::new(), Mods::NONE),
+        );
+        let play = plain
+            .iter()
+            .find(|s| s.action == "deck.play_pause")
+            .unwrap();
+        assert_eq!(
+            (play.state, color(play)),
+            (ActionState::Active, Some(Color::Green))
+        );
+        let play = find("deck.play_pause", serde_json::json!({"deck": "a"}));
+        assert_eq!(color(&play), Some(Color::Yellow));
+        // Shift is held: lit, and the cues show their Shift color.
+        assert_eq!(
+            find(grid::SHIFT_ACTION, serde_json::Value::Null).state,
+            ActionState::Active
+        );
+        let cue = find("deck.hot_cue", serde_json::json!({"deck": "a", "value": 7}));
+        assert_eq!(color(&cue), Some(Color::Orange));
+        // The LOW kill of A is at its pad: the position is in the argument.
+        let kill = find(
+            "mixer.eq_low",
+            serde_json::json!({"deck": "a", "position": 0.0}),
+        );
+        assert_eq!(kill.state, ActionState::Active);
+        // One state per action and argument: hot cue 1 is on two pads, once.
+        let cue1 = object(serde_json::json!({"deck": "a", "value": 0}));
+        assert_eq!(
+            states
+                .iter()
+                .filter(|s| s.action == "deck.hot_cue" && s.argument == cue1)
+                .count(),
+            1
+        );
+        assert_eq!(
+            find("surface.page.deck", serde_json::Value::Null).state,
+            ActionState::Active
+        );
     }
 
     #[test]

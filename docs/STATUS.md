@@ -1,5 +1,49 @@
 # curado status
 
+## The Launchpad through the nu9ve agent, the person's grid, EQ low to high · 2026-12-08
+
+curado is a client of `nu9ve-surface/1` (core crate `nu9ve-surface`, ADR-051).
+With the nu9ve agent running (nüün, Stalker), curado no longer draws on the
+Launchpad: it closes its ports inside the client's notice, writes the flat
+map of the page shown to `controllers/_/curado.json`, declares its catalog
+(every pad's action, `grid.shift|click|delete`, `surface.page.<id>`, all
+momentary) and sends the engine's lights as states. Presses come back with
+their control; curado reads the layer in its own grid file. Without the
+agent, direct mode as before; after the agent leaves, 2 s and `forget`. The
+window's focus sends `focus`. The person's grid is
+`controllers/<profile>/curado.grid.json` (folder `_` until curado adopts
+nu9ve-profile), read in both modes every 2 s; Settings → MIDI → Grid → Make
+my own grid writes curado's there. `GridStatus` gains `owner`, `agent`,
+`source`, `mapFolder`. The EQ on the Deck and EQ pages now runs LOW, MID, HI
+from left to right (the maintainer's report). Core re-pinned at `da1c0f5` as
+its own change (surface, ipc, the surface, controller-map and profile
+contracts).
+
+**What the suite's map cannot say yet** (asks for the core, MIDI.md): pages
+carried by the agent, modifier layers, a light per control, position pads,
+`idle` colors, `init` and capabilities, MCP tools to edit an app's map per
+profile.
+
+**Verified.** `cargo test --workspace` (283 passed; new: the plain map of
+each page reads back as a §3 map, the catalog has pages and modifiers and no
+layer, the person's copy reads and an unknown profile is refused, every
+routed control has a light and becomes its action's state, the EQ order),
+clippy, fmt, `bun run check` (178; the new `midi_grid_copy` is ACL-listed),
+`bun run format:check`, `bun run build`, `bun run core:check` (pinned at
+`da1c0f5`, current). Installed with `bun run desktop:install` (signed and
+verified, not launched; binary SHA-256 `76f21f67100a2007…`).
+
+**Not verified.** No live agent and no device: the hand-over between modes,
+the map the agent reads, the lights through it and the momentary modifiers
+are only covered by unit tests here and by the core's client tests. The agent
+installed is 0.6.0: it does not route object arguments, so curado's pads stay
+dark through it until 0.6.1 is installed (the grid settings say so).
+
+**Next.** Install the agent 0.6.1 (nüün/Stalker ship it) and try the grid
+with nüün open: page via Session, Shift/Click/Delete, a roll released, quit.
+Take the core asks to the core session. A separate proposed session adds
+independent effects per channel (the DDJ-SB's three FX buttons).
+
 ## Click as a second Shift, loop cues, FX touch, and the blackout that waits · 2026-12-08
 
 The Launchpad lit with curado's own page after quitting: the blackout was

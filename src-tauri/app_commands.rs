@@ -53,6 +53,7 @@ pub const COMMANDS: &[&str] = &[
     "midi_baseline",
     "midi_seen",
     "midi_grid",
+    "midi_grid_copy",
     "open_visuals",
     "play_queue",
     "stop_queue",

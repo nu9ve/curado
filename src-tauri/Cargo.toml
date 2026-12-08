@@ -26,6 +26,8 @@ nu9ve-stems = { path = "../vendor/nu9ve-core/rust/nu9ve-stems" }
 # The queue of system notifications with its limits (nu9ve-notifications-v1); curado keeps its catalog,
 # settings and the thread that sends (ADR-048).
 nu9ve-notify = { path = "../vendor/nu9ve-core/rust/nu9ve-notify" }
+# The app side of nu9ve-surface-v1: the Launchpad through the nu9ve agent, direct mode without it (ADR-051).
+nu9ve-surface = { path = "../vendor/nu9ve-core/rust/nu9ve-surface" }
 tauri = { version = "2", features = ["tray-icon", "unstable"] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }

@@ -251,6 +251,14 @@ export interface GridStatus {
   delete?: string | null;
   click?: string | null;
   pageControls?: string[];
+  /** Who draws the grid: curado itself, the nu9ve agent, nobody for a moment, or off. */
+  owner?: 'off' | 'direct' | 'agent' | 'waiting';
+  /** The agent's version while it has the grid open for curado. */
+  agent?: string | null;
+  /** The person's grid file in use; null means curado's own. */
+  source?: string | null;
+  /** The folder of the agent's maps, where the person's grid file goes. */
+  mapFolder?: string | null;
 }
 export type GridColor =
   'red' | 'orange' | 'yellow' | 'green' | 'cyan' | 'blue' | 'purple' | 'pink' | 'white';

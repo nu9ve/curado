@@ -821,6 +821,7 @@ dependencies = [
  "nu9ve-notify",
  "nu9ve-progress",
  "nu9ve-stems",
+ "nu9ve-surface",
  "rfd",
  "rusqlite",
  "serde",
@@ -2614,6 +2615,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nu9ve-ipc"
+version = "0.1.1"
+dependencies = [
+ "libc",
+ "nu9ve-fs",
+ "nu9ve-json",
+ "serde_json",
+]
+
+[[package]]
 name = "nu9ve-jobs"
 version = "0.1.0"
 dependencies = [
@@ -2671,6 +2682,18 @@ name = "nu9ve-stems"
 version = "0.1.0"
 dependencies = [
  "nu9ve-jobs",
+ "serde_json",
+]
+
+[[package]]
+name = "nu9ve-surface"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "nu9ve-ipc",
+ "nu9ve-json",
+ "nu9ve-midi",
+ "serde",
  "serde_json",
 ]
 

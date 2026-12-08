@@ -446,6 +446,44 @@ function GridBox({ onError }: { onError: (e: unknown) => void }) {
             )}
           </small>
         )}
+        {grid.enabled && grid.owner && grid.owner !== 'off' && (
+          <small className="small-print">
+            {grid.owner === 'agent'
+              ? tr(
+                  `Lo maneja el agente nu9ve${grid.agent ? ` ${grid.agent}` : ''}: curado le pasa sus páginas y recibe las acciones.`,
+                  `The nu9ve agent${grid.agent ? ` ${grid.agent}` : ''} drives it: curado hands it its pages and gets the actions.`,
+                )
+              : grid.owner === 'waiting'
+                ? tr(
+                    'El agente nu9ve se fue: curado espera 2 s antes de abrirlo.',
+                    'The nu9ve agent left: curado waits 2 s before opening it.',
+                  )
+                : tr(
+                    'Sin agente nu9ve: curado lo abre directamente.',
+                    'No nu9ve agent: curado opens it directly.',
+                  )}{' '}
+            {grid.source
+              ? tr(`Rejilla de ${grid.source}.`, `Grid from ${grid.source}.`)
+              : grid.mapFolder
+                ? tr(
+                    `Rejilla de curado. La tuya iría en ${grid.mapFolder}/curado.grid.json.`,
+                    `curado's grid. Your own goes in ${grid.mapFolder}/curado.grid.json.`,
+                  )
+                : tr('Rejilla de curado.', "curado's grid.")}
+          </small>
+        )}
+        {grid.enabled && !grid.source && grid.mapFolder && (
+          <button
+            type="button"
+            onClick={() => call('midi_grid_copy').catch(onError)}
+            title={tr(
+              'Escribe curado.grid.json en la carpeta de mapas de la suite: sus colores, acciones y páginas se editan ahí, por perfil.',
+              'Writes curado.grid.json in the suite maps folder: its colors, actions and pages are edited there, per profile.',
+            )}
+          >
+            {tr('Crear mi rejilla', 'Make my own grid')}
+          </button>
+        )}
         {grid.error && <small className="small-print">{grid.error}</small>}
       </div>
     </>

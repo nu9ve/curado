@@ -1,5 +1,21 @@
 # Change history
 
+## 2026-12-08 · The Launchpad through the nu9ve agent, and your own grid
+
+When nüün or Stalker are open, the nu9ve agent owns the Launchpad, and curado
+now goes through it instead of drawing on it at the same time: curado hands
+the agent the page shown and gets the presses back. Without the agent, curado
+opens the Launchpad itself, as before. Settings → MIDI → Grid says who drives
+it and can write curado's grid as your own file next to the suite's maps,
+where its colors, actions and pages can be edited; curado reads changes
+without a restart. The pads need the agent 0.6.1. The EQ now runs low to high,
+left to right, on the Deck and EQ pages.
+
+## 2026-12-08 · nu9ve/core pinned at da1c0f5
+
+The pinned core brings the client for the suite's controller agent, the life
+of a controller with and without the agent, and the newer stems worker.
+
 ## 2026-12-08 · Click as a second Shift on the Launchpad
 
 Click (left side, second button) is now a second Shift. With it, the first row

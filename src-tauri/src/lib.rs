@@ -1557,6 +1557,13 @@ fn midi_baseline(state: tauri::State<'_, Arc<AppState>>) {
 fn midi_seen(state: tauri::State<'_, Arc<AppState>>) -> Vec<curado_midi::Seen> {
     state.midi.lock().unwrap().seen()
 }
+/// Writes curado's grid as the person's own copy next to the agent's maps, to edit per profile.
+/// Never over an existing one. Returns its path.
+#[tauri::command]
+async fn midi_grid_copy(state: tauri::State<'_, Arc<AppState>>) -> Result<String, String> {
+    let s = state.inner().clone();
+    work(move || s.midi.lock().unwrap().grid.copy_source()).await
+}
 /// Lets curado drive the Launchpad, or leaves it to another program.
 #[tauri::command]
 async fn midi_grid(enabled: bool, state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
@@ -1895,6 +1902,12 @@ pub fn run() {
         .on_window_event(|window, event| {
             // Whether or not the interface gets to run first, leaving the window frees the camera.
             if window.label() == "main" {
+                // In front: the nu9ve agent shows curado's page on the Launchpad (surface §5).
+                if let tauri::WindowEvent::Focused(true) = event {
+                    if let Some(state) = window.try_state::<Arc<AppState>>() {
+                        state.midi.lock().unwrap().grid.focus();
+                    }
+                }
                 if let tauri::WindowEvent::Focused(false)
                 | tauri::WindowEvent::CloseRequested { .. } = event
                 {
@@ -1968,6 +1981,7 @@ pub fn run() {
                 midi_baseline,
                 midi_seen,
                 midi_grid,
+                midi_grid_copy,
                 open_visuals,
                 play_queue,
                 stop_queue,

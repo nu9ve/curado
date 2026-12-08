@@ -104,6 +104,7 @@ export function MidiGuide() {
                 ? tr('con mezcladora', 'with a mixer')
                 : tr('sola', 'alone')
               : tr('desconectada', 'not connected')}
+            {grid.owner === 'agent' && tr(' · por el agente nu9ve', ' · through the nu9ve agent')}
           </small>
         </span>
         <span className="midi-pages">
