@@ -20,6 +20,9 @@ curado-midi = { path = "../crates/midi" }
 nu9ve-fs = { path = "../vendor/nu9ve-core/rust/nu9ve-fs" }
 # The rules of a long action's record (nu9ve-action-v1); curado keeps the store, in memory.
 nu9ve-progress = { path = "../vendor/nu9ve-core/rust/nu9ve-progress" }
+# Running the stem worker of nu9ve-stems-worker-v1, the pinned Python script, and reading what it says and
+# writes (ADR-049). curado keeps where stems go, the library and the cache.
+nu9ve-stems = { path = "../vendor/nu9ve-core/rust/nu9ve-stems" }
 # The queue of system notifications with its limits (nu9ve-notifications-v1); curado keeps its catalog,
 # settings and the thread that sends (ADR-048).
 nu9ve-notify = { path = "../vendor/nu9ve-core/rust/nu9ve-notify" }

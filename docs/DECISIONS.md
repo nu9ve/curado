@@ -1,5 +1,15 @@
 # Technical decisions
 
+## ADR-049 · The stems worker of nu9ve-stems-worker-v1, run by nu9ve-stems — accepted (2026-12-08)
+
+nu9ve/core made one worker out of curado's `separate.py` and SoundBender's (`3aecf8e`), with a contract (`nu9ve-stems-worker-v1`, a proposal) and a launcher in `nu9ve-stems` (`5a65d8a`). curado pins both at `9ea23bd` and drops `native/separate.py`.
+
+- **What moves to the core.** The Python worker (`python/nu9ve-stems-worker`, embedded with `include_str!` and written to curado's cache as before), its probe (`probe_worker`, run with `-I` and a 12 s limit), the reading of its events (`WorkerReader`: a fraction that never goes back), the checks of `result.json` (64 KiB at most, the request's engine and model, exactly the model's stems) and, on macOS and Linux, the supervised run (`separate_worker` under `nu9ve-jobs`, curado's executable as the group's watchdog). The worker no longer takes `--group`.
+- **What stays curado's.** Which Pythons it tries and in what order, where models go (beside an environment that has them, or curado's cache), the job folder, the room check, the checks of length, NaN and peak, the common gain, FLAC, the manifest, the library and every phrase. curado chooses the first engine that runs all its models (demucs-mlx, then Demucs); RoFormer (voice and instrumental) is not offered yet.
+- **What changes.** The worker writes into `<job>/stems`, which must start empty; the input and the log stay beside it in the job folder, which goes as a whole. A failure shows curado's phrase chosen by the worker's `code` (memory, a missing engine, an unreadable track, an invalid result…), and the worker's technical message goes to stderr, not to the person. Python runs with `-I`: no user site packages, no `PYTHONPATH`.
+- **Windows.** `separate_worker` is Unix-only, so curado keeps its own run there with the crate's command, `WorkerReader`, `finish` and `worker_stem_files`, and `--parent`. The probe there is curado's own with `CREATE_NO_WINDOW`, parsed by `WorkerProbe::parse`: the crate's probe would open a console window (left for the core). Not compiled or run on Windows in this session.
+- **Tested.** The 15 stems tests (fake Pythons for events, failures and cancel; fake results for storing) and a new one for the engine choice. On this Mac, the real worker with demucs-mlx 1.6.1 from SoundShop's environment and its models: `real_stems` (an 8 s synthetic signal into four 8.00 s stems in 14.4 s) and `real_cancel` (cancelled while separating, ended 131 ms later, nothing left in the store and no worker process). The worker's own Python tests pass in the core (36, one skipped).
+
 ## ADR-048 · The notification queue and macOS adapter from the pinned nu9ve-notify — accepted (2026-12-08)
 
 nu9ve/core made curado's queue of ADR-043 into `nu9ve-notify` (`70251ee`), with the same limits and vectors shared with Swift (`data/notify-vectors-v1.json`). curado pins it at `9ea23bd` and drops its own copy.

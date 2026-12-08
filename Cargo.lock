@@ -819,6 +819,7 @@ dependencies = [
  "nu9ve-jobs",
  "nu9ve-notify",
  "nu9ve-progress",
+ "nu9ve-stems",
  "rfd",
  "rusqlite",
  "serde",
@@ -2661,6 +2662,14 @@ dependencies = [
 name = "nu9ve-progress"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "nu9ve-stems"
+version = "0.1.0"
+dependencies = [
+ "nu9ve-jobs",
  "serde_json",
 ]
 

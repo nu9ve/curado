@@ -2,15 +2,20 @@
 //! is bundled, and nothing else depends on it. Work happens in a temporary folder that always
 //! goes away, and a result reaches the library whole or not at all. Stems that nobody chose to
 //! keep are a cache: they can be made again, so they make room when the space runs out.
+//!
+//! The worker is the pinned `nu9ve-stems-worker-v1` script, and `nu9ve-stems` asks a Python what
+//! it can run, starts the worker, reads its events and checks its `result.json` (ADR-049). curado
+//! keeps which Pythons it tries, where models and stems go, the library and every phrase.
 use crate::{
     identity::{self, Identity},
     library::Database,
 };
 use curado_audio::decode::Clip;
+use nu9ve_stems::{Engine, Event, StemsError, WorkerProbe, WorkerRequest};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fs::{self, File},
     io::{BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -22,23 +27,24 @@ use std::{
     time::{Duration, Instant},
 };
 
-const WORKER: &str = include_str!("../native/separate.py");
+const WORKER: &str =
+    include_str!("../../vendor/nu9ve-core/python/nu9ve-stems-worker/nu9ve_stems_worker.py");
+const WORKER_FILE: &str = "nu9ve_stems_worker.py";
 
 /// Python, started quietly. On Windows a console program started from a GUI app gets a console
 /// window of its own; `CREATE_NO_WINDOW` keeps the probe and each separation out of sight.
+#[cfg(windows)]
 fn python(path: impl AsRef<std::ffi::OsStr>) -> Command {
-    #[allow(unused_mut)]
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut command = Command::new(path);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    command.creation_flags(CREATE_NO_WINDOW);
     command
 }
 const MANIFEST: &str = "manifest.json";
 const JOB_PREFIX: &str = ".job-";
+/// Inside a job folder, where the worker writes: it must start empty, apart from the input.
+const OUTPUT: &str = "stems";
 pub const DEFAULT_LIMIT_GB: u64 = 20;
 const SETTING_PYTHON: &str = "stems-python";
 const SETTING_FOLDER: &str = "stems-folder";
@@ -79,33 +85,17 @@ pub struct Status {
 #[derive(Default)]
 pub struct Stems {
     runtime: Mutex<Option<Runtime>>,
+    /// The worker while it runs on Windows, where curado supervises it itself.
+    #[cfg_attr(not(windows), allow(dead_code))]
     child: Arc<Mutex<Option<Child>>>,
     cancelled: Arc<AtomicBool>,
     pub job: Mutex<Option<Progress>>,
 }
-#[derive(Deserialize)]
-struct Probe {
-    packages: std::collections::HashMap<String, String>,
-    #[serde(rename = "appleSilicon")]
-    apple_silicon: bool,
-}
-#[derive(Deserialize)]
-struct WorkerEvent {
-    stage: String,
-    message: Option<String>,
-    /// While separating, how much of the model's work is done, 0 to 1.
-    fraction: Option<f64>,
-}
-#[derive(Deserialize)]
-struct WorkerResult {
+/// What a finished worker run left: a valid `result.json` and its stems, by name.
+pub struct Ran {
     engine: String,
     rate: u32,
-    stems: Vec<WorkerStem>,
-}
-#[derive(Deserialize)]
-struct WorkerStem {
-    name: String,
-    file: String,
+    files: BTreeMap<String, PathBuf>,
 }
 #[derive(Deserialize, Serialize)]
 pub struct Manifest {
@@ -162,12 +152,15 @@ pub fn used_bytes(db: &Database) -> u64 {
         )
         .unwrap_or(0)
 }
+/// The pinned worker, written to curado's cache when it is missing or changed.
 fn worker_path(cache: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(cache).map_err(|e| e.to_string())?;
-    let path = cache.join("separate.py");
+    let path = cache.join(WORKER_FILE);
     if fs::read_to_string(&path).ok().as_deref() != Some(WORKER) {
         fs::write(&path, WORKER).map_err(|e| e.to_string())?;
     }
+    // The worker curado shipped before ADR-049.
+    let _ = fs::remove_file(cache.join("separate.py"));
     Ok(path)
 }
 /// Where an environment may already be: one chosen by hand, the one the setup script makes, and
@@ -193,28 +186,47 @@ fn candidates(db: &Database, data_dir: &Path) -> Vec<PathBuf> {
 const VENV_PYTHON: &str = "bin/python";
 #[cfg(windows)]
 const VENV_PYTHON: &str = r"Scripts\python.exe";
-fn probe(python: &Path, worker: &Path) -> Option<Runtime> {
+/// What the worker can run with `python` (§2), with the core's 12 s limit.
+#[cfg(not(windows))]
+fn ask(python: &Path, worker: &Path) -> Option<WorkerProbe> {
+    nu9ve_stems::probe_worker(python, worker, false, nu9ve_stems::PROBE_TIMEOUT)
+        .ok()
+        .map(|found| found.probe)
+}
+/// On Windows the probe runs without a console window, which the crate's probe would open.
+#[cfg(windows)]
+fn ask(python: &Path, worker: &Path) -> Option<WorkerProbe> {
     let output = self::python(python)
+        .arg("-I")
         .arg(worker)
         .arg("--probe")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .ok()?;
-    let found: Probe = serde_json::from_slice(&output.stdout).ok()?;
-    let (engine, version) = match (
-        found.packages.get("demucs-mlx"),
-        found.packages.get("demucs"),
-    ) {
-        (Some(version), _) if found.apple_silicon => ("demucs-mlx", version),
-        (_, Some(version)) => ("demucs", version),
-        _ => return None,
-    };
+        .ok()
+        .filter(|output| output.status.success())?;
+    let reply = String::from_utf8_lossy(&output.stdout);
+    WorkerProbe::parse(reply.lines().next()?).ok()
+}
+/// The first engine that runs curado's models (the Demucs ones), in the worker's order.
+fn runtime_from(python: &Path, probe: &WorkerProbe) -> Option<Runtime> {
+    let engine = probe.engines.iter().copied().find(|engine| {
+        MODELS
+            .iter()
+            .all(|(model, _)| engine.models().contains(model))
+    })?;
     Some(Runtime {
         python: python.to_string_lossy().into(),
-        engine: engine.into(),
-        version: version.clone(),
+        engine: engine.name().into(),
+        version: probe
+            .packages
+            .get(engine.name())
+            .cloned()
+            .unwrap_or_default(),
     })
+}
+fn probe(python: &Path, worker: &Path) -> Option<Runtime> {
+    runtime_from(python, &ask(python, worker)?)
 }
 /// Models beside an environment that already has them, or a cache of curado's own.
 fn model_cache(python: &Path, cache: &Path) -> PathBuf {
@@ -252,6 +264,7 @@ impl Stems {
     }
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
+        #[cfg(windows)]
         if let Some(child) = self.child.lock().unwrap().as_mut() {
             let _ = child.kill();
         }
@@ -281,181 +294,121 @@ const TEST_WATCHDOG: &str = "curado_job_watchdog";
 #[cfg(unix)]
 pub const WATCHDOG_ARG: &str = "--curado-job-watchdog";
 
-/// The worker's events, read while `nu9ve-jobs` supervises it.
-#[cfg(unix)]
-struct WorkerMonitor<'a, F: FnMut(&str, Option<f64>)> {
-    lines: std::sync::mpsc::Receiver<String>,
-    cancelled: &'a AtomicBool,
-    stage: F,
-    failure: Option<String>,
-    complete: bool,
-}
-#[cfg(unix)]
-impl<F: FnMut(&str, Option<f64>)> WorkerMonitor<'_, F> {
-    fn read(&mut self, line: &str) {
-        let Ok(event) = serde_json::from_str::<WorkerEvent>(line) else {
-            return;
-        };
-        match event.stage.as_str() {
-            "error" => self.failure = event.message.or(Some("Falló la separación".into())),
-            "complete" => self.complete = true,
-            other => (self.stage)(other, event.fraction.filter(|f| f.is_finite())),
-        }
+/// The worker's events as curado's stages. Downloading is only drawn by Demucs' command line.
+fn report_event(event: Event, stage: &mut dyn FnMut(&str, Option<f64>)) {
+    match event {
+        Event::Loading => stage("loading", None),
+        Event::Separating { fraction } => stage("separating", Some(fraction)),
+        Event::Writing => stage("writing", None),
+        Event::Downloading { .. } => {}
     }
 }
-#[cfg(unix)]
-impl<F: FnMut(&str, Option<f64>)> nu9ve_jobs::Monitor for WorkerMonitor<'_, F> {
-    fn poll(&mut self, _: &mut nu9ve_jobs::Events) {
-        while let Ok(line) = self.lines.try_recv() {
-            self.read(&line);
+/// curado's phrase for a failed run, chosen by its code (§4); the worker's own message goes to
+/// the log only.
+fn failure(error: &StemsError) -> String {
+    if matches!(error, StemsError::Cancelled(_)) {
+        return CANCELLED.into();
+    }
+    eprintln!("curado: separation failed: {error}");
+    match error {
+        StemsError::Failed { .. } | StemsError::Incomplete => {
+            "El proceso de separación terminó antes de tiempo".into()
         }
+        StemsError::Spawn(_) => "No se pudo iniciar Python".into(),
+        StemsError::BadResult(_) | StemsError::Missing(_) => {
+            "El proceso entregó un resultado que no es válido".into()
+        }
+        _ => match error.code() {
+            "missing_engine" => "Falta una parte del motor de separación en Python".into(),
+            "out_of_memory" => "No hubo memoria suficiente para separar".into(),
+            "no_input" | "bad_input" => "El proceso no pudo leer la pista".into(),
+            "bad_output" => "El proceso entregó un resultado que no es válido".into(),
+            _ => "Falló la separación".into(),
+        },
     }
-    fn heartbeat(&mut self, _: &mut nu9ve_jobs::Events) {}
-    fn cancel_reason(&self) -> Option<&'static str> {
-        self.cancelled.load(Ordering::SeqCst).then_some("cancel")
-    }
-    fn advanced_at(&self) -> Option<Instant> {
-        None
-    }
+}
+fn worker_request(
+    runtime: &Runtime,
+    model: &str,
+    input: &Path,
+    job: &Path,
+    cache: &Path,
+) -> Result<WorkerRequest, String> {
+    let engine = Engine::from_name(&runtime.engine).ok_or("Motor de separación desconocido")?;
+    let mut request = WorkerRequest::new(input, job.join(OUTPUT), cache, engine);
+    request.model = model.into();
+    Ok(request)
 }
 
-/// Runs the worker until it ends, in its own process group under `nu9ve-jobs`. Cancelling sends
-/// the group SIGTERM, then SIGKILL; if curado goes away, even killed, the group's watchdog takes
-/// every process of the group with it.
+/// Runs the worker until it ends, in its own process group under `nu9ve-jobs` (through
+/// `nu9ve-stems`). Cancelling sends the group SIGTERM, then SIGKILL; if curado goes away, even
+/// killed, the group's watchdog takes every process of the group with it.
 #[cfg(unix)]
-#[allow(clippy::too_many_arguments)]
 fn run_worker(
     runtime: &Runtime,
     worker: &Path,
-    model: &str,
-    input: &Path,
-    output: &Path,
-    cache: &Path,
+    request: &WorkerRequest,
     _slot: &Mutex<Option<Child>>,
     cancelled: &AtomicBool,
-    stage: impl FnMut(&str, Option<f64>),
-) -> Result<(), String> {
-    let text = |path: &Path| {
-        path.to_str()
-            .map(str::to_owned)
-            .ok_or_else(|| format!("Ruta no válida: {}", path.display()))
-    };
-    let args = vec![
-        text(worker)?,
-        "--engine".into(),
-        runtime.engine.clone(),
-        "--model".into(),
-        model.into(),
-        "--input".into(),
-        text(input)?,
-        "--output".into(),
-        text(output)?,
-        "--cache".into(),
-        text(cache)?,
-        "--group".into(),
-    ];
-    // The worker runs as before, with curado's environment; stderr goes to a log in the job folder.
-    let env: Vec<(String, String)> = std::env::vars().collect();
-    let log = output.join("worker.log");
-    let spec = nu9ve_jobs::Spawn {
-        command: &text(Path::new(&runtime.python))?,
-        args: &args,
-        cwd: &text(output)?,
-        env: &env,
-        log: Some(&log),
-        log_append: false,
-        stdout: None,
-        pipe_stdout: true,
-        feeder: None,
-    };
-    let started = Instant::now();
-    let (child, group, lines, feeder) = nu9ve_jobs::spawn(&spec, &[], WATCHDOG_ARGS)
-        .map_err(|e| format!("No se pudo iniciar Python: {e}"))?;
-    let mut monitor = WorkerMonitor {
-        lines: lines.ok_or("Sin salida del proceso")?,
-        cancelled,
-        stage,
-        failure: None,
-        complete: false,
-    };
-    let limits = nu9ve_jobs::Limits {
-        timeout: None,
-        stall: None,
-        grace: 5.,
-        poll: 0.05,
-        heartbeat: 3600.,
-        cancel_file: None,
-    };
-    let mut events = nu9ve_jobs::Events::new(nu9ve_jobs::plain_number);
-    events.sink = Some(Box::new(|_, _| {}));
-    let (status, stop, _) = nu9ve_jobs::supervise(
-        child,
-        group,
-        feeder,
-        started,
-        &limits,
-        &mut monitor,
-        &mut events,
-    );
-    // The group is gone, so its output ends; read what is left of it.
-    while let Ok(line) = monitor.lines.recv_timeout(Duration::from_secs(2)) {
-        monitor.read(&line);
-    }
-    if cancelled.load(Ordering::SeqCst) || matches!(stop, Some(nu9ve_jobs::Stop::Cancelled(_))) {
+    stage: &mut dyn FnMut(&str, Option<f64>),
+) -> Result<Ran, String> {
+    let is_cancelled = || cancelled.load(Ordering::SeqCst);
+    let mut options = nu9ve_stems::Options::new(WATCHDOG_ARGS);
+    options.cancel = Some(&is_cancelled);
+    // Beside the output, which must start empty; the job folder goes as a whole.
+    options.log = request.output.parent().map(|job| job.join("worker.log"));
+    let separation = nu9ve_stems::separate_worker(
+        &nu9ve_stems::Runtime::worker(&runtime.python, worker),
+        request,
+        &options,
+        |event| report_event(event, stage),
+    )
+    .map_err(|error| failure(&error))?;
+    if cancelled.load(Ordering::SeqCst) {
         return Err(CANCELLED.into());
     }
-    if let Some(failure) = monitor.failure {
-        return Err(failure);
-    }
-    if !monitor.complete || !status.is_ok_and(|status| status.success()) {
-        return Err("El proceso de separación terminó antes de tiempo".into());
-    }
-    Ok(())
+    Ok(Ran {
+        engine: runtime.engine.clone(),
+        rate: separation.rate.ok_or("El proceso no dijo su frecuencia")?,
+        files: separation.stems,
+    })
 }
-/// Runs the worker until it ends. Ends with it on cancel, and if curado goes away, it sees
-/// curado's process end and leaves too. `nu9ve-jobs` has no Windows supervisor yet.
+/// Runs the worker until it ends. Ends with it on cancel; if curado goes away, the worker sees
+/// curado's process end (`--parent`) and leaves too. `nu9ve-jobs` has no Windows supervisor yet.
 #[cfg(windows)]
-#[allow(clippy::too_many_arguments)]
 fn run_worker(
     runtime: &Runtime,
     worker: &Path,
-    model: &str,
-    input: &Path,
-    output: &Path,
-    cache: &Path,
+    request: &WorkerRequest,
     slot: &Mutex<Option<Child>>,
     cancelled: &AtomicBool,
-    mut stage: impl FnMut(&str, Option<f64>),
-) -> Result<(), String> {
+    stage: &mut dyn FnMut(&str, Option<f64>),
+) -> Result<Ran, String> {
     use std::io::BufRead;
-    let mut child = python(&runtime.python)
-        .arg(worker)
-        .args(["--engine", &runtime.engine, "--model", model])
-        .arg("--input")
-        .arg(input)
-        .arg("--output")
-        .arg(output)
-        .arg("--cache")
-        .arg(cache)
+    request
+        .validate()
+        .map_err(|error| failure(&StemsError::from(error)))?;
+    fs::create_dir_all(&request.output).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&request.cache).map_err(|e| e.to_string())?;
+    let invocation = nu9ve_stems::worker_command(
+        &nu9ve_stems::Runtime::worker(&runtime.python, worker),
+        request,
+    );
+    let mut child = python(&invocation.program)
+        .args(&invocation.args)
         .args(["--parent", &std::process::id().to_string()])
-        .stdin(Stdio::piped())
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("No se pudo iniciar Python: {e}"))?;
+        .map_err(|error| failure(&StemsError::Spawn(error.to_string())))?;
     let stdout = child.stdout.take().ok_or("Sin salida del proceso")?;
     *slot.lock().unwrap() = Some(child);
-    let mut failure = None;
-    let mut complete = false;
+    let mut reader = nu9ve_stems::WorkerReader::new();
     for line in BufReader::new(stdout).lines() {
         let Ok(line) = line else { break };
-        let Ok(event) = serde_json::from_str::<WorkerEvent>(&line) else {
-            continue;
-        };
-        match event.stage.as_str() {
-            "error" => failure = event.message.or(Some("Falló la separación".into())),
-            "complete" => complete = true,
-            other => stage(other, event.fraction.filter(|f| f.is_finite())),
+        if let Some(event) = reader.feed(&line) {
+            report_event(event, stage);
         }
     }
     let status = slot
@@ -463,16 +416,22 @@ fn run_worker(
         .unwrap()
         .take()
         .and_then(|mut child| child.wait().ok());
-    if cancelled.load(Ordering::SeqCst) {
-        return Err(CANCELLED.into());
-    }
-    if let Some(failure) = failure {
-        return Err(failure);
-    }
-    if !complete || !status.is_some_and(|status| status.success()) {
-        return Err("El proceso de separación terminó antes de tiempo".into());
-    }
-    Ok(())
+    let cancel = cancelled.load(Ordering::SeqCst).then_some("cancel");
+    let exit = status.and_then(|status| status.code());
+    let text = if cancel.is_none() && exit == Some(0) {
+        nu9ve_stems::read_result(request).map_err(|error| failure(&error))?
+    } else {
+        None
+    };
+    let result = nu9ve_stems::finish(&reader, exit, cancel, text.as_deref(), request, "")
+        .map_err(|error| failure(&error))?;
+    let files =
+        nu9ve_stems::worker_stem_files(&result, request).map_err(|error| failure(&error))?;
+    Ok(Ran {
+        engine: runtime.engine.clone(),
+        rate: result.rate,
+        files,
+    })
 }
 pub const CANCELLED: &str = "cancelled";
 pub fn write_float_wav(path: &Path, samples: &[[f32; 2]], rate: u32) -> Result<(), String> {
@@ -608,49 +567,49 @@ pub fn check_room(store: &Path, duration: f64, stems: usize) -> Result<(), Strin
         _ => Ok(()),
     }
 }
-/// Checks what the worker made, and only if all of it is right, moves it to its place.
+/// Checks what the worker made, and only if all of it is right, moves it to its place. `ran`
+/// already passed the contract's checks of `result.json` (§5); these are curado's own.
 pub fn store_results(
-    job: &Path,
+    ran: &Ran,
     store: &Path,
     request: &Request,
     decode: &dyn Fn(&Path) -> Result<Clip, String>,
     engine_stage: &mut dyn FnMut(&str, Option<f64>),
 ) -> Result<Vec<Stored>, String> {
-    let result: WorkerResult = serde_json::from_slice(
-        &fs::read(job.join("result.json")).map_err(|_| "El proceso no entregó resultado")?,
-    )
-    .map_err(|_| "El resultado del proceso no es válido")?;
-    let expected = model_stems(request.model).ok_or("Modelo desconocido")?;
-    if result.stems.len() != expected {
+    let expected = nu9ve_stems::worker_stems(request.model).ok_or("Modelo desconocido")?;
+    if ran.files.len() != expected.len() {
         return Err("El proceso entregó otro número de stems".into());
     }
+    // In the model's order, as the library and the manifest list them.
+    let mut stems = Vec::new();
+    for name in expected {
+        let path = ran
+            .files
+            .get(*name)
+            .ok_or("El proceso entregó un stem inesperado")?;
+        stems.push((*name, path.clone()));
+    }
     let mut peak = 0_f32;
-    for stem in &result.stems {
-        if !["drums", "bass", "other", "vocals", "guitar", "piano"].contains(&stem.name.as_str())
-            || stem.file != format!("{}.wav", stem.name)
-        {
-            return Err("El proceso entregó un stem inesperado".into());
-        }
-        let path = job.join(&stem.file);
-        let (_, frames) = float_wav_frames(&path)?;
+    for (_, path) in &stems {
+        let (_, frames) = float_wav_frames(path)?;
         // Models keep the length; a stem that does not has lost something.
-        let seconds = frames as f64 / result.rate as f64;
+        let seconds = frames as f64 / ran.rate as f64;
         if (seconds - request.duration).abs() > 0.1 {
             return Err("Un stem no dura lo mismo que la pista".into());
         }
-        peak = peak.max(float_peak(&path)?);
+        peak = peak.max(float_peak(path)?);
     }
     // FLAC holds ±1. The same gain on all, so they still add up to the same mix.
     let gain = if peak > 1. { 1. / peak } else { 1. };
     engine_stage("storing", None);
     let mut stored = Vec::new();
     let mut listed = Vec::new();
-    for stem in &result.stems {
-        let raw = job.join(&stem.file);
+    for (name, raw) in &stems {
         if gain < 1. {
-            scale_float(&raw, gain)?;
+            scale_float(raw, gain)?;
         }
-        let packed = compress(&raw, job, &stem.name)?;
+        let directory = raw.parent().ok_or("Stem sin carpeta")?;
+        let packed = compress(raw, directory, name)?;
         let clip = decode(&packed)?;
         let file = packed
             .file_name()
@@ -658,14 +617,14 @@ pub fn store_results(
             .to_string_lossy()
             .to_string();
         listed.push(ManifestStem {
-            name: stem.name.clone(),
+            name: (*name).into(),
             file: file.clone(),
             duration: clip.duration(),
             rate: clip.sample_rate,
             sha256: identity::sha256(&packed)?,
         });
         stored.push(Stored {
-            name: stem.name.clone(),
+            name: (*name).into(),
             path: packed,
             duration: clip.duration(),
             rate: clip.sample_rate,
@@ -681,7 +640,7 @@ pub fn store_results(
         title: request.title.into(),
         artist: request.artist.into(),
         model: request.model.into(),
-        engine: result.engine,
+        engine: ran.engine.clone(),
         gain: gain as f64,
         stems: listed,
     };
@@ -916,19 +875,18 @@ pub fn separate(
             return Err(CANCELLED.to_string());
         }
         let worker = worker_path(cache)?;
-        run_worker(
+        let models = model_cache(Path::new(&runtime.python), cache);
+        let order = worker_request(runtime, request.model, &input, &job, &models)?;
+        let ran = run_worker(
             runtime,
             &worker,
-            request.model,
-            &input,
-            &job,
-            &model_cache(Path::new(&runtime.python), cache),
+            &order,
             &stems.child,
             &stems.cancelled,
             &mut *report,
         )?;
         let _ = fs::remove_file(&input);
-        store_results(&job, store, request, decode, report)
+        store_results(&ran, store, request, decode, report)
     })();
     let _ = fs::remove_dir_all(&job);
     result
@@ -984,22 +942,19 @@ mod tests {
             duration: seconds,
         }
     }
-    fn fake_result(job: &Path, seconds: f64, amplitude: f32, names: &[&str]) {
-        let mut stems = Vec::new();
+    /// What a worker run that passed the contract's checks hands on.
+    fn fake_result(job: &Path, seconds: f64, amplitude: f32, names: &[&str]) -> Ran {
+        let mut files = BTreeMap::new();
         for name in names {
-            write_float_wav(
-                &job.join(format!("{name}.wav")),
-                &sine(seconds, amplitude),
-                44100,
-            )
-            .unwrap();
-            stems.push(serde_json::json!({"name": name, "file": format!("{name}.wav")}));
+            let path = job.join(format!("{name}.wav"));
+            write_float_wav(&path, &sine(seconds, amplitude), 44100).unwrap();
+            files.insert(name.to_string(), path);
         }
-        fs::write(
-            job.join("result.json"),
-            serde_json::json!({"version":1,"engine":"demucs-mlx","model":"htdemucs","rate":44100,"stems":stems}).to_string(),
-        )
-        .unwrap();
+        Ran {
+            engine: "demucs-mlx".into(),
+            rate: 44100,
+            files,
+        }
     }
     const FOUR: [&str; 4] = ["drums", "bass", "other", "vocals"];
     fn database() -> Database {
@@ -1010,9 +965,9 @@ mod tests {
     #[test]
     fn results_are_moved_whole_compressed_and_listed_once() {
         let (job, store) = (folder("job"), folder("store"));
-        fake_result(&job, 2., 0.4, &FOUR);
+        let ran = fake_result(&job, 2., 0.4, &FOUR);
         let request = request(2.);
-        let stored = store_results(&job, &store, &request, &decode, &mut |_, _| {}).unwrap();
+        let stored = store_results(&ran, &store, &request, &decode, &mut |_, _| {}).unwrap();
         assert_eq!(stored.len(), 4);
         let target = store.join("print/htdemucs");
         for item in &stored {
@@ -1026,11 +981,9 @@ mod tests {
             .flatten()
             .map(|e| e.file_name())
             .collect();
-        assert_eq!(
-            leftovers.len(),
-            1,
-            "only result.json waits for the job to end: {leftovers:?}"
-        );
+        assert!(leftovers.is_empty(), "nothing waits: {leftovers:?}");
+        let names: Vec<&str> = stored.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, FOUR, "in the model's order");
         if Path::new("/usr/bin/afconvert").exists() {
             assert_eq!(stored[0].path.extension().unwrap(), "flac");
             // A sine compresses well: this is about not keeping what the WAV cost.
@@ -1057,16 +1010,10 @@ mod tests {
     #[test]
     fn loud_stems_are_turned_down_together_never_clipped() {
         let (job, store) = (folder("loud-job"), folder("loud-store"));
-        fake_result(&job, 1., 0.5, &FOUR[..3]);
-        write_float_wav(&job.join("vocals.wav"), &sine(1., 2.), 44100).unwrap();
-        let mut result: serde_json::Value =
-            serde_json::from_slice(&fs::read(job.join("result.json")).unwrap()).unwrap();
-        result["stems"]
-            .as_array_mut()
-            .unwrap()
-            .push(serde_json::json!({"name":"vocals","file":"vocals.wav"}));
-        fs::write(job.join("result.json"), result.to_string()).unwrap();
-        let stored = store_results(&job, &store, &request(1.), &decode, &mut |_, _| {}).unwrap();
+        let mut ran = fake_result(&job, 1., 0.5, &FOUR[..3]);
+        ran.files
+            .extend(fake_result(&job, 1., 2., &["vocals"]).files);
+        let stored = store_results(&ran, &store, &request(1.), &decode, &mut |_, _| {}).unwrap();
         let manifest: Manifest =
             serde_json::from_slice(&fs::read(store.join("print/htdemucs").join(MANIFEST)).unwrap())
                 .unwrap();
@@ -1086,7 +1033,7 @@ mod tests {
             "the rest moved by the same amount"
         );
     }
-    type Case = (&'static str, Box<dyn Fn(&Path)>);
+    type Case = (&'static str, Box<dyn Fn(&Path) -> Ran>);
     #[test]
     fn a_wrong_result_leaves_nothing_in_the_store() {
         let cases: [Case; 4] = [
@@ -1101,14 +1048,15 @@ mod tests {
             (
                 "name",
                 Box::new(|job: &Path| {
-                    fake_result(job, 2., 0.4, &["drums", "bass", "other", "../evil"])
+                    fake_result(job, 2., 0.4, &["drums", "bass", "other", "evil"])
                 }),
             ),
             (
                 "bad",
                 Box::new(|job: &Path| {
-                    fake_result(job, 2., 0.4, &FOUR);
+                    let ran = fake_result(job, 2., 0.4, &FOUR);
                     fs::write(job.join("bass.wav"), b"not audio").unwrap();
+                    ran
                 }),
             ),
         ];
@@ -1117,10 +1065,9 @@ mod tests {
                 folder(&format!("{name}-job")),
                 folder(&format!("{name}-store")),
             );
-            // A separator in a name fails at writing the fake too; what counts is the store.
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| make(&job)));
+            let ran = make(&job);
             assert!(
-                store_results(&job, &store, &request(2.), &decode, &mut |_, _| {}).is_err(),
+                store_results(&ran, &store, &request(2.), &decode, &mut |_, _| {}).is_err(),
                 "{name}"
             );
             assert_eq!(fs::read_dir(&store).unwrap().count(), 0, "{name}");
@@ -1132,11 +1079,11 @@ mod tests {
             return;
         }
         let (job, store) = (folder("half-job"), folder("half-store"));
-        fake_result(&job, 2., 0.4, &FOUR);
+        let ran = fake_result(&job, 2., 0.4, &FOUR);
         // Something in the way of the last stem.
         let target = store.join("print/htdemucs");
         fs::create_dir_all(target.join("vocals.flac")).unwrap();
-        assert!(store_results(&job, &store, &request(2.), &decode, &mut |_, _| {}).is_err());
+        assert!(store_results(&ran, &store, &request(2.), &decode, &mut |_, _| {}).is_err());
         let left: Vec<_> = fs::read_dir(&target)
             .unwrap()
             .flatten()
@@ -1147,11 +1094,11 @@ mod tests {
     #[test]
     fn nan_is_refused() {
         let (job, store) = (folder("nan-job"), folder("nan-store"));
-        fake_result(&job, 2., 0.4, &FOUR);
+        let ran = fake_result(&job, 2., 0.4, &FOUR);
         let mut samples = sine(2., 0.4);
         samples[500][0] = f32::NAN;
         write_float_wav(&job.join("drums.wav"), &samples, 44100).unwrap();
-        assert!(store_results(&job, &store, &request(2.), &decode, &mut |_, _| {}).is_err());
+        assert!(store_results(&ran, &store, &request(2.), &decode, &mut |_, _| {}).is_err());
         assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
     }
     /// A stand-in for Python, to test the process around the separation. It is a `#!/bin/sh`
@@ -1207,8 +1154,13 @@ mod tests {
         for (name, body, expected) in [
             (
                 "fail",
+                r#"echo '{"stage":"error","code":"out_of_memory","message":"boom"}'; exit 1"#,
+                "memoria",
+            ),
+            (
+                "unknown",
                 r#"echo '{"stage":"error","message":"boom"}'; exit 1"#,
-                "boom",
+                "Falló la separación",
             ),
             ("dies", "exit 3", "antes de tiempo"),
             ("noise", "echo not json; exit 0", "antes de tiempo"),
@@ -1236,14 +1188,14 @@ mod tests {
     #[cfg(unix)]
     fn cancelling_ends_the_process_and_cleans_up() {
         let (store, cache) = (folder("cancel"), folder("cancel-cache"));
-        // The worker runs in the job folder and says it started there; it would sleep for 30 s.
+        // The worker runs in its output folder and says it started there; it would sleep for 30 s.
         let python = fake_python(
             "cancel-py",
             r#"echo '{"stage":"loading"}'; touch "$PWD/started"; exec sleep 30"#,
         );
         let stems = Arc::new(Stems::default());
         let other = stems.clone();
-        let started_marker = job_folder(&store, 1).join("started");
+        let started_marker = job_folder(&store, 1).join(OUTPUT).join("started");
         let canceller = std::thread::spawn(move || {
             while !started_marker.exists() {
                 std::thread::sleep(Duration::from_millis(5));
@@ -1278,21 +1230,14 @@ mod tests {
         stem_names: &[&str],
     ) -> Vec<u64> {
         let job = folder(&format!("set-{key}"));
-        fake_result(&job, 1., 0.3, stem_names);
+        let mut ran = fake_result(&job, 1., 0.3, stem_names);
         let mut request = request(1.);
         request.track = track;
         request.key = key.into();
         request.model = "htdemucs_6s";
-        let mut value: serde_json::Value =
-            serde_json::from_slice(&fs::read(job.join("result.json")).unwrap()).unwrap();
-        let mut extra = vec![];
-        for name in ["guitar", "piano"] {
-            write_float_wav(&job.join(format!("{name}.wav")), &sine(1., 0.3), 44100).unwrap();
-            extra.push(serde_json::json!({"name": name, "file": format!("{name}.wav")}));
-        }
-        value["stems"].as_array_mut().unwrap().extend(extra);
-        fs::write(job.join("result.json"), value.to_string()).unwrap();
-        let stored = store_results(&job, store, &request, &decode, &mut |_, _| {}).unwrap();
+        ran.files
+            .extend(fake_result(&job, 1., 0.3, &["guitar", "piano"]).files);
+        let stored = store_results(&ran, store, &request, &decode, &mut |_, _| {}).unwrap();
         commit(db, &request, &stored).unwrap()
     }
     #[test]
@@ -1363,8 +1308,8 @@ mod tests {
         let store = folder("tidy");
         let db = database();
         let job = folder("tidy-job");
-        fake_result(&job, 1., 0.3, &FOUR);
-        let stored = store_results(&job, &store, &request(1.), &decode, &mut |_, _| {}).unwrap();
+        let ran = fake_result(&job, 1., 0.3, &FOUR);
+        let stored = store_results(&ran, &store, &request(1.), &decode, &mut |_, _| {}).unwrap();
         // The library never heard of them, as when a crash came before the commit.
         fs::create_dir_all(job_folder(&store, 9)).unwrap();
         fs::write(job_folder(&store, 9).join("input.wav"), b"x").unwrap();
@@ -1385,6 +1330,30 @@ mod tests {
         assert!((1_700_000_000..1_800_000_000).contains(&five), "{five}");
         let error = check_room(&store, 1e12, 4).unwrap_err();
         assert!(error.contains("espacio"), "{error}");
+    }
+    #[test]
+    fn curado_takes_the_first_engine_with_its_models() {
+        let parse = |text: &str| WorkerProbe::parse(text).unwrap();
+        let python = Path::new("/env/bin/python");
+        let both = parse(
+            r#"{"contract":"nu9ve-stems-worker/1","packages":{"demucs-mlx":"1.6.1","mlx-audio-separator":"0.1.20"},"python":"3.10.13","appleSilicon":true,"engines":["demucs-mlx","mlx-audio-separator"]}"#,
+        );
+        let found = runtime_from(python, &both).unwrap();
+        assert_eq!(
+            (found.engine.as_str(), found.version.as_str()),
+            ("demucs-mlx", "1.6.1")
+        );
+        // RoFormer separates voice and instrumental only, which curado does not offer yet.
+        let roformer = parse(
+            r#"{"contract":"nu9ve-stems-worker/1","packages":{"mlx-audio-separator":"0.1.20"},"python":"3.10.13","appleSilicon":true,"engines":["mlx-audio-separator"]}"#,
+        );
+        assert!(runtime_from(python, &roformer).is_none());
+        for (model, count) in MODELS {
+            assert_eq!(
+                nu9ve_stems::worker_stems(model).map(<[_]>::len),
+                Some(count)
+            );
+        }
     }
     #[test]
     fn limits_are_checked() {

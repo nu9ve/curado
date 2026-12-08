@@ -1,5 +1,37 @@
 # curado status
 
+## Stems with the core's worker, `nu9ve-stems` · 2026-12-08
+
+The pin stays at `9ea23bd` and adds `rust/nu9ve-stems`,
+`python/nu9ve-stems-worker`, its contract and its examples. `native/separate.py`
+is gone: curado embeds the core's worker, and `nu9ve-stems` probes it, runs it
+(under `nu9ve-jobs` on macOS and Linux), reads its events and checks its
+`result.json` (ADR-049). The worker writes into `<job>/stems`. Failures show
+curado's phrase by the worker's `code`. `Cargo.lock` gains only the path crate.
+
+**Verified.** `bun run core:check` (current), `cargo test --workspace` (265
+passed: 15 stems tests adapted, 1 new for the engine choice), `cargo clippy
+--workspace --all-targets -- -D warnings`, `cargo fmt --all -- --check`,
+`bun run build`. Installed with `bun run desktop:install` (signed and verified,
+not launched; binary SHA-256 `6724e0213244c545…`, carrying the core's worker).
+**Real, on this Mac:** with SoundShop's environment
+(demucs-mlx 1.6.1, its models beside it), `real_stems` turned an 8 s
+synthetic signal into four stems of 8.00 s in 14.4 s, and `real_cancel`
+cancelled while separating ended 131 ms later with an empty store and no
+worker left (`pgrep`). The worker's Python tests in the core: 36 passed, 1
+skipped.
+
+**Limits.** `bun run check`: `theme contract` timed out (6.9–9.5 s against
+5 s) with a load average of about 52 from other sessions; alone with
+`--timeout 30000` it passes 8 of 8, and `src/` did not change. Windows: not
+compiled or run; the run there is curado's own around the crate's pieces.
+Not seen in the app (no visual app test without a new instruction): Settings
+→ Stems finding the environment, and a separation from the library.
+
+**Next.** On Windows: build, `real_stems` and `real_cancel` with a CPU
+Demucs, and the NSIS kit with `NU_` → `NU9VE_`. For the core: a probe that
+opens no console window on Windows.
+
 ## System notifications from `nu9ve-notify`, core at `9ea23bd` · 2026-12-08
 
 The pin moves to `9ea23bd` (after `d137ff2` only Swift changed) and adds

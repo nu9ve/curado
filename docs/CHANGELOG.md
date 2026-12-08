@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-08 · Stems with the suite's shared worker
+
+Separating a track into stems now uses the worker nu9ve/core shares with the
+other apps. The same models, the same results in your library; when it fails,
+curado says why in its own words (not enough memory, a missing part of the
+engine, a track it could not read). See ADR-049.
+
 ## 2026-12-08 · System notifications on the suite's shared queue
 
 The notifications at the end of an import, a re-analysis or a stem
