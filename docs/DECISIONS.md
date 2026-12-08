@@ -31,6 +31,7 @@ ADR-045 gave every action a command id with the deck as an argument and left the
 - **What changes in a record.** A `complete` record ends in stage `finishing`, as the crate writes it. `files_total` grows to `files_done` instead of capping it. A total too small to stay short of 100 % keeps the previous measure. All three are what the contract allows; the frontend reads them unchanged, and shows the stage only while an action runs.
 - **Not used.** The crate's `Store`, `Heartbeat` and `Progress`: they write through a store per action, and curado's single process does not need it.
 - **Tested.** Every read in a whole action passes the client checks of the crate (`problem`, `step_problem`); the earlier tests stay.
+- **Re-pinned at `0ef9e1f` (2026-12-07).** The core took curado's encargo: a measure without a total now counts against the record's own total (`1d481fd`), so `Meter::reach` and the other measures no longer pass the record's total back in. `the_measure_never_goes_back_nor_fills_while_running` fails against the previous crate and passes against this one. The same pin moves `serde_json` from 1.0.154 to 1.0.157 in `Cargo.lock`, because the core's crates pin it exactly (`=1.0.157`, for its `cargo deny check`); nothing else in the lockfile moves.
 
 ## ADR-043 · System notifications when a long action ends unseen, on macOS — accepted (2026-12-04)
 

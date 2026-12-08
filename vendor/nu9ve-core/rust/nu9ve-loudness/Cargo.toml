@@ -12,7 +12,7 @@ publish = false
 
 [dev-dependencies]
 # Sólo para leer data/audio/loudness-vectors-v1.json en las pruebas. La misma que nu9ve-json.
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 # sha256 de cada PCM dorado antes de medirlo, para no medir un archivo cambiado. RustCrypto, MIT o Apache-2.0.
 sha2 = "0.10.9"
 

@@ -245,14 +245,9 @@ pub struct Meter {
 fn done(record: &Value) -> u64 {
     record["overall_done"].as_u64().unwrap_or(0)
 }
-/// The record's own total: `apply` moves the measure against the total it is given.
-fn total(record: &Value) -> Option<u64> {
-    record["overall_total"].as_u64()
-}
 fn same(record: &Value) -> Measure {
     Measure {
         done: done(record),
-        total: total(record),
         ..Measure::default()
     }
 }
@@ -287,9 +282,9 @@ impl Meter {
     }
     /// Moves the measure to `done`, never back, and short of 100 % while running.
     pub fn reach(&self, done: u64) {
-        self.actions.measure(&self.id, |r| Measure {
+        // Without a total, `apply` counts `done` against the record's own (core 1d481fd).
+        self.actions.measure(&self.id, |_| Measure {
             done,
-            total: total(r),
             ..Measure::default()
         });
     }

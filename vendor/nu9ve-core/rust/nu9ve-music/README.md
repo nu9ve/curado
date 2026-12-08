@@ -50,7 +50,3 @@ cargo test -p nu9ve-music
 ```
 
 Las 13 de curado, y `tests/vectors.rs`, que sintetiza las señales de los vectores (con ruido xorshift64* sembrado por señal, el mismo en cualquier lenguaje) y compara con la verdad, o con el fallo conocido. `NU9VE_PRINT_MUSIC=1` imprime lo que responde.
-
-## Quién lo usa
-
-Nadie todavía. curado es la app de origen: cambia su `beat.rs` y su `music.rs` por este crate en un cambio propio. SoundBender lo usaría desde su motor en Rust (`soundbender-core`) en lugar de `TempoAnalysis` y `ChromaAnalysis`, a través de `soundbender-ffi`. Clipper analiza en Python. Adopción por app.

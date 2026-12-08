@@ -1,5 +1,20 @@
 # curado status
 
+## nu9ve/core re-pinned at `0ef9e1f` · 2026-12-07
+
+Three core commits after `a1453d6` touch curado's paths: `nu9ve-progress`
+counts a measure without a total against the record's own (curado's encargo),
+the `nu9ve-music` README no longer claims nobody uses it (the other encargo),
+and the core's crates pin `serde_json` 1.0.157, which `Cargo.lock` follows
+(1.0.154 → 1.0.157, nothing else). `action.rs` drops the workaround that passed
+the record's total back into every measure (ADR-044).
+
+**Verified.** `bun run core:check` (current), `cargo test --workspace`
+(including the record test that fails against the previous crate),
+`cargo clippy … -D warnings`, `cargo fmt --check`, `bun run check` (174),
+`bun run build`. Installed with `bun run desktop:install` (17.06 MiB, not
+launched; binary SHA-256 `d6f20c6a4beee52a…`).
+
 ## The DDJ-SB preset in command ids · 2026-12-07
 
 `crates/midi/presets/pioneer-ddj-sb.json` names its actions as
@@ -20,9 +35,7 @@ change, and that is what the comparison checked.
 
 **Limits.** Two pre-existing timing-sensitive tests failed under load and
 passed alone: `theme contract` (about 4–4.5 s against a 5 s timeout) and
-`tracking::tests` (helper processes). The core moved past `a1453d6`
-(`nu9ve-progress` fix for curado's encargo, the `nu9ve-music` README,
-`serde_json` 1.0.157); synced next as its own change.
+`tracking::tests` (helper processes).
 
 **Next.** Saved bindings in command ids (a migration of stored settings); the
 DDJ-SB lights as `onOff` once seen on the device; the keyboard panel reading
