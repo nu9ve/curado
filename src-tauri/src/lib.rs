@@ -2,6 +2,7 @@ mod action;
 mod annotations;
 mod demo;
 mod devices;
+mod grid;
 mod haptics;
 mod identity;
 mod library;
@@ -179,6 +180,11 @@ impl AppState {
         } else {
             handle.action(action)
         }
+    }
+    /// What the engine reports now, for controller lights.
+    fn snapshot(&self) -> Option<curado_audio::Snapshot> {
+        let output = self.output.lock().unwrap();
+        Some(output.as_ref()?.handle.snapshot())
     }
     /// For a MIDI button: the value that flips an on/off control.
     fn toggled(&self, action: &Action) -> Option<f64> {
@@ -1551,6 +1557,16 @@ fn midi_baseline(state: tauri::State<'_, Arc<AppState>>) {
 fn midi_seen(state: tauri::State<'_, Arc<AppState>>) -> Vec<curado_midi::Seen> {
     state.midi.lock().unwrap().seen()
 }
+/// Lets curado drive the Launchpad, or leaves it to another program.
+#[tauri::command]
+async fn midi_grid(enabled: bool, state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
+    let s = state.inner().clone();
+    work(move || {
+        s.midi.lock().unwrap().grid.set_enabled(enabled);
+        s.db.lock().unwrap().save("midi-grid", &enabled)
+    })
+    .await
+}
 #[tauri::command]
 async fn open_visuals(state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
     let s = state.inner().clone();
@@ -1672,6 +1688,7 @@ pub fn run() {
                 Database::open(&data_dir.join("curado.sqlite")).map_err(std::io::Error::other)?;
             let bindings = db.setting("midi").unwrap_or_default();
             let remembered = db.setting::<String>("midi-device");
+            let grid_enabled = db.setting::<bool>("midi-grid").unwrap_or(true);
             let mode = db.setting::<session::Mode>("mode").unwrap_or_default();
             let theme = db
                 .setting::<preferences::Theme>("theme")
@@ -1713,7 +1730,7 @@ pub fn run() {
                 output: Mutex::new(output),
                 audio_error: Mutex::new(error),
                 decode_gate: Mutex::new(()),
-                midi: Mutex::new(midi::Midi::new(bindings, remembered)),
+                midi: Mutex::new(midi::Midi::new(bindings, remembered, grid_enabled)),
                 visuals: Mutex::new(visuals::Visuals::new()),
                 tracking: Arc::default(),
                 data_dir,
@@ -1913,6 +1930,7 @@ pub fn run() {
                 midi_clear_device,
                 midi_baseline,
                 midi_seen,
+                midi_grid,
                 open_visuals,
                 play_queue,
                 stop_queue,

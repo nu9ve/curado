@@ -38,9 +38,9 @@ struct Named {
     argument: Argument,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Argument {
+pub(crate) struct Argument {
     deck: Option<String>,
     unit: Option<String>,
     sample: Option<usize>,
@@ -67,6 +67,10 @@ struct MappingFile {
     profile: String,
     #[serde(default)]
     notes: Vec<String>,
+    /// What this controller brings to a set-up, so a grid controller can leave it alone:
+    /// `mixer` for faders, EQ and a crossfader.
+    #[serde(default)]
+    provides: Vec<String>,
     #[serde(default)]
     init: Vec<Named>,
     mappings: Vec<MappingEntry>,
@@ -82,14 +86,14 @@ enum Target {
 }
 
 #[derive(Deserialize)]
-struct Command {
+pub(crate) struct Command {
     kind: String,
     id: String,
     target: Target,
     #[serde(default)]
     value: bool,
     #[serde(default)]
-    continuous: bool,
+    pub(crate) continuous: bool,
 }
 
 #[derive(Deserialize)]
@@ -101,7 +105,7 @@ const COMMANDS: &str = include_str!("../commands.json");
 const SAMPLES: usize = 8;
 
 /// Every command id with its kind, target and whether its value matters.
-fn commands() -> Result<BTreeMap<String, Command>, String> {
+pub(crate) fn commands() -> Result<BTreeMap<String, Command>, String> {
     let table: CommandTable = serde_json::from_str(COMMANDS).map_err(|e| e.to_string())?;
     let mut by_id = BTreeMap::new();
     let mut kinds = BTreeSet::new();
@@ -118,7 +122,7 @@ fn commands() -> Result<BTreeMap<String, Command>, String> {
 
 /// The engine action a command and its argument are, as `toAction` in `commands.ts` reads them.
 /// A continuous command takes its value from the control, so the file leaves it out.
-fn resolve(
+pub(crate) fn resolve(
     commands: &BTreeMap<String, Command>,
     action: &str,
     argument: &Argument,
@@ -164,6 +168,8 @@ fn resolve(
 pub struct Preset {
     pub profile: Profile,
     pub notes: Vec<String>,
+    /// What the controller brings to a set-up (`mixer`); see [`crate::grid`].
+    pub provides: Vec<String>,
     /// Applied when the audio output and session mode allow each action.
     pub init: Vec<PresetAction>,
     mappings: Vec<Mapping>,
@@ -224,9 +230,15 @@ impl Preset {
             .collect::<Result<_, String>>()?;
         let mut notes = profile.notes.clone();
         notes.extend(file.notes);
+        for capability in &file.provides {
+            if !crate::grid::CAPABILITIES.contains(&capability.as_str()) {
+                return Err(format!("{}: unknown capability {capability}", profile.id));
+            }
+        }
         Ok(Self {
             profile,
             notes,
+            provides: file.provides,
             init,
             mappings,
         })
@@ -284,6 +296,7 @@ mod tests {
         assert_eq!(preset.profile.id, "pioneer-ddj-sb");
         assert_eq!(preset.profile.controls.len(), 125);
         assert_eq!(preset.mapped().count(), 95);
+        assert_eq!(preset.provides, ["mixer"]);
         assert!(for_port("Some Keyboard").is_none());
     }
 

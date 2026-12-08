@@ -118,12 +118,14 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
           onChange={(e) => call('midi_connect', { name: e.target.value || null }).catch(onError)}
         >
           <option value="">{tr('Desconectado', 'Disconnected')}</option>
-          {ports.map((p) => (
-            <option key={p.name} value={p.name}>
-              {p.name}
-              {p.preset ? ` · ${p.preset.vendor} ${p.preset.name}` : ''}
-            </option>
-          ))}
+          {ports
+            .filter((p) => !p.grid)
+            .map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name}
+                {p.preset ? ` · ${p.preset.vendor} ${p.preset.name}` : ''}
+              </option>
+            ))}
         </select>
       </label>
       <button onClick={refresh}>{tr('Buscar dispositivos', 'Find devices')}</button>
@@ -183,6 +185,8 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
           )}
         </div>
       )}
+      <GridBox onError={onError} />
+
       {connected && !midi.preset && !port?.preset && (
         <p className="small-print">
           {tr(
@@ -389,5 +393,61 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
         )}
       </p>
     </div>
+  );
+}
+
+/**
+ * The Launchpad: curado drives it by itself next to the chosen input, with pages that change when
+ * a mixer (the DDJ-SB) is connected. Off leaves it to another program, such as the nu9ve agent.
+ */
+function GridBox({ onError }: { onError: (e: unknown) => void }) {
+  const { midi } = useSnapshot();
+  const grid = midi.grid;
+  if (!grid?.name) return null;
+  const page = grid.pages.find((p) => p.id === grid.page);
+  return (
+    <>
+      <h4>{tr('Rejilla', 'Grid')}</h4>
+      <div className="learn-box">
+        <label>
+          <input
+            type="checkbox"
+            checked={grid.enabled}
+            onChange={(e) => call('midi_grid', { enabled: e.target.checked }).catch(onError)}
+          />{' '}
+          {tr(`Usar ${grid.name} en curado`, `Use the ${grid.name} in curado`)}
+        </label>
+        <small className="small-print">
+          {!grid.enabled
+            ? tr('Apagado: queda libre para otro programa.', 'Off: it is free for another program.')
+            : grid.port
+              ? tr(
+                  `Conectado. Página ${page?.title ?? '—'} de ${grid.pages.length}. ${
+                    grid.mixer
+                      ? 'Hay una mezcladora: la mezcla y el transporte quedan en ella, y la rejilla da pads, efectos y tono.'
+                      : 'Sin mezcladora: la rejilla lleva decks, transporte y crossfader.'
+                  }`,
+                  `Connected. Page ${page?.title ?? '—'} of ${grid.pages.length}. ${
+                    grid.mixer
+                      ? 'A mixer is connected: mixing and transport stay on it, and the grid gives pads, effects and tone.'
+                      : 'No mixer: the grid carries decks, transport and the crossfader.'
+                  }`,
+                )
+              : tr(
+                  'Esperando: se conecta solo al enchufarlo.',
+                  'Waiting: it connects by itself when plugged in.',
+                )}
+        </small>
+        {grid.enabled && (
+          <small className="small-print">
+            {tr(
+              'Mitad izquierda deck A, derecha deck B. El color dice la sección y el brillo el estado. Shift guarda un hot cue y Delete lo borra; la columna derecha elige la página.',
+              'Left half deck A, right half deck B. Color says the section, brightness the state. Shift saves a hot cue and Delete removes it; the right column picks the page.',
+            )}
+          </small>
+        )}
+        {grid.error && <small className="small-print">{grid.error}</small>}
+      </div>
+    </>
   );
 }

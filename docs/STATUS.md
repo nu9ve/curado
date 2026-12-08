@@ -1,5 +1,41 @@
 # curado status
 
+## The Launchpad Pro as a grid with pages by set-up · 2026-12-08
+
+curado drives a Launchpad Pro by itself next to the chosen MIDI input
+(ADR-050, [Grid controllers](MIDI.md#grid-controllers)). Alone it carries the
+mix on the **Deck** page: per half (A left, B right) hot cues 1–8, loops,
+IN/OUT/½/×2, roll, beat jump, SYNC/MASTER/KEY/SLIP and PLAY/CUE/PFL/REV, with
+the bottom row as an 8-place crossfader. With the DDJ-SB connected (its preset
+now says `"provides": ["mixer"]`) the **Pads** page replaces it: transport and
+crossfader go back to the mixer, and the grid gives release FX, tone steps,
+key sync, quantize, beat FX units, PFL and sample banks. Shift saves a hot cue
+and Delete removes it; the top row moves and loads the list. Lights come from
+the engine's snapshot through `nu9ve-midi`'s `LightBoard`: color is the
+section, brightness the state. Settings → MIDI → Grid shows it and turns it
+off (`midi-grid`). The Launchpad can no longer be chosen as the input, and an
+older choice of it is forgotten. `bankMove` from MIDI now reaches the
+interface.
+
+**Verified.** `cargo test --workspace` (274 passed, 9 new: the grid file and
+its refusals, pages by set-up, mirrored halves, Shift and Delete, every
+action and release valid for the engine, lights from engine state and held
+pads, the crossfader's centre, the DDJ-SB's capability, the forgotten grid
+choice), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt
+--all -- --check`, `bun run check` (174), `bun run format:check`, `bun run
+build`, `bun run core:check` (passes; it notes that the core changed
+`nu9ve-stems` after `9ea23bd`, a re-pin for its own change). Installed with `bun run desktop:install` (signed and verified, not launched; binary SHA-256 `0e9745940c9efbf2…`).
+
+**Not verified.** Nothing was played on the device and the app was not
+opened (no visual app test without a new instruction): Programmer mode on
+connect, the colors on real pads, pad response, unplugging and plugging back,
+and both curado and the nu9ve agent drawing on it at once.
+
+**Next.** Play the Deck page on the Launchpad. Then the Mixer (columns of
+pads as faders), EQ, FX and Sampler pages, and the screen's pad mode
+following the grid's page. For the core: a Rust client of `nu9ve-surface/1`
+with object arguments, and pages inside an app with capability conditions.
+
 ## Stems with the core's worker, `nu9ve-stems` · 2026-12-08
 
 The pin stays at `9ea23bd` and adds `rust/nu9ve-stems`,
@@ -1352,7 +1388,7 @@ Updated **2026-10-26**, America/Hermosillo. Version **0.1.0**: local testing fou
 1. Read this document, ARCHITECTURE, ROADMAP and [Sessions](SESSIONS.md). Installation starts in [Setup](SETUP.md).
 2. **No Computer Use/visual app testing** without explicit authorization. An authorized 2026-10-25 review covered only curado-style web preview at 1100/1440 px, no audio/tracks. Loaded native decks and other styles remain unreviewed.
 3. Always lowercase **curado**; exact initial color **#d66154**, style **curado**. Technical docs are English; [README.es.md](../README.es.md) is the Spanish welcome. App UI remains Spanish; maintainer communication stays Spanish.
-4. Next structural priority: S1 streaming/global memory. Next UX priority: S2 native position clock for smooth playheads/platters without breaking invariant 2.
+4. The latest entry at the top of this document says what comes next. S1 (long tracks) is resolved in RAM with a global limit (ADR-019); the open priorities are in [Roadmap](ROADMAP.md) and the suite's row for curado.
 
 ## Documentation session · 2026-10-26
 

@@ -422,6 +422,7 @@ export default function App() {
       const { slot, kind, value } = event.payload;
       if (kind === 'listMove') listKeys.current.move(value);
       else if (kind === 'listLoad') listKeys.current.load(slot);
+      else if (kind === 'bankMove') listKeys.current.bank(value);
     }).then((stop) => {
       if (gone) stop();
       else off = stop;

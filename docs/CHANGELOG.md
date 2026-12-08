@@ -1,5 +1,15 @@
 # Change history
 
+## 2026-12-08 · The Launchpad Pro plays curado
+
+With a Launchpad Pro plugged in, curado drives it by itself next to your
+MIDI controller: the left half is deck A, the right half deck B, with hot
+cues, loops, roll, beat jumps, sync and transport, and the bottom row as the
+crossfader. Color says the section and brightness what is on. With the
+DDJ-SB connected too, the Launchpad leaves the mix and transport to it and
+gives effects, tone and samples instead. Settings → MIDI → Grid shows it and
+can leave it to another program. See ADR-050.
+
 ## 2026-12-08 · Stems with the suite's shared worker
 
 Separating a track into stems now uses the worker nu9ve/core shares with the

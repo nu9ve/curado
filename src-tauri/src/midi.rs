@@ -1,10 +1,11 @@
 //! MIDI ports, learning and dispatch. `nu9ve-midi` reads the hardware; `curado-midi` maps
 //! its control IDs to curado actions. See docs/MIDI.md.
 
-use crate::{session, AppState};
+use crate::{grid, session, AppState};
 use crossbeam_queue::ArrayQueue;
 use curado_audio::Action;
 use curado_midi::detect::{Detected, Explorer, Seen, Want};
+use curado_midi::grid::is_grid_port;
 use curado_midi::input::{combine_cc14, normalize, Gate, Mode};
 use curado_midi::message::{Key, Kind, Message};
 use curado_midi::preset::{self, Preset, PresetAction};
@@ -142,6 +143,8 @@ pub struct PresetInfo {
     pub controls: usize,
     pub mapped: usize,
     pub notes: Vec<String>,
+    /// What it brings to a set-up: `mixer` sends the grid's mixing elsewhere.
+    pub provides: Vec<String>,
 }
 impl From<&Preset> for PresetInfo {
     fn from(p: &Preset) -> Self {
@@ -152,6 +155,7 @@ impl From<&Preset> for PresetInfo {
             controls: p.profile.controls.len(),
             mapped: p.mapped().count(),
             notes: p.notes.clone(),
+            provides: p.provides.clone(),
         }
     }
 }
@@ -161,6 +165,8 @@ impl From<&Preset> for PresetInfo {
 pub struct MidiPort {
     pub name: String,
     pub preset: Option<PresetInfo>,
+    /// curado drives it by itself as a grid; it is not chosen as the input.
+    pub grid: bool,
 }
 
 /// What the interface sees 20 times a second. Bindings and the explored controls are read on
@@ -191,6 +197,7 @@ pub struct MidiStatus {
     pub error: Option<String>,
     pub dropped: u64,
     pub tempo_pickup: [bool; 2],
+    pub grid: grid::GridStatus,
 }
 impl MidiStatus {
     fn add_defaults(&mut self, device: &str, preset: &Preset) -> bool {
@@ -244,6 +251,7 @@ pub struct Midi {
     connection: Option<MidiInputConnection<()>>,
     /// For list actions; set once the app runs.
     pub app: Option<tauri::AppHandle>,
+    pub grid: grid::Grid,
     clock: Instant,
     explorer: Explorer,
     /// The high half of each 14-bit control, waiting for its low half.
@@ -300,7 +308,7 @@ impl PresetInit {
 }
 
 /// On/off controls: the engine takes the state to set, and a button only knows it was pressed.
-fn is_toggle(kind: &str) -> bool {
+pub(crate) fn is_toggle(kind: &str) -> bool {
     matches!(
         kind,
         "slip"
@@ -380,7 +388,9 @@ fn wanted(kind: &str) -> Want {
 }
 
 impl Midi {
-    pub fn new(bindings: Vec<Binding>, remembered: Option<String>) -> Self {
+    pub fn new(bindings: Vec<Binding>, remembered: Option<String>, grid_enabled: bool) -> Self {
+        // A grid is never the chosen input: an older choice of it is forgotten.
+        let remembered = remembered.filter(|name| !is_grid_port(name));
         Self {
             state: Arc::new(Mutex::new(MidiStatus {
                 bindings,
@@ -391,6 +401,7 @@ impl Midi {
             dropped: Arc::new(AtomicU64::new(0)),
             connection: None,
             app: None,
+            grid: grid::Grid::new(grid_enabled),
             clock: Instant::now(),
             explorer: Explorer::default(),
             msb: HashMap::new(),
@@ -419,6 +430,7 @@ impl Midi {
             .into_iter()
             .map(|name| MidiPort {
                 preset: preset::for_port(&name).as_ref().map(PresetInfo::from),
+                grid: is_grid_port(&name),
                 name,
             })
             .collect())
@@ -443,6 +455,11 @@ impl Midi {
         let Some(name) = name else {
             return Ok(());
         };
+        if is_grid_port(&name) {
+            return Err(format!(
+                "{name} lo maneja curado solo, como rejilla: no hace falta elegirlo aquí."
+            ));
+        }
         let mut midi = MidiInput::new("curado").map_err(|e| e.to_string())?;
         midi.ignore(Ignore::All);
         let port = midi
@@ -541,6 +558,7 @@ impl Midi {
 
     pub fn tick(&mut self, app: &AppState) {
         let now = self.now();
+        self.tick_grid(now, app);
         if now >= self.next_scan {
             self.next_scan = now + SCAN_MS;
             self.scan(app);
@@ -589,6 +607,31 @@ impl Midi {
                 self.bend_until[slot] = None;
                 self.send(app, &mut state, slot, "jogBend", 0.);
             }
+        }
+    }
+
+    /// The grid follows what the chosen input brings (a mixer) and reports its state.
+    fn tick_grid(&mut self, now: u64, app: &AppState) {
+        let provided = {
+            let state = self.state.lock().unwrap();
+            state
+                .preset
+                .iter()
+                .flat_map(|p| p.provides.iter().cloned())
+                .collect()
+        };
+        self.grid.set_provided(provided, app);
+        let handle = self.app.clone();
+        let local = move |slot: usize, kind: &'static str, value: f64| {
+            if let Some(app) = &handle {
+                let _ = app.emit("midi:local", Local { slot, kind, value });
+            }
+        };
+        self.grid.tick(now, app, &local);
+        let status = self.grid.status();
+        let mut state = self.state.lock().unwrap();
+        if state.grid != status {
+            state.grid = status;
         }
     }
 
@@ -936,6 +979,17 @@ mod tests {
     use curado_audio::{engine, Control};
 
     #[test]
+    fn a_grid_is_never_the_chosen_input_and_an_old_choice_of_it_is_forgotten() {
+        let midi = Midi::new(vec![], Some("Launchpad Pro Standalone Port".into()), false);
+        assert_eq!(midi.state.lock().unwrap().remembered, None);
+        let midi = Midi::new(vec![], Some("PIONEER DDJ-SB".into()), false);
+        assert_eq!(
+            midi.state.lock().unwrap().remembered.as_deref(),
+            Some("PIONEER DDJ-SB")
+        );
+    }
+
+    #[test]
     fn preset_init_waits_for_mix_and_follows_the_output_generation() {
         let preset = preset::for_port("PIONEER DDJ-SB").unwrap();
         let mut init = preset.init.iter().map(PresetInit::new).collect::<Vec<_>>();
@@ -1055,7 +1109,7 @@ mod tests {
             bindings: bindings.clone(),
             ..Default::default()
         };
-        let mut midi = Midi::new(vec![], None);
+        let mut midi = Midi::new(vec![], None, false);
         let ranges = session::TempoRanges::default();
         for slot in 0..2 {
             let shifted = Message::parse(&[0x90 + slot as u8, 0x60, 127]).unwrap();
@@ -1254,7 +1308,11 @@ mod tests {
         ]);
         db.save("midi", &old).unwrap();
         db.save("midi-device", &Some(device)).unwrap();
-        let midi = Midi::new(db.setting("midi").unwrap(), db.setting("midi-device"));
+        let midi = Midi::new(
+            db.setting("midi").unwrap(),
+            db.setting("midi-device"),
+            false,
+        );
         let mut state = midi.state.lock().unwrap();
         assert_eq!(state.remembered.as_deref(), Some(device));
         assert!(!state.add_defaults(device, &preset));

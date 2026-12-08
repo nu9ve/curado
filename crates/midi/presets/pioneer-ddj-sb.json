@@ -1,5 +1,6 @@
 {
   "profile": "pioneer-ddj-sb",
+  "provides": ["mixer"],
   "notes": [
     "The jog scale of 0.0025 s a step assumes 720 steps a turn and is not yet measured.",
     "The FILTER knobs drive the colour effect, so connecting selects Filter on both channels.",

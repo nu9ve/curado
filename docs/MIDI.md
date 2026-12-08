@@ -12,7 +12,7 @@ How curado finds out what a controller is, maps it, and how a new controller bec
 | Pitch bend                                  | One 14-bit absolute control (keyboard wheels, some faders)                                    |
 | Relative encodings                          | `offset64` (64 still, 65 +1, 63 −1), `twosComplement` (1 +1, 127 −1), `signBit` (1 +1, 65 −1) |
 
-Not read yet: SysEx, MIDI Clock, aftertouch, NRPN and program changes. curado sends nothing back, so controller LEDs stay as the controller leaves them.
+Not read yet: SysEx, MIDI Clock, aftertouch, NRPN and program changes. curado sends nothing back to the chosen input, so its LEDs stay as the controller leaves them. A [grid controller](#grid-controllers) gets its lights from curado.
 
 ## The flow in the app
 
@@ -84,9 +84,10 @@ The MIDI input callback copies three bytes into a lock-free queue of 256 and ret
 
 ## Known controllers
 
-| Controller     | Preset           | Evidence                                                                                                              |
-| -------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Pioneer DDJ-SB | `pioneer-ddj-sb` | WinMM capture on 2026-11-17, CoreMIDI capture on 2026-11-22. 125 controls listed, 95 mapped. See [Status](STATUS.md). |
+| Controller                           | Preset                          | Evidence                                                                                                                                                          |
+| ------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pioneer DDJ-SB                       | `pioneer-ddj-sb`                | WinMM capture on 2026-11-17, CoreMIDI capture on 2026-11-22. 125 controls listed, 95 mapped. See [Status](STATUS.md).                                             |
+| Novation Launchpad Pro (first model) | `novation-launchpad-pro` (grid) | The suite's profile v2 with lights, seen working with nüün and the nu9ve agent. In curado: tests only, not yet played. See [Grid controllers](#grid-controllers). |
 
 **DDJ-SB in short.** Decks on channels 1 and 2, FX units on 5 and 6, the centre on 7, deck 1 pads on 8 and deck 2 pads on 9. Faders, EQs, filters, crossfader, headphone mix and FX levels are 14-bit. Buttons send Note On 0x7F and then 0x00. Jogs are `offset64`: touching the top is note 0x35, turning it CC 0x23, the side CC 0x21. Browse turns on CC 0x40 on channel 7 with `twosComplement`. Its press sent note 0x41 in the Mac capture. The Windows capture also included CH 7 note 0x65, whose physical gesture needs reconfirming. Both notes are listed without a default action. Pads are hot cue 0x00–0x03, auto loop 0x10–0x13, manual loop 0x20–0x23 and sampler 0x30–0x33. SHIFT adds 0x08. Master and headphone level are analog. Both tempo faders on the unit tested moved by themselves on Windows. The short idle window on Mac saw no events. CC 0x05/0x25 on each deck channel sent a few values with nothing touched on Windows and has no known control.
 
@@ -179,9 +180,68 @@ and reconnect in the installed app are still open.
 curado remembers the MIDI input. Audio starts on the system default at
 launch, so choose the Pioneer again if another device is the default.
 
+## Grid controllers
+
+A grid controller is not chosen as the MIDI input: curado finds it by its port name, opens its input and output by itself and keeps it next to the chosen input. Today that is the original **Launchpad Pro** in Programmer layout, with the suite's profile (`novation-launchpad-pro-v2.json`, embedded by `nu9ve-midi`). Code: `crates/midi/src/grid.rs` (the page format and its checks), `crates/midi/presets/novation-launchpad-pro.json` (the pages) and `src-tauri/src/grid.rs` (ports, presses, lights). ADR-050.
+
+**The set-up decides the pages.** A preset may say what its controller brings: the DDJ-SB's says `"provides": ["mixer"]`. A grid page or pad can carry `"when": "mixer"` or `"unless": "mixer"`. With only the Launchpad, it carries the mix; with the DDJ-SB connected too, what the mixer already does leaves the grid and other things take its place. A page that goes away while shown gives way to the first one shown, and held pads end what they hold (roll, release FX) first.
+
+| Set-up          | Page | Rows 1–6 (each half)                                          | Rows 7–8 (each half)                                               | Bottom row                                   |
+| --------------- | ---- | ------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
+| Launchpad alone | Deck | Hot cues 1–8, loops 1/2/4/8, IN OUT ½ ×2, roll ¼–2, jump ±1/4 | SYNC, MASTER, KEY, SLIP · PLAY, CUE, PFL, REV                      | Crossfader in 8 places                       |
+| With a mixer    | Pads | The same                                                      | SLIP, REV, BRAKE (release FX), KEY · −1 st, +1 st, KEY SYNC, QUANT | Beat FX A/B/master, PFL A/B, sample bank −/+ |
+
+**Layout.** The left half is deck A and the right half deck B, mirrored: a section sits at the same height on both. The top row moves the list (Up, Down) and loads to A (Left) or B (Right). Shift (Left 1) saves a hot cue and Delete (Left 4) removes it. The right column picks a page: the first shown page on Scene 1. Session (Top 5) is left alone: it is the suite's page button when the nu9ve agent drives the device.
+
+**Lights.** Color says the section and brightness the state, from the engine's snapshot 25 times a second and at once after a press: hot cues pink, loops orange, roll yellow, jumps cyan, modes blue, play green, headphones purple. A saved cue, the loop that plays, an engaged toggle, the master deck, the crossfader's place and a held pad are bright; the rest dim. `LightBoard` from `nu9ve-midi` sends only what changed, packed in the profile's batches, and turns everything off when curado lets go.
+
+**Crossfader pads.** A pad that sets a continuous command carries a `position` (0–1). Pressing the lit middle pad again returns the crossfader to the centre.
+
+**Sharing the device.** The nu9ve agent and other apps of the suite can drive the same Launchpad. curado drives it directly, not through the agent, so both would draw on it at once: **Settings → MIDI → Grid** turns curado's use off (stored as `midi-grid`). A client of `nu9ve-surface/1` in Rust, and object arguments through it, are open in the core.
+
+### Grid file format
+
+```json
+{
+  "profile": "novation-launchpad-pro",
+  "modifiers": { "shift": "left-1", "delete": "left-4" },
+  "pageControls": ["right-1", "right-2"],
+  "pages": [
+    {
+      "id": "deck",
+      "title": "Deck",
+      "color": "pink",
+      "unless": "mixer",
+      "mappings": [
+        {
+          "control": "pad-1-1",
+          "action": "deck.hot_cue",
+          "argument": { "deck": "a", "value": 0 },
+          "color": "pink",
+          "shift": { "action": "deck.save_hot_cue", "argument": { "deck": "a", "value": 0 } },
+          "delete": { "action": "deck.delete_hot_cue", "argument": { "deck": "a", "value": 0 } }
+        }
+      ]
+    }
+  ],
+  "mappings": [
+    {
+      "control": "bottom-1",
+      "action": "mixer.crossfader",
+      "color": "white",
+      "position": 0,
+      "unless": "mixer"
+    }
+  ]
+}
+```
+
+Actions and arguments are the catalog's, read like a preset's. `color` is one of the nine of `nu9ve-controller-map-v1` §2. The file is refused when, for any set-up, a control means two things on one page, lands on a modifier or page button, no page is shown, or a position is given to a button. The file is generated by hand from a short script; keep both halves mirrored (a test checks it).
+
 ## What is missing
 
-- **LEDs.** Lighting play, cue, sync and the pads needs a MIDI output and per-preset feedback; the DDJ-SB lights a button when its own note is sent with 0x7F.
+- **More grid pages.** Mixer (volume, filter, trim, echo as columns of pads), EQ, FX and Sampler, and the screen's pad mode following the grid's page.
+- **LEDs on the DDJ-SB.** The grid has lights; the DDJ-SB still needs per-preset feedback: it lights a button when its own note is sent with 0x7F.
 - **Jog calibration.** The 720 steps a turn is assumed. Record one full turn of each jog with the probe and set `scale`.
 - **Soft takeover for more parameters.** Native pickup now covers absolute MIDI tempo. Other absolute mappings still apply immediately.
 - **Software SHIFT layers** for controllers that do not change their notes under SHIFT.

@@ -64,6 +64,7 @@
     "allow-midi-clear-device",
     "allow-midi-baseline",
     "allow-midi-seen",
+    "allow-midi-grid",
     "allow-open-visuals",
     "allow-play-queue",
     "allow-stop-queue",

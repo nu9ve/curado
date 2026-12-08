@@ -1,5 +1,16 @@
 # Technical decisions
 
+## ADR-050 · The Launchpad as a grid whose pages follow the set-up — accepted (2026-12-08)
+
+The maintainer may have the DDJ-SB, the Launchpad Pro or both. With only the Launchpad, curado has to be playable from it; with both, the Launchpad should leave the mix to the DDJ-SB and carry pads, effects and samples.
+
+- **A grid is not the chosen input.** curado keeps one chosen MIDI input (learning, explorer, the DDJ-SB) and drives a grid controller by itself next to it, input and output, found by the profile's port names. Choosing the Launchpad as the input is refused, and an older choice of it is forgotten.
+- **Capabilities, not device names.** A preset says what its controller brings (`"provides": ["mixer"]` on the DDJ-SB). Grid pages and pads carry `when` or `unless` a capability. Only `mixer` exists; a new one is added to `CAPABILITIES` with its use.
+- **Its own file format, the catalog's actions.** `crates/midi/presets/novation-launchpad-pro.json` reads its actions with the same `resolve` as the DDJ-SB preset and adds colors, pages, page buttons, Shift and Delete layers and positions for continuous commands. The suite's proposal for pages inside an app (`pages`, `surface.page.*`, in the coordination of the suite) is close but not in the core yet; when it is, curado's file moves to it.
+- **Lights from the engine.** The pads' state comes from the engine's snapshot (cues, loop, toggles, master deck, crossfader, beat FX) and from what is held, drawn with `nu9ve-midi`'s `LightBoard` and the profile's Programmer-layout init. Color is the section, brightness the state; deck is position (left A, right B).
+- **Direct, not through the agent.** curado opens the device itself. With the nu9ve agent running, both would draw on it; Settings → MIDI → Grid turns curado's use off. A Rust client of `nu9ve-surface/1` and object arguments through it would let curado share the device by pages; that is asked of the core.
+- **Tested.** The grid file reads and holds together for every set-up; alone it shows Deck with the crossfader, with a mixer Pads with FX, PFL and banks; the halves mirror; Shift saves and Delete removes a cue; every action and its release are ones the engine accepts; lights follow the engine's state and held pads; the lit middle crossfader pad returns to the centre; the DDJ-SB says it provides a mixer. **Not on the device yet:** Programmer mode on connect, the colors on the real pads, pad response and reconnecting.
+
 ## ADR-049 · The stems worker of nu9ve-stems-worker-v1, run by nu9ve-stems — accepted (2026-12-08)
 
 nu9ve/core made one worker out of curado's `separate.py` and SoundBender's (`3aecf8e`), with a contract (`nu9ve-stems-worker-v1`, a proposal) and a launcher in `nu9ve-stems` (`5a65d8a`). curado pins both at `9ea23bd` and drops `native/separate.py`.

@@ -226,10 +226,25 @@ export interface MidiPresetInfo {
   controls: number;
   mapped: number;
   notes: string[];
+  /** What it brings to a set-up: `mixer` sends the grid's mixing to it. */
+  provides?: string[];
 }
 export interface MidiPort {
   name: string;
   preset: MidiPresetInfo | null;
+  /** curado drives it by itself as a grid: it is not chosen as the input. */
+  grid?: boolean;
+}
+/** The grid controller curado drives next to the chosen input (docs/MIDI.md#grid-controllers). */
+export interface GridStatus {
+  enabled: boolean;
+  port: string | null;
+  name: string | null;
+  page: string | null;
+  pages: { id: string; title: string }[];
+  /** A mixer is connected, so the grid leaves the mix to it. */
+  mixer: boolean;
+  error: string | null;
 }
 export interface MidiState {
   connected: string | null;
@@ -246,6 +261,7 @@ export interface MidiState {
   error: string | null;
   dropped: number;
   tempoPickup?: [boolean, boolean];
+  grid?: GridStatus;
 }
 /** No controller: the state before the engine reports one. */
 export const EMPTY_MIDI: MidiState = {
