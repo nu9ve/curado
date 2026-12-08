@@ -1423,6 +1423,32 @@ input[type='range']::-moz-range-thumb {
   text-shadow: 0 0 12px var(--tone-glow);
   pointer-events: none;
 }
+.zoom-fx {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+.zoom-fx b {
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+.zoom-fx b.touch {
+  color: var(--tone-ink);
+  background: var(--tone);
+}
+.zoom-fx small {
+  font-size: 8px;
+  opacity: 0.75;
+}
 .console {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -4360,6 +4386,11 @@ input[type='color'] {
 }
 
 /* MIDI guide: the grid's shown page as the device draws it (MidiGuide.tsx). */
+.midi-guide-layer {
+  display: block;
+  color: var(--tone);
+  font-weight: 600;
+}
 .midi-guide {
   display: grid;
   gap: 12px;

@@ -136,6 +136,12 @@ pub struct GridStatus {
     pub shift: Option<String>,
     pub delete: Option<String>,
     pub click: Option<String>,
+    /// The modifiers held on the device now, so the screen can show their layer.
+    pub shift_held: bool,
+    pub delete_held: bool,
+    pub click_held: bool,
+    /// Pads held down now, sorted.
+    pub held_pads: Vec<String>,
     pub page_controls: Vec<String>,
     /// Who draws the Launchpad: curado itself, the nu9ve agent, or nobody for now.
     pub owner: Owner,
@@ -551,6 +557,8 @@ pub struct Grid {
     provided: BTreeSet<String>,
     mods: Mods,
     held: HashMap<String, PresetAction>,
+    /// Held pads whose action also ends when this modifier is let go (`"hold": "both"`).
+    held_with: HashMap<String, Mods>,
     next_scan: u64,
     next_paint: u64,
     error: Option<String>,
@@ -579,6 +587,7 @@ impl Grid {
             provided: BTreeSet::new(),
             mods: Mods::NONE,
             held: HashMap::new(),
+            held_with: HashMap::new(),
             next_scan: 0,
             next_paint: 0,
             error: None,
@@ -688,6 +697,14 @@ impl Grid {
             shift: self.preset.as_ref().map(|p| p.shift.clone()),
             delete: self.preset.as_ref().map(|p| p.delete.clone()),
             click: self.preset.as_ref().and_then(|p| p.click.clone()),
+            shift_held: self.mods.shift,
+            delete_held: self.mods.delete,
+            click_held: self.mods.click,
+            held_pads: {
+                let mut held: Vec<String> = self.held.keys().cloned().collect();
+                held.sort();
+                held
+            },
             page_controls: self
                 .preset
                 .as_ref()
@@ -1121,18 +1138,23 @@ impl Grid {
                 m.position,
                 m.show,
                 m.step_with(self.mods),
+                m.held_with(self.mods),
             )
         });
-        if is_shift {
-            self.mods.shift = down;
-            return;
-        }
-        if is_delete {
-            self.mods.delete = down;
-            return;
-        }
-        if is_click {
-            self.mods.click = down;
+        if is_shift || is_delete || is_click {
+            let which = if is_shift {
+                self.mods.shift = down;
+                Mods::SHIFT
+            } else if is_delete {
+                self.mods.delete = down;
+                Mods::DELETE
+            } else {
+                self.mods.click = down;
+                Mods::CLICK
+            };
+            if !down {
+                self.release_with(which, app);
+            }
             return;
         }
         if let Some(page) = page_button {
@@ -1144,13 +1166,18 @@ impl Grid {
             return;
         }
         if !down {
+            self.held_with.remove(&id);
             if let Some(action) = self.held.remove(&id) {
                 release(&action, app, &mut self.error);
             }
             return;
         }
-        let Some((action, position, show, step)) = mapping else {
+        let Some((action, position, show, step, with)) = mapping else {
             return;
+        };
+        match with {
+            Some(which) => self.held_with.insert(id.clone(), which),
+            None => self.held_with.remove(&id),
         };
         match action.kind.as_str() {
             grid::PAGE_NEXT | grid::PAGE_PREVIOUS => {
@@ -1252,7 +1279,24 @@ impl Grid {
     }
 
     /// Held pads end what they hold (roll, release FX) before the layout under them changes.
+    /// A modifier was let go: what it held together with a pad ends now.
+    fn release_with(&mut self, which: Mods, app: &AppState) {
+        let ids: Vec<String> = self
+            .held_with
+            .iter()
+            .filter(|(_, m)| **m == which)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ids {
+            self.held_with.remove(&id);
+            if let Some(action) = self.held.remove(&id) {
+                release(&action, app, &mut self.error);
+            }
+        }
+    }
+
     fn release_all(&mut self, app: &AppState) {
+        self.held_with.clear();
         for (_, action) in self.held.drain() {
             release(&action, app, &mut self.error);
         }
@@ -1263,6 +1307,7 @@ impl Grid {
     fn reset_hands(&mut self) {
         self.mods = Mods::NONE;
         self.held.clear();
+        self.held_with.clear();
         while self.queue.pop().is_some() {}
     }
 

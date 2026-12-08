@@ -36,6 +36,32 @@ let grid: GridStatus | undefined;
 export function useGrid() {
   return useSyncExternalStore(subscribe, () => grid);
 }
+/** The kind a unit's touch effect is playing, or -1: a number, so a pad redraws only when it changes. */
+export function useTouchKind(unit: number) {
+  return useSyncExternalStore(subscribe, () => {
+    const touch = snapshot.audio?.touchFx?.[unit];
+    return touch?.on ? touch.kind : -1;
+  });
+}
+/**
+ * What sounds on a channel besides the track, as `where:kind` joined by spaces: its touch effect,
+ * its effect slots and its Beat FX. A string, so whoever shows it redraws only when it changes.
+ */
+export function useActiveFx(deck: number) {
+  return useSyncExternalStore(subscribe, () => activeFx(snapshot.audio, deck));
+}
+export function activeFx(audio: AppSnapshot['audio'], deck: number): string {
+  if (!audio) return '';
+  const parts: string[] = [];
+  const touch = audio.touchFx?.[deck];
+  if (touch?.on) parts.push(`touch:${touch.kind}`);
+  audio.fxSlots?.[deck]?.slots.forEach((slot, i) => {
+    if (slot.on) parts.push(`fx${i + 1}:${slot.kind}`);
+  });
+  const beat = audio.beatFx?.[deck];
+  if (beat?.on) parts.push(`beat:${beat.kind}`);
+  return parts.join(' ');
+}
 export function useMode() {
   return useSyncExternalStore(subscribe, () => snapshot.mode);
 }

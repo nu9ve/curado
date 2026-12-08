@@ -11,11 +11,23 @@ const FRAME = Array.from({ length: 10 }, (_, i) => i);
 export function MidiGuide() {
   useLanguage();
   const grid = useGrid();
-  const [shift, setShift] = useState(false);
-  const [del, setDel] = useState(false);
-  const [click, setClick] = useState(false);
-  const mods = { shift, del, click };
+  // A layer shows while it is held on the device, while the pointer rests on its key in the map,
+  // or pinned by clicking that key.
+  const [pinned, setPinned] = useState({ shift: false, del: false, click: false });
+  const [hovered, setHovered] = useState<'shift' | 'del' | 'click' | null>(null);
+  const device = {
+    shift: !!grid?.shiftHeld,
+    del: !!grid?.deleteHeld,
+    click: !!grid?.clickHeld,
+  };
+  const mods = {
+    shift: pinned.shift || device.shift || hovered === 'shift',
+    del: pinned.del || device.del || hovered === 'del',
+    click: pinned.click || device.click || hovered === 'click',
+  };
+  const { shift, del, click } = mods;
   const anyMod = shift || del || click;
+  const held = new Set(grid?.heldPads ?? []);
   const [pointed, setPointed] = useState('');
   if (!grid?.enabled || !grid.name) {
     return (
@@ -61,7 +73,7 @@ export function MidiGuide() {
             : null;
     let color: string | undefined;
     let label = '';
-    let bright = false;
+    let bright = held.has(control);
     if (pad) {
       color = GRID_COLORS[padColor(pad, mods)];
       label = describe(pad);
@@ -72,7 +84,10 @@ export function MidiGuide() {
     } else if (modifier) {
       color = GRID_COLORS[modifier === 'shift' ? 'white' : modifier === 'click' ? 'blue' : 'red'];
       bright = modifier === 'shift' ? shift : modifier === 'click' ? click : del;
-      label = modifier === 'shift' ? 'Shift' : modifier === 'click' ? 'Click' : 'Delete';
+      label = `${modifier === 'shift' ? 'Shift' : modifier === 'click' ? 'Click' : 'Delete'} · ${tr(
+        'pasa el ratón para ver su capa, clic para fijarla',
+        'hover to see its layer, click to pin it',
+      )}`;
     }
     const round = row === 0 || row === 9 || col === 0 || col === 9;
     return (
@@ -83,12 +98,16 @@ export function MidiGuide() {
         style={color ? ({ '--pad': color } as CSSProperties) : undefined}
         title={label || undefined}
         aria-label={label || control}
-        onPointerEnter={() => setPointed(label)}
+        onPointerEnter={() => {
+          setPointed(label);
+          if (modifier) setHovered(modifier === 'delete' ? 'del' : modifier);
+        }}
+        onPointerLeave={() => setHovered(null)}
         onFocus={() => setPointed(label)}
         onClick={() => {
-          if (modifier === 'shift') setShift(!shift);
-          if (modifier === 'delete') setDel(!del);
-          if (modifier === 'click') setClick(!click);
+          if (!modifier) return;
+          const key = modifier === 'delete' ? 'del' : modifier;
+          setPinned({ ...pinned, [key]: !pinned[key] });
         }}
       />
     );
@@ -106,6 +125,16 @@ export function MidiGuide() {
               : tr('desconectada', 'not connected')}
             {grid.owner === 'agent' && tr(' · por el agente nu9ve', ' · through the nu9ve agent')}
           </small>
+          {anyMod && (
+            <small className="midi-guide-layer">
+              {[shift && 'Shift', click && 'Click', del && 'Delete'].filter(Boolean).join(' + ')}
+              {device.shift || device.click || device.del
+                ? tr(' · en el aparato', ' · on the device')
+                : pinned.shift || pinned.click || pinned.del
+                  ? tr(' · fijado', ' · pinned')
+                  : ''}
+            </small>
+          )}
         </span>
         <span className="midi-pages">
           {grid.pages.map((p) => (
@@ -133,8 +162,8 @@ export function MidiGuide() {
       <div className="midi-guide-description" aria-live="polite">
         {pointed ||
           tr(
-            'Señala un pad para ver su función. Toca Shift, Click o Delete en el mapa para ver esa capa.',
-            'Point at a pad to see its action. Press Shift, Click or Delete on the map to see that layer.',
+            'Señala un pad para ver su función. Shift, Click o Delete en el aparato muestran su capa aquí mientras los mantienes; en el mapa, pasa el ratón para verla o haz clic para fijarla.',
+            'Point at a pad to see its action. Shift, Click or Delete on the device show their layer here while held; on the map, hover to see it or click to pin it.',
           )}
       </div>
       <ul className="midi-legend">

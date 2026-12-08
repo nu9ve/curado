@@ -525,12 +525,16 @@ impl Default for BeatSettings {
         }
     }
 }
-/// A Stutter keeps one slice for this many hits, so it follows the track instead of freezing it.
+/// A Stutter strikes this many hits per division, each the length of one hit, and takes a new
+/// slice at each division, so it follows the track instead of freezing it. Hitting faster than the
+/// division is what keeps it apart from Trans, which only opens and closes the track.
 const STUTTER_HITS: i64 = 4;
 /// Part of each division a Stutter hit sounds.
 const STUTTER_OPEN: f32 = 0.7;
-/// How far back a Recycler reaches, in slices of the current division.
+/// How far back a Recycler reaches, in slices.
 const RECYCLER_SLICES: usize = 16;
+/// A Recycler's slice is this part of the division, short enough to be heard as cut up.
+const RECYCLER_SLICE: f32 = 0.5;
 /// One Beat FX unit. A channel and the master each own one, so they can differ.
 pub struct BeatFx {
     sr: f32,
@@ -578,6 +582,7 @@ pub struct BeatFx {
     recycle_length: usize,
     recycle_read: usize,
     recycle_backward: bool,
+    recycle_slow: bool,
     recycle_playing: bool,
     noise: u32,
     grains: Vec<[f32; 2]>,
@@ -648,6 +653,7 @@ impl BeatFx {
             recycle_length: 1,
             recycle_read: 0,
             recycle_backward: false,
+            recycle_slow: false,
             recycle_playing: false,
             noise: 0x9e37_79b9,
             grains: preallocated((rate * GRAIN_SECONDS * 2.) as usize + 4),
@@ -950,8 +956,11 @@ impl BeatFx {
                 [input[0] * wet, input[1] * wet]
             }
             BeatKind::Stutter => {
+                let hits = STUTTER_HITS as f32;
+                let cycle = cycle / hits;
                 let length = (cycle as usize).clamp(2, self.roll.len());
-                let index = (self.phase / self.settings.beats as f64).floor() as i64;
+                let index =
+                    (self.phase * STUTTER_HITS as f64 / self.settings.beats as f64).floor() as i64;
                 if !on {
                     self.rolling = false;
                 } else if !self.rolling || index != self.stutter_index {
@@ -992,8 +1001,9 @@ impl BeatFx {
                 self.roll[self.recycle_head] = input;
                 self.recycle_head = (self.recycle_head + 1) % size;
                 self.recycle_filled = (self.recycle_filled + 1).min(size);
-                let length = (cycle as usize).clamp(2, size / 2);
-                let index = (self.phase / self.settings.beats as f64).floor() as i64;
+                let length = ((cycle * RECYCLER_SLICE) as usize).clamp(2, size / 2);
+                let index =
+                    (self.phase / (self.settings.beats * RECYCLER_SLICE) as f64).floor() as i64;
                 if !on {
                     self.recycle_playing = false;
                     self.recycle_index = i64::MIN;
@@ -1011,16 +1021,25 @@ impl BeatFx {
                         self.recycle_start = (self.recycle_head + size - back * length) % size;
                         self.recycle_length = length;
                         self.recycle_read = 0;
-                        self.recycle_backward = (self.noise >> 8) & 3 == 0;
+                        // About three in eight backward, and one in four at half speed, so the
+                        // pieces come back changed and not only reordered.
+                        self.recycle_backward = (self.noise >> 8) & 7 < 3;
+                        self.recycle_slow = (self.noise >> 24) & 3 == 0;
                     }
                 }
                 let mut held = input;
                 if self.recycle_playing && self.recycle_read < self.recycle_length {
                     let read = self.recycle_read;
-                    let offset = if self.recycle_backward {
-                        self.recycle_length - 1 - read
+                    // At half speed the slice plays its first half over its whole length.
+                    let (source, span) = if self.recycle_slow {
+                        (read / 2, self.recycle_length.div_ceil(2))
                     } else {
-                        read
+                        (read, self.recycle_length)
+                    };
+                    let offset = if self.recycle_backward {
+                        span - 1 - source.min(span - 1)
+                    } else {
+                        source
                     };
                     let sample = self.roll[(self.recycle_start + offset) % size];
                     let seam = ((read as f32 + 1.) / self.roll_seam)
@@ -1143,7 +1162,8 @@ mod tests {
     #[test]
     fn a_stutter_strikes_the_same_slice_with_air_between_and_then_takes_a_new_one() {
         const HIT: usize = 6000; // A quarter of a beat at 120.
-        let mut fx = unit(BeatKind::Stutter, 0.25);
+                                 // One beat: four hits of a quarter beat each.
+        let mut fx = unit(BeatKind::Stutter, 1.);
         let quiet_from = HIT * 41;
         let run = HIT * 49;
         let mut out = vec![0.; run];
@@ -1171,10 +1191,11 @@ mod tests {
     fn a_recycler_plays_earlier_slices_out_of_order_and_some_backward() {
         const SLICE: usize = 6000;
         const SCALE: f32 = 1. / (1 << 22) as f32;
-        let mut fx = unit(BeatKind::Recycler, 0.25);
+        // Half a beat: slices of a quarter beat.
+        let mut fx = unit(BeatKind::Recycler, 0.5);
         let total = SLICE * 300;
-        let (mut origins, mut forward, mut backward) = (Vec::new(), 0, 0);
-        let mut previous = 0.;
+        let (mut origins, mut forward, mut backward, mut slow) = (Vec::new(), 0, 0, 0);
+        let mut mark = 0.;
         for i in 0..total {
             let out = fx.process([i as f32 * SCALE; 2])[0];
             let at = i % SLICE;
@@ -1191,20 +1212,25 @@ mod tests {
                 if at == 1000 {
                     origins.push((i as f32 - source) as usize / SLICE);
                 }
-                if at == 1001 {
-                    if out > previous {
-                        forward += 1;
-                    } else {
-                        backward += 1;
+                // Over two frames a slice moves two samples, or one at half speed.
+                if at == 1000 {
+                    mark = source;
+                }
+                if at == 1002 {
+                    let moved = source - mark;
+                    match moved {
+                        m if m > 1.5 => forward += 1,
+                        m if m < -1.5 => backward += 1,
+                        _ => slow += 1,
                     }
                 }
             }
-            previous = out;
         }
         origins.sort_unstable();
         origins.dedup();
         assert!(origins.len() > 5, "{origins:?}");
         assert!(forward > backward && backward > 20, "{forward} {backward}");
+        assert!(slow > 10, "some slices at half speed: {slow}");
     }
 
     #[test]

@@ -8,6 +8,8 @@ import { isDownbeat, isMapDownbeat } from '../lib/music';
 import { useBeatMap } from '../lib/beats';
 import { findPhrases, PHRASE_LABELS } from '../lib/phrases';
 import { useLivePosition } from '../lib/position';
+import { useActiveFx } from '../lib/bridge';
+import { BEAT_FX } from '../lib/console-pads';
 import {
   drawOverview,
   drawWindow,
@@ -207,6 +209,31 @@ export function WaveOverview({
   );
 }
 
+const FX_PLACE: Record<string, string> = {
+  touch: 'TOUCH',
+  fx1: 'FX1',
+  fx2: 'FX2',
+  fx3: 'FX3',
+  beat: 'BEAT',
+};
+/** What sounds on the channel besides the track, whichever control started it. */
+function ActiveFx({ deck }: { deck: number }) {
+  const active = useActiveFx(deck);
+  if (!active) return null;
+  return (
+    <span className="zoom-fx" aria-live="polite">
+      {active.split(' ').map((part) => {
+        const [place, kind] = part.split(':');
+        return (
+          <b key={place} className={place === 'touch' ? 'touch' : undefined}>
+            <small>{FX_PLACE[place]}</small> {BEAT_FX[Number(kind)]}
+          </b>
+        );
+      })}
+    </span>
+  );
+}
+
 /** Scrolling detail view with the playhead fixed in the centre, like a club deck. */
 export function ZoomWave({
   trackId,
@@ -350,8 +377,8 @@ export function ZoomWave({
       ctx.fillRect(0, Math.floor(h / 2), w, 1);
       ctx.globalAlpha = 0.8;
       ctx.font = '600 9px "Geist Mono", ui-monospace, monospace';
-      ctx.fillText(slot.rolling ? 'ROLL' : 'LOOP', w - 34, 11);
-      ctx.fillText(tr('PISTA', 'TRACK'), w - 40, Math.floor(h / 2) + 11);
+      ctx.fillText(slot.rolling ? 'ROLL' : 'LOOP', centre + 8, 11);
+      ctx.fillText(tr('PISTA', 'TRACK'), centre + 8, Math.floor(h / 2) + 11);
       ctx.globalAlpha = 1;
     } else {
       paint(position, 0, h);
@@ -405,6 +432,7 @@ export function ZoomWave({
     >
       <canvas ref={canvas} aria-hidden="true" />
       <span className="zoom-tag">{name}</span>
+      <ActiveFx deck={tone === 'b' ? 1 : 0} />
     </div>
   );
 }

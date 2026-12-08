@@ -65,6 +65,10 @@ struct Alternative {
     /// (Shift on a column of pads fine-tunes it).
     #[serde(default)]
     toward: bool,
+    /// `"both"`: a held action lasts while the pad and this layer's modifier are both held, so
+    /// letting go of either ends it. `"pad"`, the default: the pad alone decides.
+    #[serde(default)]
+    hold: Option<String>,
 }
 
 /// A relative move of a layer, as a part of the control's travel.
@@ -243,6 +247,8 @@ pub struct Layer {
     pub action: PresetAction,
     pub color: Option<Color>,
     pub step: Option<Step>,
+    /// What it starts ends when its modifier is let go too, not only the pad.
+    pub with_modifier: bool,
 }
 
 #[derive(Deserialize)]
@@ -287,13 +293,26 @@ pub struct GridMapping {
 impl GridMapping {
     /// The layer the held modifiers choose, if the pad has one: Delete, then Click, then Shift.
     pub fn layer(&self, m: Mods) -> Option<&Layer> {
+        self.layer_and_modifier(m).map(|(layer, _)| layer)
+    }
+
+    /// The layer a press takes and the one modifier that chose it.
+    fn layer_and_modifier(&self, m: Mods) -> Option<(&Layer, Mods)> {
         [
-            (m.delete, &self.delete),
-            (m.click, &self.click),
-            (m.shift, &self.shift),
+            (m.delete, &self.delete, Mods::DELETE),
+            (m.click, &self.click, Mods::CLICK),
+            (m.shift, &self.shift, Mods::SHIFT),
         ]
         .into_iter()
-        .find_map(|(held, layer)| layer.as_ref().filter(|_| held))
+        .find_map(|(held, layer, which)| layer.as_ref().filter(|_| held).map(|l| (l, which)))
+    }
+
+    /// The modifier whose release also ends what a press with these modifiers starts, when its
+    /// layer says `"hold": "both"`.
+    pub fn held_with(&self, m: Mods) -> Option<Mods> {
+        self.layer_and_modifier(m)
+            .filter(|(layer, _)| layer.with_modifier)
+            .map(|(_, which)| which)
     }
 
     /// What a press does with these modifiers held.
@@ -410,10 +429,21 @@ impl GridPreset {
             };
             let layer = |a: &Option<Alternative>| -> Result<Option<Layer>, String> {
                 let Some(alt) = a else { return Ok(None) };
+                let with_modifier = match alt.hold.as_deref() {
+                    None | Some("pad") => false,
+                    Some("both") => true,
+                    Some(other) => {
+                        return Err(format!(
+                            "{}: hold is \"pad\" or \"both\", not {other:?}",
+                            entry.control
+                        ))
+                    }
+                };
                 Ok(Some(Layer {
                     action: read(&alt.action, &alt.argument)?,
                     color: layer_color(a)?,
                     step: layer_step(a)?,
+                    with_modifier,
                 }))
             };
             let shift = layer(&entry.shift)?;
@@ -851,6 +881,9 @@ mod tests {
         };
         assert_eq!(cue.pressed(all).kind, "clearCue");
         assert_eq!(deck["pad-1-1"].pressed(Mods::CLICK).kind, "fxTouch");
+        // The touch lasts while Click and the pad are both held; a loop cue does not wait on Shift.
+        assert_eq!(deck["pad-1-1"].held_with(Mods::CLICK), Some(Mods::CLICK));
+        assert_eq!(deck["pad-1-1"].held_with(Mods::SHIFT), None);
         assert_eq!(lp.click.as_deref(), Some("left-2"));
         assert_eq!(cue.color, Color::Pink);
     }

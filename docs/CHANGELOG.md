@@ -1,5 +1,17 @@
 # Change history
 
+## 2026-12-08 · Effects you can see and tell apart
+
+Each deck's detailed waveform now shows what is sounding on its channel
+besides the track: the touch effect, FX 1–3 and the Beat FX, wherever they
+were started, and the Trigger FX pads light when the Launchpad plays them.
+On the Launchpad, Click with the first row of cues plays ECHO, TRANS, STUTTER
+and RECYCLER, and each stops as soon as you let go of Click or the pad.
+Stutter now stutters, four quick hits per beat division, and Recycler cuts
+shorter pieces, more of them backward and some at half speed. The MIDI tab
+shows the Shift, Click or Delete layer while you hold it on the Launchpad;
+hover over those keys in the map to peek, click to pin.
+
 ## 2026-12-08 · A roll that carries on, and a waveform in two halves
 
 Each deck has a **ROLL ▸ / ROLL ↺** button next to SLIP and REV. With ▸, the

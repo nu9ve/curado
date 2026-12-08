@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { control, getSnapshot, parameter } from '../lib/bridge';
+import { control, getSnapshot, parameter, useTouchKind } from '../lib/bridge';
 import { DECK_TRIGGERS, triggerDepth } from '../lib/trigger-fx';
 import {
   angleDelta,
@@ -183,7 +183,8 @@ function TriggerPad({
   };
   const lift = () => trigger.lift(kind, send);
   const touching = () => !!getSnapshot().audio?.touchFx?.[index]?.on;
-  const on = trigger.active() === kind && touching();
+  // Lit by what the engine plays, so a press from MIDI shows here too.
+  const on = useTouchKind(index) === kind;
   const label = BEAT_FX[kind];
   return (
     <button

@@ -205,17 +205,17 @@ The bottom row is the crossfader in 8 places when curado is the mixer; with a mi
 
 **Three layers: Shift (Left 1), Click (Left 2) and Delete (Left 4).** Each changes what some pads do and their color while it is held; Delete wins over Click, Click over Shift. A press on an empty hot cue saves it, so Shift is free. On the Deck page:
 
-| Pads            | Shift                                           | Click                                                | Delete              |
-| --------------- | ----------------------------------------------- | ---------------------------------------------------- | ------------------- |
-| Hot cues, row 1 | Save the playing loop as that cue (orange)      | Beat FX touch, held while the pad is down (blue)     | Clear the cue (red) |
-| Hot cues, row 2 | Loop cue (orange)                               | Samples 1–4 on A, 5–8 on B (orange; dark when empty) | Clear the cue (red) |
-| Loops 1/2/4/8   | Roll ¼–2 (yellow)                               |                                                      |                     |
-| IN · OUT        | Move the loop back · forth by its length (cyan) |                                                      |                     |
-| ½ · ×2          | Exit or re-enter the loop (white)               |                                                      |                     |
-| Kills, filter   | Raise a step                                    |                                                      | Lower a step        |
-| Jump −4 · +4    | Jump −16 · +16 (pink)                           |                                                      |                     |
-| SYNC · KEY      | Original tempo · key sync                       |                                                      |                     |
-| PLAY · PFL      | Stutter from cue 1 · master in the headphones   |                                                      |                     |
+| Pads            | Shift                                           | Click                                                                                                             | Delete              |
+| --------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Hot cues, row 1 | Save the playing loop as that cue (orange)      | Touch FX ECHO, TRANS, STUTTER, RECYCLER on the channel's touch unit, while Click and the pad are both held (blue) | Clear the cue (red) |
+| Hot cues, row 2 | Loop cue (orange)                               | Samples 1–4 on A, 5–8 on B (orange; dark when empty)                                                              | Clear the cue (red) |
+| Loops 1/2/4/8   | Roll ¼–2 (yellow)                               |                                                                                                                   |                     |
+| IN · OUT        | Move the loop back · forth by its length (cyan) |                                                                                                                   |                     |
+| ½ · ×2          | Exit or re-enter the loop (white)               |                                                                                                                   |                     |
+| Kills, filter   | Raise a step                                    |                                                                                                                   | Lower a step        |
+| Jump −4 · +4    | Jump −16 · +16 (pink)                           |                                                                                                                   |                     |
+| SYNC · KEY      | Original tempo · key sync                       |                                                                                                                   |                     |
+| PLAY · PFL      | Stutter from cue 1 · master in the headphones   |                                                                                                                   |                     |
 
 On Mezcla and EQ, Shift on a column pad moves the control 1/32 of its travel toward that pad, for fine adjustment. On the top row, Shift on Up and Down moves ten tracks. Click lights blue while held.
 
@@ -294,7 +294,7 @@ On Mezcla and EQ, Shift on a column pad moves the control 1/32 of its travel tow
 }
 ```
 
-Actions and arguments are the catalog's, read like a preset's. `color` is one of the nine of `nu9ve-controller-map-v1` §2, `idle` an optional other one for the dim state, and a `shift` or `delete` layer may carry its own `color` and, on a pad with a position, a `step` (a relative move of ±1 at most, `"toward": true` to go toward the pad's place); `modifiers.click` names an optional third layer key, `click`, on any mapping. Besides the catalog, a grid has its own actions: `surface.page.next`, `surface.page.previous`, `app.mode` (0 or 1), `loop.move` (deck, ±1: a beat jump of the loop's own beats), `deck.tempo_reset` (deck: speed back to 1) and `fx.beat_touch` (unit and beat FX kind: on while held; kept for older files, it now plays on the touch unit like the catalog's `fx.touch`, which the bundled grid uses, ADR-052); `show` is `bar`, `point` or `away` for positioned pads. The file is refused when, for any set-up, a control means two things on one page, lands on a modifier or page button, no page is shown, or a position is given to a button. The file is generated by hand from a short script; keep both halves mirrored (a test checks it).
+Actions and arguments are the catalog's, read like a preset's. `color` is one of the nine of `nu9ve-controller-map-v1` §2, `idle` an optional other one for the dim state, and a `shift` or `delete` layer may carry its own `color` and, on a pad with a position, a `step` (a relative move of ±1 at most, `"toward": true` to go toward the pad's place); `modifiers.click` names an optional third layer key, `click`, on any mapping. A layer's `"hold": "both"` makes what it starts last only while the pad and that layer's modifier are both held, so letting go of either ends it; `"pad"`, the default, leaves it to the pad (the bundled touch pads use `both`). Besides the catalog, a grid has its own actions: `surface.page.next`, `surface.page.previous`, `app.mode` (0 or 1), `loop.move` (deck, ±1: a beat jump of the loop's own beats), `deck.tempo_reset` (deck: speed back to 1) and `fx.beat_touch` (unit and beat FX kind: on while held; kept for older files, it now plays on the touch unit like the catalog's `fx.touch`, which the bundled grid uses, ADR-052); `show` is `bar`, `point` or `away` for positioned pads. The file is refused when, for any set-up, a control means two things on one page, lands on a modifier or page button, no page is shown, or a position is given to a button. The file is generated by hand from a short script; keep both halves mirrored (a test checks it).
 
 ## What is missing
 

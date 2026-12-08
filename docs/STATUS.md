@@ -1,5 +1,43 @@
 # curado status
 
+## Effects you can see, touch that ends with Click, the guide following the device · 2026-12-08
+
+From the maintainer's first try: the touch effects started from the Launchpad
+showed nowhere, an unsteady Click left one sounding, the four Click touches
+(DELAY, ECHO, PING PONG, SPIRAL) were all echoes with tails, and Stutter and
+Recycler sounded like Trans.
+
+- **Seen.** The detailed waveform of each deck (every layout's zoom view,
+  RX3 included) carries chips for what sounds on its channel besides the
+  track: TOUCH (filled), FX1–FX3 and BEAT, whichever control started them.
+  Trigger FX pads light from the engine's touch unit, so a press from MIDI
+  lights them too.
+- **Hold with the modifier.** A grid layer may say `"hold": "both"`: what it
+  starts ends when either its modifier or the pad is let go. The bundled
+  touch pads use it. `GridStatus` gains `shiftHeld`, `deleteHeld`,
+  `clickHeld` and `heldPads`.
+- **The guide follows the device.** The MIDI tab shows a layer while its
+  modifier is held on the device, while the pointer rests on its key in the
+  map, or pinned by clicking that key; held pads show bright.
+- **Different effects.** Click touches are now ECHO, TRANS, STUTTER and
+  RECYCLER. Stutter strikes four hits per division and takes a new slice each
+  division (it struck once per division before, a gate in practice);
+  Recycler cuts slices of half the division, about three in eight backward
+  and one in four at half speed (one in four backward, whole divisions,
+  before). Invariant 6: no new buffers or allocation, the same seams; the
+  allocation audit runs every kind.
+
+**Verified.** `cargo test --workspace` (291; the stutter and recycler tests
+rewritten for the new hits and slices, one asserting half-speed slices; the
+grid file's `hold`), clippy, fmt, `bun run check` (180; what sounds on a
+channel), `bun run build`, `bun run core:check`.
+
+**Not verified.** The sound of the new Stutter and Recycler, the chips and
+the guide in the app, and Click on the device: no app or device test here.
+
+**Next.** Listen to the four touches; if Click still drops while held, check
+the Launchpad's Click note in the probe.
+
 ## Roll with or without slip, the split waveform, the grid's touch on the touch unit · 2026-12-08
 
 **Roll slip.** A deck setting, `rollSlip` (command `deck.roll_slip`, a toggle

@@ -250,6 +250,12 @@ export interface GridStatus {
   shift?: string | null;
   delete?: string | null;
   click?: string | null;
+  /** The modifiers held on the device now. */
+  shiftHeld?: boolean;
+  deleteHeld?: boolean;
+  clickHeld?: boolean;
+  /** Pads held down now. */
+  heldPads?: string[];
   pageControls?: string[];
   /** Who draws the grid: curado itself, the nu9ve agent, nobody for a moment, or off. */
   owner?: 'off' | 'direct' | 'agent' | 'waiting';
