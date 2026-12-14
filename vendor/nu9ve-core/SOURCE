@@ -1,7 +1,7 @@
 # Copia fijada de nu9ve/core. No se edita: el cambio va a nu9ve/core y se vuelve a sincronizar.
 repo=nu9ve/core
-commit=da1c0f59195389e9bcd74c91ffcaff497d4ada56
-date=2026-12-08
+commit=dd35815072ae33093e38558223463c897faff466
+date=2026-12-14
 path=brand/fonts.json
 path=brand/scripts
 path=brand/sources
@@ -19,6 +19,9 @@ path=contracts/nu9ve-theme-v1.md
 path=contracts/windows-app-v1.md
 path=data/action-examples-v1.json
 path=data/commands-examples-v1.json
+path=data/midi/akai-apc-mini-v1.json
+path=data/midi/akai-mpk-mini-mk3-v1.json
+path=data/midi/korg-nanokontrol2-v1.json
 path=data/midi/novation-launchpad-pro-v2.json
 path=data/midi/pioneer-ddj-sb-v1.json
 path=data/notify-vectors-v1.json

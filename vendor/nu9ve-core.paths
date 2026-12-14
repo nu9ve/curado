@@ -37,3 +37,6 @@ rust/nu9ve-ipc
 contracts/nu9ve-surface-v1.md
 contracts/nu9ve-controller-map-v1.md
 contracts/nu9ve-profile-v1.md
+data/midi/korg-nanokontrol2-v1.json
+data/midi/akai-apc-mini-v1.json
+data/midi/akai-mpk-mini-mk3-v1.json

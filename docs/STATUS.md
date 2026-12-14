@@ -1,5 +1,30 @@
 # curado status
 
+## nu9ve/core at `dd35815` · 2026-12-14
+
+The core restarted its history (`dd35815`, one commit; the old one lives in
+`nu9ve/core-history`). Re-pinned from `da1c0f5`: `nu9ve-midi` 0.3.1 (device
+classes, roles, `Discovery`, three new embedded profiles, added to the path
+list because `nu9ve-midi` compiles them in), `nu9ve-surface` (`hidden`,
+`suite_link`), `nu9ve-ipc` (`color` in `installed/<app>.json`), surface §7.1,
+§8 and §12 (suite page), controller-map §7, theme and action updates. The
+DDJ-SB and Launchpad profiles only gained `class` and `role` fields.
+
+**Verified.** `sync-core.sh --check --strict`, `bun run check`,
+`bun run core:check`, `bun run build`, `cargo fmt --all -- --check`,
+`cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
+(all green); the changed core crates' own tests (`nu9ve-midi`,
+`nu9ve-surface`, `nu9ve-ipc`) in the core checkout at `dd35815`. No app
+rebuild: no curado code changed.
+
+**Not adopted, in order.** (1) Publish `installed/curado.json` with its own
+`color` (registry §10) so the suite page can open curado. (2) Serve
+`via: "suite"` actions and connect without a grid map when `suitePage` names
+curado (surface §12.3). (3) Device classes and `generic` (controller-map §7)
+for controllers without a preset. `hidden` (§7.1) does not apply: curado keeps
+playing from the tray, so its actions still serve without a window and it
+keeps its page. `cloud_v1`/`Nu9veAccount` is Swift-only.
+
 ## Touch voices, Click's Trigger FX view on the RX3, Shift rolls, the view kept · 2026-12-08
 
 Touch units are now voices (ADR-052 amended): four per channel, two on the

@@ -79,6 +79,7 @@ App → agente:
 {"type":"states","states":[{"action":"recording.toggle","state":"active","light":{"color":"red","motion":"pulse"}}]}
 {"type":"catalog","catalog":[…]}
 {"type":"focus","active":true}
+{"type":"hidden","hidden":true}
 {"type":"bye"}
 ```
 
@@ -99,6 +100,7 @@ Agente → app:
 - Cada acción del catálogo puede traer `color`, el de su luz. La luz de un control sale, en este orden, del `color` del mapeo, de la `light` que la app pidió para ese estado (color, tenue y movimiento), del `color` del catálogo y, si no hay ninguno, de `white` ([mapa §2](nu9ve-controller-map-v1.md#2-luces-que-pide-una-app)).
 - Una acción `trigger` con `"momentary":true` envía `value:1` al pulsar y `value:0` al soltar, mientras la app conserve el control. En agentes anteriores cae en una pulsación sin valor. La app termina un gesto al perder la página o el aparato y al cerrar la conexión. Disponible en el agente 0.5.2.
 - **Debe:** `focus` con `"active": true` cuando la app pasa al frente (§5). `"active": false` puede mandarse y no quita la página.
+- `hidden` dice si la app tiene una ventana abierta (§7.1): `true` al cerrar la última, `false` al abrir una. `focus` con `"active": true` también lo termina. Un `hello` puede traer `"hidden": true` (una app que arranca oculta, §12.3). Un agente que lo entiende pone `hidden` en las `features` de su `welcome`; uno anterior lo ignora y la página queda como antes. Versión menor del 2026-12-14 (agente 0.9.0).
 - `welcome` y `devices` traen los aparatos abiertos: `device` (id del agente, estable mientras corre), `profile` (o `null`) y `port`. `page` dice de qué aparato es y, con `pinned`, si la página está fijada con el control de página: entonces `focus` no la mueve y el configurador puede decir «Página fijada en esta app» (pedido de Stalker, 2026-11-28).
 - **Debe:** `action` trae la acción del catálogo, su `argument` (texto; un objeto sólo con `object_arguments`, abajo; sin él, un mapeo con un objeto de argumento, [mapa §3](nu9ve-controller-map-v1.md#3-mapa), no se enruta por la página), y `value` (0 a 1, ya normalizado y filtrado) si es continua o `delta` si es relativa ([mapa §4](nu9ve-controller-map-v1.md#4-lectura-en-vivo)). Un botón en una acción continua manda `value` 1 y 0, alternando. `control` es el id del control en el perfil o, para una dirección cruda, su etiqueta (`CH 1 · NOTE 0x30`). `via` es `page` o `zone` (§5). `host_ns` es el reloj de host del mensaje MIDI, el mismo de la [señal de grabación §5](nu9ve-recording-v1.md#5-reloj-alinear-otra-línea-de-tiempo), para que una acción caiga en el instante exacto de la sesión.
 - **Debe:** una acción de disparo nunca se pierde ni se junta con otra. De una continua, si la app va atrasada, el agente manda sólo el último valor de cada control.
@@ -182,8 +184,8 @@ Versión menor del 2026-11-29 (agente 0.5.0).
 
 ## 5. Páginas, zonas y modos
 
-- **Página:** por omisión es la **app que está al frente**, si tiene mapa para ese aparato. **Decidido por el usuario (2026-11-27):** cada app le avisa al agente con `focus` (§4) cuando pasa al frente; el agente no usa `NSWorkspace`. La página es de la última app con mapa que avisó `focus`; si ninguna avisó, de la primera que se conectó. Pasar al frente una app que no es de la suite no mueve la página. Avisa con `page` a la app que gana o pierde la página.
-- **Cambiar de página a mano:** un control reservado por aparato recorre las apps conectadas que tienen mapa. Cada pulsación fija la siguiente; después de la última, la página vuelve a seguir al frente. La página fijada gana a la del frente. El control se pinta blanco: tenue mientras la página sigue al frente, brillante mientras está fijada. Por omisión es el `pageControl` del perfil ([mapa §1](nu9ve-controller-map-v1.md#1-perfil-físico-v2)): en el Launchpad Pro, «Session» (`top-5`). La persona lo cambia, o lo quita con `"pageControl": null`, en `suite.json` (§6). Es reservado: si un mapa le da una acción, el agente la ignora y el conflicto se muestra (§5).
+- **Página:** por omisión es la **app que está al frente**, si tiene mapa para ese aparato. **Decidido por el usuario (2026-11-27):** cada app le avisa al agente con `focus` (§4) cuando pasa al frente; el agente no usa `NSWorkspace`. La página es de la última app con mapa que avisó `focus`; si ninguna avisó, de la primera que se conectó. Una app escondida (§7.1) no cuenta. Pasar al frente una app que no es de la suite no mueve la página. Avisa con `page` a la app que gana o pierde la página.
+- **Cambiar de página a mano:** un control reservado por aparato recorre las apps conectadas que tienen mapa. Cada pulsación fija la siguiente; después de la última, la página vuelve a seguir al frente. La página fijada gana a la del frente. El control se pinta blanco: tenue mientras la página sigue al frente, brillante mientras está fijada. Por omisión es el `pageControl` del perfil ([mapa §1](nu9ve-controller-map-v1.md#1-perfil-físico-v2)): en el Launchpad Pro, «Session» (`top-5`). La persona lo cambia, o lo quita con `"pageControl": null`, en `suite.json` (§6). Es reservado: si un mapa le da una acción, el agente la ignora y el conflicto se muestra (§5). Con la página de la suite encendida (§12), es la última parada del recorrido: apps conectadas, página de la suite y, otra vez, la del frente.
 - **Zona:** un mapa puede marcar controles como zona de su app, con una condición: `always` o `recording` (mientras esa app graba). En su zona, la app recibe las acciones aunque no tenga la página. Así «Record» y «Click» del Launchpad siguen siendo de Stalker mientras graba con SoundBender al frente.
 - **Debe:** si dos zonas activas quieren el mismo control, gana la de la app que graba; si ninguna graba, la que se conectó primero. El conflicto se muestra en el configurador de las dos apps y en nüün.
 - **Conflictos que se muestran** (`SurfaceMaps` de `Nu9veSurface`), por perfil de la persona: dos apps con el mismo control en sus zonas para el mismo aparato (`zone`); un mapeo en el control de página, que el agente ignora (`reserved`); un control o una dirección repetidos en un mapa (`repeated`); y un mapa que no se lee (`unreadable`). Dos apps con el mismo control fuera de zonas no chocan: decide la página.
@@ -195,9 +197,10 @@ Versión menor del 2026-11-29 (agente 0.5.0).
 - **Qué:** un [mapa v1](nu9ve-controller-map-v1.md#3-mapa) (por aparato, con `devices[].match`) con dos campos opcionales por aparato:
   - `zones`: `[{"when":"recording","controls":["left-8","left-2"]}]`;
   - `modes`: `{"recording":{"mappings":[…]}}`, que reemplaza los mapeos de esos controles en ese modo.
+- **Un mapa con `classes`** ([mapa §7](nu9ve-controller-map-v1.md#7-clases-papeles-y-mapeo-por-omisión)): el agente resuelve sus capas por cada puerto presente y mapea también los aparatos que reconoce por los `ports` de sus perfiles, sin entrada en `devices[]` (agente 0.7.0); con `generic`, también un aparato que ningún perfil nombra, que aprende a medida que se toca (agente 0.7.1). Un mapa sin `classes` sigue igual.
 - **Un mapa sin `zones`** (de antes de las zonas, o de una app que no las usa): sus controles son de la app sólo cuando tiene la página. El agente no adivina zonas. Si la app quiere las suyas de fábrica, las escribe en su mapa al migrarlo, como hace Stalker.
 - **Debe:** cada app escribe **sólo** su archivo, con su configurador. El agente los lee y los vuelve a leer cuando cambian (eventos del sistema de archivos, no sondeo). nüün los lee todos.
-- **`suite.json`** en la raíz de `controllers/`: lo que no es de ninguna app. Por ahora, el control de cambiar de página por aparato: `{"schemaVersion":1,"devices":[{"match":"Launchpad Pro","pageControl":"bottom-8"}]}`, o `null` para ninguno. Sin él, vale el del perfil.
+- **`suite.json`** en la raíz de `controllers/`: lo que no es de ninguna app. El control de cambiar de página por aparato: `{"schemaVersion":1,"devices":[{"match":"Launchpad Pro","pageControl":"bottom-8"}]}`, o `null` para ninguno (sin él, vale el del perfil), y la página de la suite, `suitePage` (§12). Ninguna app lo escribe salvo la que la persona usa como su editor; las demás lo leen.
 - Con agente, el archivo propio de una app (Stalker: `controllers.json`) pasa a esta carpeta. Sin agente, la app sigue leyendo el mismo archivo en modo directo, así que no hay dos verdades.
 
 ## 7. Si el agente se cae o se actualiza
@@ -221,15 +224,16 @@ Versión menor del 2026-12-08. Vale para toda app con controlador: la que lo abr
 | **Caerse** (un fallo, `SIGKILL`) | El socket se cierra solo; el agente hace lo mismo que con `bye` | No se puede mandar nada. **Debe:** el próximo dueño redibuja entero: la app al volver a abrir, con `forget`; el agente al abrir, con `init` y todo apagado |
 
 - **Debe — salir en orden** es salir del menú, salir desde el icono de la barra de menús o de la bandeja, el cierre del sistema y las señales `SIGTERM` y `SIGINT`. La señal sólo marca una bandera (o la recibe una cola de eventos, como `EVFILT_SIGNAL`); el camino normal de salida hace el trabajo. Nada de MIDI, candados ni memoria nueva en el manejador. Así lo hace el agente (`nu9ve agent serve`).
-- **Debe — esconder no es salir.** Cerrar la ventana y seguir en la barra de menús o en la bandeja no suelta el aparato: la conexión (o el puerto, en modo directo) sigue abierta. Una app cuyas acciones siguen sirviendo sin ventana (un reproductor que sigue sonando) deja sus luces; una cuyas acciones no sirven sin ventana las apaga (`off` y efectos fuera) y las vuelve a poner al volver ([prácticas §7](../docs/practices.md#7-apps-con-controlador)). Las dos siguen siendo dueñas.
+- **Debe — esconder no es salir.** Cerrar la ventana y seguir en la barra de menús o en la bandeja no suelta el aparato: la conexión (o el puerto, en modo directo) sigue abierta.
+- **Debe — esconder suelta la página** (decisión del usuario, 2026-12-14). Con el agente, una app que cierra su última ventana y sigue en la barra de menús o en la bandeja manda `{"type":"hidden","hidden":true}` (§4). El agente le quita la página y se la da a la siguiente app con mapa que no esté escondida o, si no queda ninguna, a la página de la suite (§12). La app sigue conectada: conserva sus zonas (§5), recibe las acciones de la página de la suite (§12.3) y recupera la página con `focus` al volver al frente. El control de página no la recorre mientras está escondida. La excepción es una app cuyas acciones siguen sirviendo sin ventana (un reproductor que sigue sonando): ésa no manda `hidden` y se queda la página. En modo directo, una app que se esconde apaga sus luces (`off` y efectos fuera) y las vuelve a poner al volver, salvo la misma excepción ([prácticas §7](../docs/practices.md#7-apps-con-controlador)).
 - **Debe:** el agente, al cerrarse la conexión de una app por cualquier motivo, olvida sus estados, sus efectos, su página y su fijación, y vuelve a calcular el aparato: la página pasa a otra app con mapa o, si no queda ninguna, el aparato recibe un cuadro entero apagado y se cierra (§8). Lo que la app había encendido se apaga porque el agente sabe qué pintó.
 - Una app no sabe si fue la última: por eso apaga lo suyo antes de `bye` y no deja ese trabajo al agente.
 
 ## 8. Reposo y eficiencia
 
-- **Debe:** el agente abre el sistema MIDI **sólo** si hay al menos una app conectada con un mapa encendido. Sin aparato, sólo espera las notificaciones del sistema.
+- **Debe:** el agente abre el sistema MIDI **sólo** si hay al menos una app conectada con un mapa encendido, o si la página de la suite está encendida (§12). Sin aparato, sólo espera las notificaciones del sistema. Con la página de la suite abre sólo los puertos que su `match` nombra.
 - **Debe:** nada corre por tiempo, salvo el parpadeo por software de un perfil `onOff` mientras algo parpadea, los cuadros mientras haya un efecto visible (§4.1) y el fin de un efecto `once` o de un redibujo de modo pendiente (§4.2).
-- **Debe:** una app sin mapa para ningún aparato no se conecta.
+- **Debe:** una app sin mapa para ningún aparato no se conecta, **salvo** que la página de la suite le mande acciones (§12.3: un `suite.app.action` con su nombre en `suitePage` de `suite.json`, encendida). Ésa se conecta aunque su mapa esté apagado o no exista, para recibirlas: el agente no le da página ni abre el aparato por ella, así que no pinta nada. La app vuelve a leer `suite.json` cuando cambia `controllers/`, por eventos (§6). `SuitePageLink` de `Nu9veSurface` y `nu9ve_surface::suite_link` dicen si es el caso.
 - **Conviene:** el agente traduce cada mensaje MIDI a una acción sin reservar memoria nueva: la tabla control → (app, acción) se arma al cambiar un mapa, una página o un modo, no con cada mensaje.
 
 ## 9. Cómo llegan las apps
@@ -251,7 +255,8 @@ Versión menor del 2026-12-08. Vale para toda app con controlador: la que lo abr
 4. **Windows:** named pipe y la API MIDI de Windows, cuando haya una app con controlador allí.
 5. **Páginas dentro de una app en el agente** (§11): si el agente lleva `pages` y `subpage`, o si la app las sigue resolviendo y reescribe su mapa.
 6. **De dónde salen las capacidades** de `when` y `unless` (§11): de cada app, como hoy, o un campo `provides` en el perfil v2 ([mapa §1](nu9ve-controller-map-v1.md#1-perfil-físico-v2)) que el agente lea de los aparatos conectados.
-7. **Esconderse en la barra de menús** (§7.1): hoy decide cada app si sus acciones sirven sin ventana. Falta decir si la persona puede elegirlo.
+7. ~~**Esconderse en la barra de menús** (§7.1).~~ Decidido por el usuario el 2026-12-14: cerrar la última ventana suelta la página (`hidden`), salvo una app cuyas acciones sirven sin ventana. ~~Grabar con la app cerrada~~: decidido el 2026-12-13, el agente la abre oculta y le entrega la acción al conectarse (§12.3).
+8. ~~**Aparatos sin perfil.**~~ Decidido por el usuario el 2026-12-11: el agente abre cualquier aparato para una app con `generic` mientras esté conectada y aprende sus controles; nunca el IAC ni los puertos virtuales de otras apps ([mapa §7.5](nu9ve-controller-map-v1.md#75-aprender-y-adaptar), agente 0.7.1).
 
 ## 11. Propuesta: páginas dentro de una app
 
@@ -265,8 +270,74 @@ Una app con varias tareas para el mismo aparato (un DJ: decks, mixer, FX, sample
 - **Mientras el agente no la lleve:** la app resuelve la página y escribe en su archivo de §6 el mapa plano de la página que se muestra; el agente lo vuelve a leer por eventos. Las acciones `surface.page.*` le llegan a la app como cualquier otra. Es lo que hacen `Pages` y `PagedDeviceMap::device_map` de `nu9ve-surface`.
 - **Con el agente** (falta decidirlo, §10): el agente lleva la página de cada app por aparato, resuelve `surface.page.*` sin mandarlos y avisa con `{"type":"subpage","device":…,"page":"mixer"}`. La app la muestra y puede pedirla con `subpage` desde su interfaz. Al volver a la app, sigue en su última página. Las capacidades vienen de §10.6.
 
+## 12. Página de la suite
+
+Versión menor del 2026-12-13 (agente 0.8.0), pedida por el usuario: con todas las apps cerradas el aparato no queda muerto, sino que muestra una vista general con funciones rápidas: abrir las apps, grabar, una nota de voz y las escenas de luces. Las acciones de esta página las ejecuta el **agente**, no una app.
+
+### 12.1 Cuándo se ve
+
+- **Debe:** el agente la muestra en un aparato cuando está encendida, el aparato coincide con uno de sus `devices` y **ninguna app conectada y no escondida tiene mapa para él** (una escondida, §7.1, no cuenta). Para eso abre el MIDI aunque no haya apps (§8).
+- **Debe:** en cuanto se conecta una app con mapa para ese aparato, la página pasa a esa app (§5), salvo que la persona haya fijado la de la suite con el control de página. Al irse la última, vuelve la de la suite, con el cuadro entero (§7.1).
+- Con apps conectadas, el control de página la incluye como **última parada** del recorrido (§5). Fijada así, `focus` no la mueve, como a la de una app.
+- La página de la suite no es una app: no tiene conexión, no recibe `page` y no entra en los conflictos de zonas. Las zonas de las apps conectadas siguen ganándole a sus controles, como a cualquier página.
+
+### 12.2 Dónde y cómo se configura
+
+En `controllers/suite.json` (§6), bajo `suitePage`. Tiene la forma de un [mapa v1](nu9ve-controller-map-v1.md#3-mapa) (`enabled`, `devices[].match`, `profile`, `mappings`, sin `zones` ni `modes`), así que el editor de mapas sirve para ella, con `fill` por aparato. `schemaVersion` sigue en 1: un agente anterior ignora `suitePage`.
+
+```json
+{"schemaVersion": 1,
+ "devices": [{"match": "Launchpad Pro", "pageControl": "top-5"}],
+ "suitePage": {"enabled": true,
+  "devices": [{"match": "Launchpad Pro", "profile": "novation-launchpad-pro",
+   "mappings": [
+     {"control": "left-1", "action": "suite.app.open", "argument": {"app": "demo"}},
+     {"control": "left-2", "action": "suite.app.open", "argument": {"app": "recorder", "url": "recorder://controls"}},
+     {"control": "left-3", "action": "suite.app.open", "argument": {"app": "studio", "keys": "cmd+shift+k"}},
+     {"control": "pad-8-8", "action": "suite.app.action", "argument": {"app": "recorder", "action": "recording.toggle"}, "color": "red"},
+     {"control": "pad-8-7", "action": "suite.app.action", "argument": {"app": "recorder", "action": "notes.capture", "argument": "toggle"}, "color": "orange"},
+     {"control": "pad-1-1", "action": "suite.lights.look", "argument": {"app": "demo", "look": "relax"}}],
+   "fill": [
+     {"with": "apps", "controls": ["left-4", "left-5", "left-6", "left-7", "left-8"]},
+     {"with": "looks", "from": ["demo", "recorder"], "controls": ["pad-1-2", "pad-2-1", "pad-2-2"]}]}]}}
+```
+
+| Acción | `argument` | Qué hace el agente |
+| --- | --- | --- |
+| `suite.app.open` | `app`; `url` y `keys` opcionales | Abre la app instalada y la pasa al frente. Sin `url`, en su Inicio (como al abrirla desde el Dock; una app de barra de menús, como dice [macOS §8](macos-app-v1.md#8-sistema)); con `url`, la abre con esa URL, que la lleva a una vista. Con `keys`, manda ese atajo de teclado cuando la app ya está al frente |
+| `suite.app.action` | `app`, `action`; `argument` opcional | Manda la acción del catálogo de esa app, como si viniera de su página (§12.3) |
+| `suite.lights.look` | `app`, `look`; `transition` opcional | Pone el *look* como lo ve esa app, con `lights_look_set` ([luces §8](nu9ve-lights-v1.md#8-métodos-del-motor-suite)) |
+
+- `app` es el nombre del [registro §2](nu9ve-registry-v1.md#2-archivo). El bundle sale de `installed/<app>.json` ([registro §10](nu9ve-registry-v1.md#10-apps-instaladas-versión-menor-del-2026-11-28)); **debe** existir. Una app sin registro válido o sin bundle no se abre, y su control queda apagado.
+- `url` es una URL absoluta de un esquema propio (no `file`, `http` ni `https`), de 1 a 2048 caracteres. **Debe:** el agente la abre **con esa app** (en macOS, `open -a <bundle> <url>`), nunca con la que el sistema elija.
+- `keys`: modificadores y una tecla, separados por `+` o escritos con sus signos: `cmd+shift+9`, `⌘⇧9`. Modificadores: `cmd`, `shift`, `alt` (u `opt`), `ctrl`. Teclas: letras, cifras, `f1`–`f20`, `space`, `return`, `tab`, `escape`, `delete`, flechas (`left`, `right`, `up`, `down`) y los signos de un teclado US. Uno que no se lee deja el control apagado. **Debe:** mandar teclas pide el permiso de Accesibilidad para el agente. Sin él, el agente abre la app igual, lo dice en su registro y lo pide al sistema una vez por proceso.
+- Un mapeo con otra acción, o con un argumento que no es de su tabla, se ignora y el control queda apagado.
+- **`fill`**, en orden, llena los `controls` de la lista que ningún mapeo usa:
+  - `"with": "apps"`: un `suite.app.open` por cada app instalada que ningún mapeo abre, en orden alfabético.
+  - `"with": "looks"`: los favoritos de cada app de `from`, en ese orden ([luces §5](nu9ve-lights-v1.md#5-biblioteca-por-capas)), sin repetir un *look* ya puesto. Un *look* puesto a mano en `mappings` cuenta como puesto.
+  - Lo que sobra queda sin poner; los controles que sobran quedan apagados.
+- **Debe:** el agente vuelve a leer `suite.json`, `installed/` y la biblioteca de luces cuando cambian, por eventos, como los mapas (§6).
+
+### 12.3 Acciones de una app desde la página de la suite
+
+- **Debe:** si la app está conectada, el agente le manda la acción en el acto con `"via":"suite"`: `{"type":"action","action":"recording.toggle","via":"suite","device":…,"control":"pad-8-8","host_ns":…}`. Es un disparo sin `value`, también para una acción `momentary` (§4). Un argumento objeto llega sólo a una app que nombró `object_arguments`.
+- **Debe — con la app cerrada:** el agente la abre **oculta y sin pasarla al frente** (en macOS, `open -g -j -a <bundle>`), guarda la acción y se la manda cuando la app hace `hello`, si su catálogo la tiene, después del `welcome`. Espera como mucho **20 s**. Si no llega antes, la acción se pierde y el agente lo dice en su registro. Mientras espera, el control parpadea con su color. Una segunda pulsación del mismo control mientras espera no hace nada, para no encender y apagar.
+- **Debe a la app:** una acción con `via: "suite"` se ejecuta como si viniera de su menú, sin diálogo (§3). Una app que arranca oculta para recibirla **no** abre su ventana: sigue en su barra de menús y dice `"hidden": true` en su `hello` (§7.1), así que no toma la página. Si la acción pide confirmación en el aparato (§3), la app la avisa por `states` como siempre.
+- Al conectarse sin esconderse y con mapa, la app gana la página (§12.1): lo que sigue lo pinta ella.
+
+### 12.4 Luces
+
+- `suite.app.open`: `active` si la app está conectada al agente; `available` si no; apagado si no está instalada. Al pulsarlo parpadea **3 s** o hasta que la app se conecte, lo que pase antes: una app sin mapa nunca se conecta (§8).
+- `suite.app.action`: el estado que la app conectada avisa para esa acción y ese argumento (§3); `available` si la app no está conectada; parpadea mientras espera (§12.3).
+- `suite.lights.look`: `available`, con el `color` del *look* si lo trae; apagado si la app no lo ve.
+- El color sale, como en §4, del `color` del mapeo; en `suite.app.open`, si no lo trae (también uno que pone `fill`), del `color` propio de la app en `installed/<app>.json` ([registro §10.1](nu9ve-registry-v1.md#101-dónde-y-qué)), para que cada app se distinga; si no hay ninguno, de `white` (en un *look*, de su `color`). La página de la suite no pide efectos. El color propio, desde el agente 0.9.0.
+
 ## Cambios
 
+- **2026-12-14, `nu9ve agent` 0.9.0:** `hidden` (§4, §7.1): una app sin ventana suelta la página, que pasa a otra app o a la de la suite, y conserva sus zonas y las acciones de la suite; `hidden` en `hello` y en las `features` de `welcome`. Una app a la que la página de la suite manda acciones se conecta sin mapa (§8). El color propio de cada app en `suite.app.open` (§12.4, [registro §10.1](nu9ve-registry-v1.md#101-dónde-y-qué)). Versión menor: un agente anterior ignora `hidden` y `color`.
+- **2026-12-13, `nu9ve agent` 0.8.0:** la página de la suite (§12): `suitePage` en `suite.json`, las acciones `suite.app.open`, `suite.app.action` y `suite.lights.look`, `via: "suite"`, el MIDI abierto también por ella (§8) y su lugar en el recorrido del control de página (§5). Versión menor: sin `suitePage`, nada cambia, y un agente anterior lo ignora.
+- **2026-12-11, `nu9ve agent` 0.7.1:** con `generic`, el agente abre un aparato sin perfil y aprende sus controles; nunca un puerto de software. Versión menor.
+- **2026-12-11, `nu9ve agent` 0.7.0:** los mapas con `classes` ([mapa §7](nu9ve-controller-map-v1.md#7-clases-papeles-y-mapeo-por-omisión)): el agente mapea un aparato conocido sin entrada, por su clase y la lógica por omisión. Versión menor: un mapa sin `classes` sigue igual.
 - **2026-12-08, `nu9ve agent` 0.6.1:** argumentos objeto con `features: ["object_arguments"]` en `hello` y `welcome` (§4); la vida del aparato, con y sin agente (§7.1); la propuesta de páginas dentro de una app con condiciones por capacidad (§11); el cliente en Rust (C5). Versión menor: sin `features`, nada cambia.
 - **2026-11-30, `nu9ve agent` 0.5.1:** el efecto `sweep` (§4.1), pedido por el usuario para «Transferir» en la compacta de nüün. Versión menor: un agente que no lo conoce contesta `effect_unknown`, y una app lo manda sólo si está en `effects` del `welcome`.
 - **2026-11-29, `nu9ve agent` 0.5.0:** efectos (§4.1: `effect`, `effect_stop`, `effect_done`, `effect_unknown`, y `effects` y `fps` en `welcome`), sus capas, y el aparato que se va o sale de su modo (§4.2, `mode_ok` en `devices`). Versión menor: una app vieja no los ve, y una nueva sin `effects` en el `welcome` no los manda.

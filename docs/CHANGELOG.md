@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-14 · nu9ve/core pinned at dd35815
+
+The core now starts its history again in a single commit; curado pins it. The
+copy brings device classes and default mappings for MIDI controllers, the
+suite page and hidden apps in the controller agent's contract, and three more
+controller profiles. Nothing changes in curado yet.
+
 ## 2026-12-08 · Several touch effects at once, and Click shows them on the RX3
 
 Hold two or more Trigger FX at once and they all sound, on the screen and on
