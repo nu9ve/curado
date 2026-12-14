@@ -1,5 +1,32 @@
 # curado status
 
+## installed/curado.json with its color · 2026-12-14
+
+First of the three pieces left by the new core pin (ADR-053). At each start
+from `/Applications` or `~/Applications` (or one folder below), curado writes
+`installed/curado.json` (registry §10) with `color: "red"`, its team read from
+the bundle's signature and `Contents/MacOS/curado` as its engine. That engine
+is `curado serve`, checked before Tauri: NDJSON lines, `engine_info` only,
+`unknown_method` for the rest, no window. Pinned `nu9ve-engine` and the engine
+and registry contracts.
+
+**Verified.** The full gate (`bun run check`, `core:check`, `build`, fmt,
+clippy, `cargo test --workspace`, `sync-core.sh --check --strict`); new unit
+tests for the engine's replies, the bundle and installed location, and the
+record with its color. Built and installed with `bun run desktop:install`
+(not opened). On the installed binary: `curado serve` answers `engine_info`
+and `unknown_method`, exits 0 at EOF and 2 with extra arguments; the ignored
+test `installed_copy_passes_the_clients_checks` passes `installed::find`
+(signature, team `CL6T53DD56`, engine inside the bundle) and launches it.
+
+**Not verified.** That the app writes the record on its own start (it was not
+opened) and that the agent's suite page opens curado and paints it red.
+
+**Next.** Open curado once and check
+`~/Library/Application Support/nu9ve/installed/curado.json`; then serve
+`via: "suite"` actions and connect without a map when `suitePage` names
+curado (surface §12.3); then device classes and `generic` (map §7).
+
 ## nu9ve/core at `dd35815` · 2026-12-14
 
 The core restarted its history (`dd35815`, one commit; the old one lives in

@@ -5,6 +5,7 @@ mod devices;
 mod grid;
 mod haptics;
 mod identity;
+mod installed;
 mod library;
 mod memory;
 mod midi;
@@ -1674,9 +1675,13 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
     builder.build(app)?;
     Ok(())
 }
-/// When curado was started as a separation's process-group watchdog, runs it and returns its exit
-/// code. Checked before Tauri, so the single-instance plugin never sees that process.
+/// When curado was started as a separation's process-group watchdog, or as its engine (`curado serve`,
+/// registry §10.3), runs it and returns its exit code. Checked before Tauri, so the single-instance
+/// plugin never sees that process.
 pub fn job_watchdog() -> Option<i32> {
+    if let Some(code) = installed::serve_engine() {
+        return Some(code);
+    }
     #[cfg(unix)]
     if std::env::args().nth(1).as_deref() == Some(stems::WATCHDOG_ARG) {
         return Some(nu9ve_jobs::watch());
@@ -1724,6 +1729,7 @@ pub fn run() {
             }
         }))
         .setup(|app| {
+            installed::publish(app.package_info().version.to_string());
             let data_dir = app.path().app_data_dir()?;
             let cache_dir = app.path().app_cache_dir()?;
             std::fs::create_dir_all(&data_dir)?;

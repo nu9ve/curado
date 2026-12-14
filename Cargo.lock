@@ -816,7 +816,9 @@ dependencies = [
  "curado-midi",
  "libc",
  "midir",
+ "nu9ve-engine",
  "nu9ve-fs",
+ "nu9ve-ipc",
  "nu9ve-jobs",
  "nu9ve-notify",
  "nu9ve-progress",
@@ -2602,6 +2604,15 @@ checksum = "d273983c5a657a70a3e8f2a01329822f3b8c8172b73826411a55751e404a0a4a"
 dependencies = [
  "memchr",
  "minimal-lexical",
+]
+
+[[package]]
+name = "nu9ve-engine"
+version = "0.1.0"
+dependencies = [
+ "nu9ve-json",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

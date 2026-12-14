@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-14 · The suite page can open curado
+
+When it starts from your Applications folder, curado now tells the suite it is
+installed, with red as its color. The nu9ve agent's suite page on a controller
+can then show a red button that opens curado even when it is closed.
+
 ## 2026-12-14 · nu9ve/core pinned at dd35815
 
 The core now starts its history again in a single commit; curado pins it. The

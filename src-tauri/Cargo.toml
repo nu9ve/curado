@@ -28,6 +28,12 @@ nu9ve-stems = { path = "../vendor/nu9ve-core/rust/nu9ve-stems" }
 nu9ve-notify = { path = "../vendor/nu9ve-core/rust/nu9ve-notify" }
 # The app side of nu9ve-surface-v1: the Launchpad through the nu9ve agent, direct mode without it (ADR-051).
 nu9ve-surface = { path = "../vendor/nu9ve-core/rust/nu9ve-surface" }
+# installed/curado.json with its color (nu9ve-registry-v1 §10), so the suite page can open curado. Already
+# in Cargo.lock through nu9ve-surface.
+nu9ve-ipc = { path = "../vendor/nu9ve-core/rust/nu9ve-ipc" }
+# `curado serve`, the engine the record names: engine_info only (nu9ve-engine-v1). Its serde and serde_json
+# pins are the ones already in Cargo.lock.
+nu9ve-engine = { path = "../vendor/nu9ve-core/rust/nu9ve-engine" }
 tauri = { version = "2", features = ["tray-icon", "unstable"] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
