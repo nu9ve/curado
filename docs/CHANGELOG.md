@@ -1,5 +1,11 @@
 # Change history
 
+## 2026-12-14 · Orange on the suite page
+
+curado now shows in orange on the nu9ve agent's suite page, first in the left
+column of the Launchpad, as the suite gave every app its own color. The pinned
+core moves to 3f04861.
+
 ## 2026-12-14 · The suite page can open curado
 
 When it starts from your Applications folder, curado now tells the suite it is

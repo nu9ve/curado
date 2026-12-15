@@ -1,5 +1,13 @@
 # curado status
 
+## Orange, left-1 of the suite page; core `3f04861` · 2026-12-14
+
+The suite gave each app its color and place (inner-core, «La página de la
+suite con las nueve apps»): curado is `orange` on `left-1`. `COLOR` moves from
+`red` (now Stalker's) to `orange`. Core re-pinned at `3f04861`: serde
+`=1.0.230` (1.0.229 was yanked; `cargo update -p serde`), surface §12.2
+`order` in the apps fill (agent 0.10.1), `nu9ve_sign.py release`.
+
 ## installed/curado.json with its color · 2026-12-14
 
 First of the three pieces left by the new core pin (ADR-053). At each start

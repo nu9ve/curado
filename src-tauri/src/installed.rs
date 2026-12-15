@@ -8,8 +8,8 @@
 use std::path::{Component, Path, PathBuf};
 
 pub const APP: &str = "curado";
-/// The app's own color among the suite's (§10.1): its main color, `#d66154`, is a red.
-pub const COLOR: &str = "red";
+/// The app's own color among the suite's (§10.1), the one the suite gave it: left-1, orange.
+pub const COLOR: &str = "orange";
 pub const SERVE_ARG: &str = "serve";
 const PROTOCOL: &str = "curado-engine/1";
 
