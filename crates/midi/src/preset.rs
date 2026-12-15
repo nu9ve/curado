@@ -122,6 +122,18 @@ pub(crate) struct Command {
     pub(crate) continuous: bool,
 }
 
+impl Command {
+    /// `deck`, `unit`, `sample` or `none`: what its argument names.
+    pub(crate) fn target_name(&self) -> &'static str {
+        match self.target {
+            Target::Deck => "deck",
+            Target::Unit => "unit",
+            Target::Sample => "sample",
+            Target::None => "none",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct CommandTable {
     commands: Vec<Command>,

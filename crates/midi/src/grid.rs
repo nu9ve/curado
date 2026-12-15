@@ -690,8 +690,12 @@ impl GridPreset {
 
     /// The plain map of nu9ve-surface-v1 §6 for the page shown, as the agent reads it. Until the
     /// agent carries pages (§11, §10.5), curado writes it again when the page changes.
+    ///
+    /// Every other control of the grid is mapped to `surface.none`, so the `grid` class of curado's
+    /// map (controller-map §7, ADR-054) never fills the Launchpad's free buttons: the grid's pages
+    /// stay curado's own. The agent leaves `surface.none` out of what it routes.
     pub fn device_map(&self, page: Option<usize>, provided: &BTreeSet<String>) -> DeviceMap {
-        let mappings = self
+        let mut mappings: Vec<Mapping> = self
             .routed(page, provided)
             .into_iter()
             .map(|r| Mapping {
@@ -702,6 +706,22 @@ impl GridPreset {
                 color: r.color,
             })
             .collect();
+        let routed: BTreeSet<String> = mappings.iter().filter_map(|m| m.control.clone()).collect();
+        let free: Vec<Mapping> = self
+            .profile
+            .controls
+            .iter()
+            .filter(|c| c.mirror_of.is_none() && !routed.contains(&c.id))
+            .filter(|c| self.profile.page_control.as_deref() != Some(c.id.as_str()))
+            .map(|c| Mapping {
+                control: Some(c.id.clone()),
+                key: None,
+                action: nu9ve_midi::NONE.to_owned(),
+                argument: None,
+                color: None,
+            })
+            .collect();
+        mappings.extend(free);
         DeviceMap {
             matches: self.profile.ports.first().cloned().unwrap_or_default(),
             profile: Some(self.profile.id.clone()),
@@ -712,12 +732,18 @@ impl GridPreset {
     }
 
     /// The whole map file (§6) for the page shown.
-    pub fn map_file(&self, page: Option<usize>, provided: &BTreeSet<String>) -> Value {
-        json!({
-            "schemaVersion": MapFile::VERSION,
-            "enabled": true,
-            "devices": [self.device_map(page, provided)],
-        })
+    /// `others` are the entries below the grid's: the port curado's own MIDI has open, if any. The
+    /// class entries of `classes.json` follow (controller-map §7.3).
+    pub fn map_file(
+        &self,
+        page: Option<usize>,
+        provided: &BTreeSet<String>,
+        others: &[DeviceMap],
+    ) -> Value {
+        let mut devices = vec![self.device_map(page, provided)];
+        devices.extend(others.iter().cloned());
+        let file: MapFile = crate::class::map_file(devices);
+        serde_json::to_value(file).expect("a map file is JSON")
     }
 
     /// Every action the agent may send curado for this grid, on any page and set-up: what a
@@ -1020,11 +1046,32 @@ mod tests {
         assert_eq!(at(&pads, "right-1").action, "surface.page.pads");
         assert_eq!(at(&pads, "bottom-1").action, "fx.beat_on");
         // The file reads back as a map of nu9ve-controller-map-v1 §3.
-        let file = lp.map_file(page(&alone, "deck"), &alone);
+        let file = lp.map_file(page(&alone, "deck"), &alone, &[]);
         let read = MapFile::from_json(&file.to_string()).unwrap();
         let device = read.device("Launchpad Pro Standalone Port").unwrap();
         assert_eq!(device.profile.as_deref(), Some("novation-launchpad-pro"));
-        assert_eq!(device.mappings.len(), deck.len());
+        let none = |m: &&Mapping| m.action == nu9ve_midi::NONE;
+        assert_eq!(
+            device.mappings.iter().filter(|m| !none(m)).count(),
+            deck.len()
+        );
+        // With the class entries, the agent routes the page and nothing else on the grid.
+        assert!(!read.classes.is_empty());
+        let port = "Launchpad Pro Standalone Port";
+        let r = nu9ve_midi::resolve(
+            &read,
+            port,
+            &nu9ve_midi::bundled_profiles(),
+            None,
+            &crate::class::bundled().catalog,
+        )
+        .unwrap();
+        let mut plain = r.device_map(port);
+        let mut page_only = device.clone();
+        page_only.mappings.retain(|m| !none(&m));
+        plain.mappings.sort_by(|a, b| a.control.cmp(&b.control));
+        page_only.mappings.sort_by(|a, b| a.control.cmp(&b.control));
+        assert_eq!(plain, page_only);
     }
 
     #[test]

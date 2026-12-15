@@ -664,7 +664,26 @@ pub struct Grid {
     link: Link,
     /// Suite page actions read from the agent, for the MIDI thread to carry out off this one.
     suite_commands: Vec<suite::Command>,
+    /// The port curado's own MIDI has open and the controls it reads there: kept from the class
+    /// layers in the map the agent reads (ADR-054).
+    claimed: Option<curado_midi::DeviceMap>,
+    /// What the agent sent from devices other than the grid: the class layers, for `midi.rs`.
+    pub class_actions: std::collections::VecDeque<ClassAction>,
 }
+
+/// An action the agent routed from a device curado maps by class (controller-map §7).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClassAction {
+    pub device: String,
+    pub control: String,
+    pub action: String,
+    pub argument: Option<curado_midi::MapArgument>,
+    pub value: Option<f64>,
+    pub delta: Option<i64>,
+}
+
+/// At most this many class actions wait for `midi.rs` between two ticks.
+const MAX_CLASS_ACTIONS: usize = 256;
 
 impl Grid {
     pub fn new(enabled: bool) -> Self {
@@ -696,6 +715,8 @@ impl Grid {
             suite_stamp: None,
             link: Link::None,
             suite_commands: Vec::new(),
+            claimed: None,
+            class_actions: std::collections::VecDeque::new(),
         };
         grid.load_source();
         grid.follow_pages();
@@ -936,6 +957,20 @@ impl Grid {
         self.next_paint = 0;
     }
 
+    /// The port curado's own MIDI has open and what it reads there, so the agent's class layers
+    /// leave those controls alone.
+    pub fn set_claimed(&mut self, claimed: Option<curado_midi::DeviceMap>) {
+        if claimed != self.claimed {
+            self.claimed = claimed;
+            self.map_dirty = true;
+        }
+    }
+
+    /// The agent serves curado (or is about to): the class layers are its, not curado's own MIDI's.
+    pub fn agent_serves(&self) -> bool {
+        matches!(self.owner(), Owner::Agent | Owner::Waiting)
+    }
+
     /// Reads the person's grid file when it appears, changes or goes away. A file that does not
     /// read leaves the bundled grid and says why. True when the grid changed.
     fn load_source(&mut self) -> bool {
@@ -1075,10 +1110,11 @@ impl Grid {
             return;
         };
         let grid = self.link == Link::Grid;
+        let others: Vec<curado_midi::DeviceMap> = self.claimed.iter().cloned().collect();
         let file = match (&self.preset, grid) {
             (Some(preset), true) => {
                 self.routed = preset.routed(self.page, &self.provided);
-                preset.map_file(self.page, &self.provided)
+                preset.map_file(self.page, &self.provided, &others)
             }
             // Only for the suite page: a map that is off, so the agent opens no device and gives
             // curado no page (§8).
@@ -1280,7 +1316,28 @@ impl Grid {
                 }
                 #[cfg(unix)]
                 for action in grid_actions {
-                    match action.value {
+                    let from_grid = self
+                        .preset
+                        .as_ref()
+                        .is_some_and(|p| from_device(&action.device, &p.profile.id));
+                    if !from_grid {
+                        if self.class_actions.len() >= MAX_CLASS_ACTIONS {
+                            self.class_actions.pop_front();
+                        }
+                        self.class_actions.push_back(ClassAction {
+                            device: action.device,
+                            control: action.control,
+                            action: action.action,
+                            argument: action.argument,
+                            value: action.value,
+                            delta: action.delta,
+                        });
+                        continue;
+                    }
+                    // A continuous action of the class catalog toggles 1 and 0 on each press:
+                    // the grid only wants the press.
+                    let tap = curado_midi::class::bundled().is_continuous(&action.action);
+                    match action.value.filter(|_| !tap) {
                         // A momentary trigger: 1 down, 0 up (agent 0.5.2 and later).
                         Some(v) => self.press(&action.control, v > 0., app, local),
                         // An older agent sends the press alone: a tap.
@@ -1550,7 +1607,7 @@ fn off_map(
 ) -> serde_json::Value {
     let mut file = preset.map_or_else(
         || serde_json::json!({"schemaVersion": 1, "devices": []}),
-        |p| p.map_file(page, provided),
+        |p| p.map_file(page, provided, &[]),
     );
     file["enabled"] = serde_json::Value::Bool(false);
     file
@@ -1559,26 +1616,53 @@ fn off_map(
 /// The catalog curado declares to the agent: every action a pad of the grid sends without a
 /// modifier, the modifiers and the pages, as momentary triggers (value 1 down, 0 up), so a held
 /// pad (a roll, a beat FX touch) ends on release and a modifier is held like a key.
+///
+/// The class layers come first (controller-map §7, ADR-054): curado's default catalog in its order,
+/// which the agent's default logic walks, with the arguments it hands out. An id the grid shares
+/// with them keeps the class's kind; a continuous one pressed on the grid is read as a tap.
 #[cfg(unix)]
 fn catalog(preset: Option<&GridPreset>) -> Vec<nu9ve_surface::Item> {
     let Some(preset) = preset else {
         return suite::catalog();
     };
-    preset
-        .catalog()
-        .into_iter()
-        .map(|id| {
-            let group = id.split('.').next().unwrap_or("curado").to_string();
-            let title = preset
-                .pages
+    let classes = curado_midi::class::bundled();
+    let mut out: Vec<nu9ve_surface::Item> = classes
+        .catalog
+        .iter()
+        .map(|i| {
+            let group = i.id.split('.').next().unwrap_or("curado");
+            let item = match i.kind {
+                curado_midi::ItemKind::Continuous => {
+                    nu9ve_surface::Item::continuous(&i.id, &i.id, group)
+                }
+                curado_midi::ItemKind::Trigger => {
+                    nu9ve_surface::Item::trigger(&i.id, &i.id, group).momentary()
+                }
+            };
+            i.arguments
                 .iter()
-                .find(|p| id.strip_prefix(grid::PAGE_PREFIX) == Some(p.id.as_str()))
-                .map_or_else(|| id.clone(), |p| format!("Página {}", p.title));
-            nu9ve_surface::Item::trigger(&id, &title, &group).momentary()
+                .fold(item, |item, a| item.argument(a.value.as_str(), &a.value))
         })
-        // The suite page's actions, plain triggers (§12.3).
-        .chain(suite::catalog())
-        .collect()
+        .collect();
+    let class_ids: BTreeSet<String> = out.iter().map(|i| i.id.clone()).collect();
+    out.extend(
+        preset
+            .catalog()
+            .into_iter()
+            .filter(|id| !class_ids.contains(id))
+            .map(|id| {
+                let group = id.split('.').next().unwrap_or("curado").to_string();
+                let title = preset
+                    .pages
+                    .iter()
+                    .find(|p| id.strip_prefix(grid::PAGE_PREFIX) == Some(p.id.as_str()))
+                    .map_or_else(|| id.clone(), |p| format!("Página {}", p.title));
+                nu9ve_surface::Item::trigger(&id, &title, &group).momentary()
+            }),
+    );
+    // The suite page's actions, plain triggers (§12.3).
+    out.extend(suite::catalog());
+    out
 }
 
 /// The states the agent draws: each routed control's light, as the state of its action and
@@ -1615,6 +1699,14 @@ pub fn states(
             }
         })
         .collect()
+}
+
+/// The agent names an open device `<profile>-<n>` (or `midi-<n>` without a profile).
+fn from_device(device: &str, profile: &str) -> bool {
+    device
+        .strip_prefix(profile)
+        .and_then(|rest| rest.strip_prefix('-'))
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The interface's name for a kind it carries out, as the `'static` the event takes.
@@ -1674,7 +1766,7 @@ mod tests {
         assert_eq!(off["enabled"], false);
         assert_eq!(
             off["devices"],
-            lp.map_file(None, &BTreeSet::new())["devices"]
+            lp.map_file(None, &BTreeSet::new(), &[])["devices"]
         );
         assert_eq!(off_map(None, None, &BTreeSet::new())["enabled"], false);
         #[cfg(unix)]
@@ -1692,6 +1784,52 @@ mod tests {
 
     fn launchpad() -> GridPreset {
         grid::bundled().into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn only_the_grid_s_own_device_presses_its_pads() {
+        assert!(from_device(
+            "novation-launchpad-pro-1",
+            "novation-launchpad-pro"
+        ));
+        assert!(from_device(
+            "novation-launchpad-pro-12",
+            "novation-launchpad-pro"
+        ));
+        assert!(!from_device(
+            "korg-nanokontrol2-1",
+            "novation-launchpad-pro"
+        ));
+        assert!(!from_device("midi-1", "novation-launchpad-pro"));
+        assert!(!from_device(
+            "novation-launchpad-pro-mk3-1",
+            "novation-launchpad-pro"
+        ));
+        assert!(!from_device(
+            "novation-launchpad-pro",
+            "novation-launchpad-pro"
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_catalog_puts_the_class_layers_first_and_keeps_every_grid_action() {
+        let lp = launchpad();
+        let items = catalog(Some(&lp));
+        let classes = curado_midi::class::bundled();
+        for (item, class) in items.iter().zip(&classes.catalog) {
+            assert_eq!(item.id, class.id);
+            assert_eq!(item.arguments.len(), class.arguments.len());
+        }
+        let ids: BTreeSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids.len(), items.len(), "one item per id");
+        for id in lp.catalog() {
+            assert!(ids.contains(id.as_str()), "{id}");
+        }
+        let fader = items.iter().find(|i| i.id == "mixer.volume").unwrap();
+        assert_eq!(fader.kind, nu9ve_surface::Kind::Continuous);
+        let roll = items.iter().find(|i| i.id == "loop.roll").unwrap();
+        assert!(roll.momentary, "a held pad still ends on release");
     }
 
     fn lit(lights: &BTreeMap<String, Light>, id: &str) -> Light {

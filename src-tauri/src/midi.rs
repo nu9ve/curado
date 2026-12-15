@@ -4,16 +4,17 @@
 use crate::{grid, session, AppState};
 use crossbeam_queue::ArrayQueue;
 use curado_audio::Action;
+use curado_midi::class::{self, ClassBinding};
 use curado_midi::detect::{Detected, Explorer, Seen, Want};
 use curado_midi::grid::is_grid_port;
 use curado_midi::input::{combine_cc14, normalize, Gate, Mode};
 use curado_midi::message::{Key, Kind, Message};
 use curado_midi::preset::{self, Named, Preset, PresetAction};
-use curado_midi::{default_tolerance, Pickups};
+use curado_midi::{default_tolerance, DeviceClass, Discovery, Pickups};
 use midir::{Ignore, MidiInput, MidiInputConnection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{
     atomic::{
         AtomicU64,
@@ -302,6 +303,29 @@ impl Binding {
             &self.action.kind
         }
     }
+    /// A control the class layers drive on the chosen port (direct mode, ADR-054). Never saved.
+    fn from_class(device: &str, c: &ClassBinding) -> Self {
+        Binding {
+            device: device.into(),
+            status: c.key.kind.status(),
+            channel: c.key.channel,
+            number: c.key.number,
+            action: Action {
+                slot: c.action.slot,
+                kind: c.action.kind.clone(),
+                value: c.action.value,
+            },
+            lsb: c.lsb,
+            mode: c.mode,
+            invert: false,
+            scale: None,
+            deadband: c.deadband,
+            range: None,
+            label: Some(c.label.clone()),
+            preset: None,
+            unavailable: None,
+        }
+    }
     fn learned(device: &str, d: &Detected, action: Action) -> Self {
         let scale = match d.mode {
             Mode::Relative { .. } => Some(match action.kind.as_str() {
@@ -394,6 +418,11 @@ pub struct MidiStatus {
     pub dropped: u64,
     pub tempo_pickup: [bool; 2],
     pub grid: grid::GridStatus,
+    /// The class the chosen port is mapped by when nothing of the person's covers a control, and
+    /// how many controls that gives it here (direct mode, controller-map §7, ADR-054). `None` with a
+    /// preset, or while the nu9ve agent maps classes for curado.
+    pub class: Option<DeviceClass>,
+    pub class_mapped: usize,
 }
 impl MidiStatus {
     fn add_defaults(&mut self, device: &str, preset: &Preset) -> bool {
@@ -462,7 +491,21 @@ pub struct Midi {
     bend_until: [Option<u64>; 2],
     next_scan: u64,
     init: Vec<PresetInit>,
+    /// Direct mode of the class layers (ADR-054): what they drive on the chosen port while the
+    /// agent does not serve curado, and what a port no profile names has sent so far.
+    class_bindings: Vec<Binding>,
+    discovery: Discovery,
+    discovering: bool,
+    discovery_changes: u64,
+    class_signature: Option<(Option<String>, u64, u64, bool)>,
+    /// A stand-in address for each device control the agent routes by class, so an endless
+    /// knob keeps its own position.
+    agent_controls: HashMap<String, (u8, u8)>,
 }
+
+/// The stand-in addresses of agent controls start above the 16 MIDI channels.
+const AGENT_CHANNELS: u8 = 16;
+const MAX_AGENT_CONTROLS: usize = 128 * 64;
 
 #[derive(Clone, Copy, PartialEq)]
 struct TempoContext {
@@ -595,6 +638,22 @@ fn ddj_sb_tempo_range_slot(state: &MidiStatus, key: Key) -> Option<usize> {
 }
 
 /// Which kind of control learning should prefer for an action.
+/// The controls the person's bindings read on a port, an LSB half included.
+fn saved_keys(bindings: &[Binding], port: &str) -> BTreeSet<Key> {
+    bindings
+        .iter()
+        .filter(|b| b.device == port)
+        .flat_map(|b| {
+            let lsb = b.lsb.map(|lsb| Key {
+                kind: Kind::Cc,
+                channel: b.channel,
+                number: lsb,
+            });
+            b.key().into_iter().chain(lsb)
+        })
+        .collect()
+}
+
 fn wanted(kind: &str) -> Want {
     if continuous(kind, 0., None).is_some() || matches!(kind, "jog" | "listMove") {
         Want::Continuous
@@ -630,6 +689,12 @@ impl Midi {
             bend_until: [None; 2],
             next_scan: 0,
             init: Vec::new(),
+            class_bindings: Vec::new(),
+            discovery: Discovery::new(),
+            discovering: false,
+            discovery_changes: 0,
+            class_signature: None,
+            agent_controls: HashMap::new(),
         }
     }
     fn now(&self) -> u64 {
@@ -664,6 +729,7 @@ impl Midi {
         self.tempo_pickups.clear();
         self.gates.clear();
         self.touched = [false; 2];
+        self.forget_class();
         let mut state = self.state.lock().unwrap();
         state.connected = None;
         state.preset = None;
@@ -711,6 +777,9 @@ impl Midi {
         );
         state.connected = Some(name.clone());
         state.error = None;
+        // A port neither a preset nor a profile names is learned as it is touched (§7.1).
+        self.discovering = preset::for_port(&name).is_none()
+            && !class::profiles().iter().any(|p| p.matches(&name));
         if let Some(found) = preset::for_port(&name) {
             state.preset = Some(PresetInfo::from(&found));
             if state.add_defaults(&name, &found) {
@@ -786,6 +855,7 @@ impl Midi {
         state.dropped = self.dropped.load(Relaxed);
         let baseline = self.explorer.baseline_left_ms(now);
         state.baseline_left_ms = baseline;
+        self.refresh_class(&mut state);
         for _ in 0..64 {
             let Some(raw) = self.queue.pop() else {
                 break;
@@ -795,6 +865,10 @@ impl Midi {
             };
             state.last_message = Some(format!("{} · {}", message.key.label(), message.value));
             self.explorer.feed(now, message);
+            if self.discovering && self.discovery.feed(message) {
+                self.discovery_changes += 1;
+                self.refresh_class(&mut state);
+            }
             // While learning or listening for noise, the controller drives nothing.
             if state.learning.is_some() || baseline.is_some() {
                 continue;
@@ -838,6 +912,15 @@ impl Midi {
                 .collect()
         };
         self.grid.set_provided(provided, app);
+        let claimed = {
+            let state = self.state.lock().unwrap();
+            state
+                .connected
+                .as_ref()
+                .filter(|_| self.grid.agent_serves())
+                .and_then(|port| class::claimed(port, &saved_keys(&state.bindings, port)))
+        };
+        self.grid.set_claimed(claimed);
         let handle = self.app.clone();
         let local = move |slot: usize, kind: &'static str, value: f64| {
             if let Some(app) = &handle {
@@ -854,6 +937,14 @@ impl Midi {
                         state.suite(command);
                     }
                 });
+            }
+        }
+        if !self.grid.class_actions.is_empty() {
+            let actions: Vec<grid::ClassAction> = self.grid.class_actions.drain(..).collect();
+            let shared = self.state.clone();
+            let mut state = shared.lock().unwrap();
+            for action in actions {
+                self.class_action(action, now, app, &mut state);
             }
         }
         // The interface's copy, with the page's pads, at the lights' pace rather than each tick.
@@ -904,6 +995,7 @@ impl Midi {
         if connected.is_some() && !present {
             self.connection = None;
             self.init.clear();
+            self.forget_class();
             let mut state = self.state.lock().unwrap();
             state.connected = None;
             state.preset = None;
@@ -955,9 +1047,11 @@ impl Midi {
         };
         let key = message.key;
         let mut hits: Vec<(Binding, u16, u8)> = Vec::new();
+        let class_bindings = std::mem::take(&mut self.class_bindings);
         for b in state
             .bindings
             .iter()
+            .chain(class_bindings.iter())
             .filter(|b| b.device == device && b.channel == key.channel && b.unavailable.is_none())
         {
             if key.kind == Kind::Cc && b.status == 0xb0 && b.lsb == Some(key.number) {
@@ -973,6 +1067,7 @@ impl Midi {
                 hits.push((b.clone(), message.value, bits));
             }
         }
+        self.class_bindings = class_bindings;
         if hits.is_empty() {
             if let Some(slot) = ddj_sb_tempo_range_slot(state, key) {
                 if self.toggle_press(key, message.pressed()) {
@@ -1005,6 +1100,109 @@ impl Midi {
                     }
                 }
                 Mode::Auto => {}
+            }
+        }
+    }
+
+    fn forget_class(&mut self) {
+        self.class_bindings.clear();
+        self.discovery.clear();
+        self.discovering = false;
+        self.discovery_changes = 0;
+        self.class_signature = None;
+    }
+
+    /// Direct mode (ADR-054): the class layers for the chosen port, when the agent does not serve
+    /// curado. Resolved again only when the port, the person's bindings, what a port without a
+    /// profile has taught or the agent's presence changed.
+    fn refresh_class(&mut self, state: &mut MidiStatus) {
+        let agent = self.grid.agent_serves();
+        let signature = (
+            state.connected.clone(),
+            state.bindings_version,
+            self.discovery_changes,
+            agent,
+        );
+        if self.class_signature.as_ref() == Some(&signature) {
+            return;
+        }
+        self.class_signature = Some(signature);
+        self.class_bindings.clear();
+        state.class = None;
+        state.class_mapped = 0;
+        let Some(port) = state.connected.clone().filter(|_| !agent) else {
+            return;
+        };
+        let discovered = self.discovering.then(|| self.discovery.profile());
+        let taken = saved_keys(&state.bindings, &port);
+        if let Some((class, bindings)) = class::direct(&port, &taken, discovered.as_ref()) {
+            state.class = Some(class);
+            state.class_mapped = bindings.len();
+            self.class_bindings = bindings
+                .iter()
+                .map(|b| Binding::from_class(&port, b))
+                .collect();
+        }
+    }
+
+    /// An action the agent routed by class from another device: a press, a value or a step.
+    fn class_action(
+        &mut self,
+        a: grid::ClassAction,
+        now: u64,
+        app: &AppState,
+        state: &mut MidiStatus,
+    ) {
+        let Ok(action) = class::action(&a.action, a.argument.as_ref()) else {
+            return;
+        };
+        if self.agent_controls.len() >= MAX_AGENT_CONTROLS {
+            self.agent_controls.clear();
+        }
+        let next = self.agent_controls.len();
+        let (channel, number) = *self
+            .agent_controls
+            .entry(format!("{}\u{0}{}", a.device, a.control))
+            .or_insert((AGENT_CHANNELS + (next / 128) as u8, (next % 128) as u8));
+        let b = Binding {
+            device: a.device,
+            status: 0xb0,
+            channel,
+            number,
+            action: Action {
+                slot: action.slot,
+                kind: action.kind,
+                value: action.value,
+            },
+            lsb: None,
+            mode: Mode::Absolute,
+            invert: false,
+            scale: None,
+            // The agent already reads the control; its values all count.
+            deadband: Some(0.),
+            range: None,
+            label: None,
+            preset: None,
+            unavailable: None,
+        };
+        if let Some(delta) = a.delta {
+            let delta = delta.clamp(-64, 64) as i32;
+            if delta != 0 {
+                self.relative(&b, delta, now, app, state);
+            }
+        } else if class::bundled().is_continuous(&a.action) {
+            if let Some(x) = a.value.filter(|x| x.is_finite()) {
+                let raw = (x.clamp(0., 1.) * 16383.).round() as u16;
+                self.absolute(&b, raw, 14, now, app, state);
+            }
+        } else {
+            match a.value {
+                Some(v) => self.button(&b, v > 0., app, state),
+                // A trigger the agent sends without a value is a tap.
+                None => {
+                    self.button(&b, true, app, state);
+                    self.button(&b, false, app, state);
+                }
             }
         }
     }
@@ -1217,6 +1415,111 @@ impl Midi {
 mod tests {
     use super::*;
     use curado_audio::{engine, Control};
+
+    #[test]
+    fn without_the_agent_a_class_device_is_read_by_class_and_what_the_person_bound_wins() {
+        let mut midi = Midi::new(vec![], None, false);
+        let port = "nanoKONTROL2 SLIDER/KNOB";
+        let shared = midi.state.clone();
+        let mut state = shared.lock().unwrap();
+        state.connected = Some(port.into());
+        midi.refresh_class(&mut state);
+        assert_eq!(state.class, Some(DeviceClass::Mixer));
+        assert_eq!(state.class_mapped, midi.class_bindings.len());
+        let profile = class::profiles().iter().find(|p| p.matches(port)).unwrap();
+        let fader = profile.control_by_role("fader-1").unwrap().key();
+        let on_fader = |midi: &Midi| {
+            midi.class_bindings
+                .iter()
+                .find(|b| b.key() == Some(fader))
+                .map(|b| (b.action.slot, b.action.kind.clone()))
+        };
+        assert_eq!(on_fader(&midi), Some((0, "gain".to_string())));
+        // Learning the fader for something else takes it from the class layers.
+        state.bindings.push(Binding::learned(
+            port,
+            &Detected {
+                key: fader,
+                lsb: None,
+                mode: Mode::Absolute,
+                bits: 7,
+                min: 0,
+                max: 127,
+                count: 3,
+                mirrors: Vec::new(),
+            },
+            Action {
+                slot: 1,
+                kind: "filter".into(),
+                value: 0.,
+            },
+        ));
+        state.changed_bindings();
+        midi.refresh_class(&mut state);
+        assert_eq!(on_fader(&midi), None);
+        // A DJ controller with its preset is never read by class.
+        state.connected = Some("PIONEER DDJ-SB".into());
+        midi.refresh_class(&mut state);
+        assert!(midi.class_bindings.is_empty() && state.class.is_none());
+    }
+
+    #[test]
+    fn a_port_no_profile_names_is_mapped_as_it_is_touched() {
+        let mut midi = Midi::new(vec![], None, false);
+        let shared = midi.state.clone();
+        let mut state = shared.lock().unwrap();
+        state.connected = Some("Some Box".into());
+        midi.discovering = true;
+        midi.refresh_class(&mut state);
+        assert!(midi.class_bindings.is_empty(), "nothing touched yet");
+        for bytes in [[0xB0, 7, 0], [0xB0, 7, 40], [0xB0, 7, 90]] {
+            if midi.discovery.feed(Message::parse(&bytes).unwrap()) {
+                midi.discovery_changes += 1;
+            }
+        }
+        midi.refresh_class(&mut state);
+        assert_eq!(state.class, Some(DeviceClass::Generic));
+        assert_eq!(midi.class_bindings.len(), 1);
+        assert_eq!(midi.class_bindings[0].action.kind, "crossfader");
+        assert_eq!(midi.class_bindings[0].mode, Mode::Absolute);
+    }
+
+    #[test]
+    fn saved_keys_include_the_low_half_of_a_14_bit_control() {
+        let b = Binding {
+            lsb: Some(0x33),
+            ..Binding::learned(
+                "x",
+                &Detected {
+                    key: Key {
+                        kind: Kind::Cc,
+                        channel: 2,
+                        number: 0x13,
+                    },
+                    lsb: Some(0x33),
+                    mode: Mode::Absolute,
+                    bits: 14,
+                    min: 0,
+                    max: 16383,
+                    count: 3,
+                    mirrors: Vec::new(),
+                },
+                Action {
+                    slot: 0,
+                    kind: "gain".into(),
+                    value: 0.,
+                },
+            )
+        };
+        let keys = saved_keys(&[b], "x");
+        assert_eq!(keys.len(), 2);
+        assert!(keys.contains(&Key {
+            kind: Kind::Cc,
+            channel: 2,
+            number: 0x33
+        }));
+        assert!(saved_keys(&[], "x").is_empty());
+    }
 
     #[test]
     fn a_grid_is_never_the_chosen_input_and_an_old_choice_of_it_is_forgotten() {

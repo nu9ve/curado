@@ -1,5 +1,19 @@
 # curado status
 
+## Three sessions integrated: ADR-054, 055 and 056 together · 2026-12-15
+
+Classes (ADR-054) were applied on top of saved bindings in ids (ADR-055) and
+suite page actions (ADR-056). Resolved together: class bindings carry
+`unavailable: None` and go through the same filter as stored ones; the
+agent's catalog lists the class layers, then the grid's actions, then the
+suite page's two; the map carries the class layers only when curado is linked
+for its grid, while a link only for the suite page still writes its map off
+(`enabled: false`). Full gate green on the combined tree; installed once.
+
+**Not verified.** The hidden start and the window on Ready/Reopen with the
+app running; the migration of the real library's bindings on first start
+(backup in `midi-before-commands`); classes with real devices and the agent.
+
 ## Saved and learned MIDI bindings in command ids · 2026-12-15
 
 The migration ADR-046 left pending (ADR-055). The `midi` setting now stores
@@ -48,6 +62,39 @@ refused (queue error) by design.
 `{"control":"pad-8-8","action":"suite.app.action","argument":{"app":"curado","action":"playlist.shuffle","argument":"<playlist>"}}`
 to `suitePage` in `suite.json`, quit curado and press it: curado should start
 hidden and play. Then check that a normal start still shows the window.
+
+## Controllers by class (map §7) · 2026-12-15
+
+ADR-054. The maintainer chose the agent on macOS with curado's own MIDI as the
+fallback. `crates/midi/classes.json` holds curado's entries for `dj` (off),
+`mixer`, `keys`, `grid` and `generic` and the catalog the default logic walks;
+`curado_midi::class` reads them, turns a text or object argument into an
+engine action and resolves the chosen port in direct mode. `curado.json` now
+carries `classes`; the Launchpad's free controls and the controls the person
+bound on the chosen port are `surface.none` there. The agent catalog puts the
+class catalog first. `grid.rs` hands actions from other devices to `midi.rs`,
+which reads values, steps and presses with its own paths. Without the agent,
+`midi.rs` keeps class bindings (never saved) under the person's, with
+`Discovery` for an unnamed port. Settings → MIDI names the class. The core's
+`class-vectors-v1.json` and `controller-map-example-v1.json` were added to the
+pin at the same commit (`3f04861`).
+
+**Verified.** Unit tests in `crates/midi` (`class.rs`, 8; `tests/class_vectors.rs`,
+2: the core's vectors and every class profile against curado's classes;
+`grid.rs`: the Launchpad's page alone through `resolve`) and `src-tauri`
+(direct mode with a learned control winning, discovery, saved keys with an
+LSB, the agent catalog, the grid's device id). Full gate below.
+
+**Not verified.** No nanoKONTROL2, APC mini or MPK mini was connected; the
+three profiles are from manuals (`verified: false`). The agent routing class
+actions to curado (needs agent 0.7.1+) and the Launchpad's pads with
+continuous ids read as taps were not tried on the device. Not built or run on
+Windows.
+
+**Next.** Plug any of the three devices with the agent running and check the
+mixer, pads and faders; then without the agent. For the core: §7.4 should
+expand a continuous action's `arguments` like a trigger's, so a fader can get
+a deck's volume by default.
 
 ## Orange, left-1 of the suite page; core `3f04861` · 2026-12-14
 

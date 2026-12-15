@@ -16,6 +16,17 @@ agent opens it in the background without showing its window, and it starts
 playing; open the window from the tray or the Dock. The playlist is named by
 its title in the suite page's configuration, and it plays in Player mode.
 
+## 2026-12-15 · Any controller does something
+
+A controller curado has no preset for now works as soon as you choose it: a
+fader bank like the nanoKONTROL2 mixes both decks, a keyboard like the MPK mini
+plays the samples from its pads, a pad grid like the APC mini plays, cues and
+loads from its pads with its faders on the mixer, and an unknown device gets
+crossfader, headphones and play buttons as you touch its controls. Whatever
+you learn on top wins. On a Mac with the nu9ve agent, the agent opens these
+devices for curado; without it, curado does it itself. The DDJ-SB and the
+Launchpad keep their own layouts.
+
 ## 2026-12-14 · Orange on the suite page
 
 curado now shows in orange on the nu9ve agent's suite page, first in the left

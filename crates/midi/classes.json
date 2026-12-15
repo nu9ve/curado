@@ -1,0 +1,108 @@
+{
+  "notes": [
+    "curado's layers 2 and 3 of nu9ve-controller-map-v1 §7 (ADR-054): its entry for each class of device, by role, and the catalog the default logic walks, in this order.",
+    "A text argument is curado's short form: `a`/`b` (deck), `a`/`b`/`master` (beat FX unit) or `1`–`8` (sample), then `/<value>` where the command takes one; a command without a target takes the value alone. An object argument is the same as a preset's.",
+    "dj is off: a DJ controller is read by curado's own MIDI with its preset or what the person learns, never by class."
+  ],
+  "catalog": [
+    {"id": "mixer.crossfader"},
+    {"id": "headphones.mix"},
+    {"id": "sampler.level"},
+    {"id": "headphones.level"},
+    {"id": "mixer.master"},
+    {"id": "mixer.volume"},
+    {"id": "mixer.eq_high"},
+    {"id": "mixer.eq_mid"},
+    {"id": "mixer.eq_low"},
+    {"id": "fx.color"},
+    {"id": "deck.speed"},
+    {"id": "deck.play_pause", "arguments": ["a", "b"]},
+    {"id": "deck.sync", "arguments": ["a/1", "b/1"]},
+    {"id": "library.load", "arguments": ["a", "b"]},
+    {"id": "headphones.cue", "arguments": ["a/1", "b/1"]},
+    {"id": "deck.hot_cue", "arguments": ["a/0", "a/1", "a/2", "a/3", "b/0", "b/1", "b/2", "b/3"]},
+    {"id": "sampler.trigger", "arguments": ["1", "2", "3", "4", "5", "6", "7", "8"]},
+    {"id": "loop.auto", "arguments": ["a", "b"]},
+    {"id": "mix.play_pause"},
+    {"id": "library.move", "arguments": ["-1", "1"]},
+    {"id": "deck.key_lock", "arguments": ["a/1", "b/1"]},
+    {"id": "fx.beat_on", "arguments": ["a/1", "b/1"]},
+    {"id": "deck.beat_jump", "arguments": ["a/-4", "a/4", "b/-4", "b/4"]}
+  ],
+  "classes": [
+    {"class": "dj", "auto": false},
+    {
+      "class": "mixer",
+      "mappings": [
+        {"role": "knob-1", "action": "mixer.eq_high", "argument": {"deck": "a"}},
+        {"role": "knob-2", "action": "mixer.eq_mid", "argument": {"deck": "a"}},
+        {"role": "knob-3", "action": "mixer.eq_low", "argument": {"deck": "a"}},
+        {"role": "knob-4", "action": "fx.color", "argument": {"deck": "a"}},
+        {"role": "knob-5", "action": "mixer.eq_high", "argument": {"deck": "b"}},
+        {"role": "knob-6", "action": "mixer.eq_mid", "argument": {"deck": "b"}},
+        {"role": "knob-7", "action": "mixer.eq_low", "argument": {"deck": "b"}},
+        {"role": "knob-8", "action": "fx.color", "argument": {"deck": "b"}},
+        {"role": "fader-1", "action": "mixer.volume", "argument": {"deck": "a"}},
+        {"role": "fader-2", "action": "mixer.volume", "argument": {"deck": "b"}},
+        {"role": "fader-3", "action": "mixer.crossfader"},
+        {"role": "fader-4", "action": "headphones.mix"},
+        {"role": "fader-5", "action": "deck.speed", "argument": {"deck": "a"}},
+        {"role": "fader-6", "action": "deck.speed", "argument": {"deck": "b"}},
+        {"role": "fader-7", "action": "sampler.level"},
+        {"role": "fader-8", "action": "mixer.master"},
+        {"role": "mute-1", "action": "deck.play_pause", "argument": {"deck": "a"}},
+        {"role": "mute-2", "action": "deck.play_pause", "argument": {"deck": "b"}},
+        {"role": "solo-1", "action": "headphones.cue", "argument": {"deck": "a", "value": 1}},
+        {"role": "solo-2", "action": "headphones.cue", "argument": {"deck": "b", "value": 1}},
+        {"role": "arm-1", "action": "deck.sync", "argument": {"deck": "a", "value": 1}},
+        {"role": "arm-2", "action": "deck.sync", "argument": {"deck": "b", "value": 1}},
+        {"role": "play", "action": "mix.play_pause"},
+        {"role": "stop", "action": "mix.pause"},
+        {"role": "rewind", "action": "library.move", "argument": {"value": -1}},
+        {"role": "forward", "action": "library.move", "argument": {"value": 1}},
+        {"role": "previous", "action": "library.load", "argument": {"deck": "a"}},
+        {"role": "next", "action": "library.load", "argument": {"deck": "b"}},
+        {"role": "record", "action": "surface.none"}
+      ]
+    },
+    {
+      "class": "keys",
+      "mappings": [
+        {"role": "pad-1", "action": "sampler.trigger", "argument": {"sample": 1}},
+        {"role": "pad-2", "action": "sampler.trigger", "argument": {"sample": 2}},
+        {"role": "pad-3", "action": "sampler.trigger", "argument": {"sample": 3}},
+        {"role": "pad-4", "action": "sampler.trigger", "argument": {"sample": 4}},
+        {"role": "pad-5", "action": "sampler.trigger", "argument": {"sample": 5}},
+        {"role": "pad-6", "action": "sampler.trigger", "argument": {"sample": 6}},
+        {"role": "pad-7", "action": "sampler.trigger", "argument": {"sample": 7}},
+        {"role": "pad-8", "action": "sampler.trigger", "argument": {"sample": 8}},
+        {"role": "knob-1", "action": "mixer.volume", "argument": {"deck": "a"}},
+        {"role": "knob-2", "action": "mixer.volume", "argument": {"deck": "b"}},
+        {"role": "knob-3", "action": "mixer.crossfader"},
+        {"role": "knob-4", "action": "headphones.mix"},
+        {"role": "knob-5", "action": "fx.color", "argument": {"deck": "a"}},
+        {"role": "knob-6", "action": "fx.color", "argument": {"deck": "b"}},
+        {"role": "knob-7", "action": "mixer.eq_low", "argument": {"deck": "a"}},
+        {"role": "knob-8", "action": "mixer.eq_low", "argument": {"deck": "b"}},
+        {"role": "mod-wheel", "action": "sampler.level"},
+        {"role": "pitch-bend", "action": "surface.none"},
+        {"role": "sustain", "action": "mix.play_pause"}
+      ]
+    },
+    {
+      "class": "grid",
+      "mappings": [
+        {"role": "fader-1", "action": "mixer.volume", "argument": {"deck": "a"}},
+        {"role": "fader-2", "action": "mixer.eq_high", "argument": {"deck": "a"}},
+        {"role": "fader-3", "action": "mixer.eq_mid", "argument": {"deck": "a"}},
+        {"role": "fader-4", "action": "mixer.eq_low", "argument": {"deck": "a"}},
+        {"role": "fader-5", "action": "mixer.volume", "argument": {"deck": "b"}},
+        {"role": "fader-6", "action": "mixer.eq_high", "argument": {"deck": "b"}},
+        {"role": "fader-7", "action": "mixer.eq_mid", "argument": {"deck": "b"}},
+        {"role": "fader-8", "action": "mixer.eq_low", "argument": {"deck": "b"}},
+        {"role": "fader-9", "action": "mixer.crossfader"}
+      ]
+    },
+    {"class": "generic"}
+  ]
+}

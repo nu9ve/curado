@@ -325,6 +325,9 @@ export interface MidiState {
   dropped: number;
   tempoPickup?: [boolean, boolean];
   grid?: GridStatus;
+  /** The class the chosen port is mapped by, without the agent (ADR-054). */
+  class?: 'grid' | 'dj' | 'keys' | 'mixer' | 'generic' | null;
+  classMapped?: number;
 }
 /** No controller: the state before the engine reports one. */
 export const EMPTY_MIDI: MidiState = {

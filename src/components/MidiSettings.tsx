@@ -20,6 +20,22 @@ import {
 } from '../lib/midi';
 import type { Action, MidiBinding, MidiPort, MidiSeen } from '../lib/types';
 
+/** Controller-map §7 classes, as Settings → MIDI names them. */
+const CLASS_ES = {
+  grid: 'rejilla de pads',
+  dj: 'controlador DJ',
+  keys: 'teclado',
+  mixer: 'mezclador de faders',
+  generic: 'aparato genérico',
+} as const;
+const CLASS_EN = {
+  grid: 'a pad grid',
+  dj: 'a DJ controller',
+  keys: 'a keyboard',
+  mixer: 'a fader bank',
+  generic: 'a generic device',
+} as const;
+
 /**
  * Connect, recognise, explore and learn a MIDI controller. The flow is in docs/MIDI.md: a known
  * controller maps itself; an unknown one is explored (noise first, then one control at a time)
@@ -197,6 +213,14 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
       )}
       <GridBox onError={onError} />
 
+      {connected && !midi.preset && midi.class && (
+        <p className="small-print">
+          {tr(
+            `Sin preset, curado lo lee como ${CLASS_ES[midi.class]}: ${midi.classMapped ?? 0} controles hacen algo por omisión. Lo que aprendas encima gana.`,
+            `Without a preset, curado reads it as ${CLASS_EN[midi.class]}: ${midi.classMapped ?? 0} controls do something by default. What you learn on top wins.`,
+          )}
+        </p>
+      )}
       {connected && !midi.preset && !port?.preset && (
         <p className="small-print">
           {tr(
