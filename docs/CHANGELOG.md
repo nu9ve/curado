@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-15 · MIDI mappings saved by command
+
+Your saved and learned MIDI mappings are now stored by command name, the same
+way the DDJ-SB preset is. curado converts them the next time it starts, after
+keeping a copy of how they were. Nothing is lost: a mapping curado cannot
+convert stays in the list as unavailable, with the reason, and learning that
+control again replaces it.
+
 ## 2026-12-15 · Playlists from the suite page
 
 The nu9ve agent's suite page can now play one of your playlists in curado, in

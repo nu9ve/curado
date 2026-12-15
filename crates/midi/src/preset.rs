@@ -5,7 +5,7 @@
 //! the catalog in `src/lib/commands.ts` is built from.
 
 use nu9ve_midi::profile::{Control, Profile, PIONEER_DDJ_SB_V1};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// An action as the engine and the bindings take it.
@@ -29,22 +29,48 @@ pub struct Mapping {
     pub range: Option<f64>,
 }
 
-/// A command and its argument, as the file writes them.
-#[derive(Deserialize)]
+/// A command and its argument, as a preset's `init` and a stored binding write them.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Named {
-    action: String,
+pub struct Named {
+    pub action: String,
     #[serde(default)]
-    argument: Argument,
+    pub argument: Argument,
 }
 
-#[derive(Clone, Default, Deserialize)]
+/// A command's input as the catalog's `input_schema` describes it (ADR-046).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Argument {
-    pub(crate) deck: Option<String>,
-    pub(crate) unit: Option<String>,
-    sample: Option<usize>,
-    pub(crate) value: Option<f64>,
+pub struct Argument {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deck: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<f64>,
+}
+
+/// Why a stored binding cannot act (ADR-055). It is kept with what it was, never dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unavailable {
+    /// The old action's kind is in no row of `commands.json`.
+    UnknownKind,
+    /// The old action's slot is no deck, unit or sample its command takes.
+    NoSuchTarget,
+    /// The old action carries a value its command does not take, so dropping it could change
+    /// what the control does.
+    ValueNotTaken,
+    /// The old action's value is not a finite number.
+    ValueNotFinite,
+    /// No command has this id.
+    UnknownCommand,
+    /// The argument does not fit the command.
+    ArgumentDoesNotFit,
+    /// The stored mapping has no action curado can read.
+    Unreadable,
 }
 
 #[derive(Deserialize)]
@@ -127,6 +153,17 @@ pub(crate) fn resolve(
     action: &str,
     argument: &Argument,
 ) -> Result<PresetAction, String> {
+    resolve_as(commands, action, argument, false)
+}
+
+/// As [`resolve`]; a stored binding (`stored`) may also give a continuous command its value,
+/// which a button learned on that command sends as it is (ADR-055).
+fn resolve_as(
+    commands: &BTreeMap<String, Command>,
+    action: &str,
+    argument: &Argument,
+    stored: bool,
+) -> Result<PresetAction, String> {
     let command = commands
         .get(action)
         .ok_or_else(|| format!("unknown command {action}"))?;
@@ -155,6 +192,7 @@ pub(crate) fn resolve(
     let value = match (argument.value, command.continuous, command.value) {
         (None, true, _) | (None, false, false) => 0.,
         (Some(v), false, true) if v.is_finite() => v,
+        (Some(v), true, _) if stored && v.is_finite() => v,
         _ => return Err(wrong()),
     };
     Ok(PresetAction {
@@ -162,6 +200,58 @@ pub(crate) fn resolve(
         kind: command.kind.clone(),
         value,
     })
+}
+
+/// The command a stored `{slot, kind, value}` binding is, or why none is (ADR-055).
+///
+/// The conversion is exact: [`binding_action`] gives back the same action, except that an
+/// action without a target goes on slot 0, whose slot the engine ignores (ADR-045). A value
+/// that a command without one would drop makes the binding unavailable rather than changed.
+/// A continuous command keeps its value: a button learned on it sends that value.
+pub fn binding_command(action: &PresetAction) -> Result<Named, Unavailable> {
+    let commands = commands().map_err(|_| Unavailable::UnknownKind)?;
+    let command = commands
+        .values()
+        .find(|c| c.kind == action.kind)
+        .ok_or(Unavailable::UnknownKind)?;
+    if !action.value.is_finite() {
+        return Err(Unavailable::ValueNotFinite);
+    }
+    let name = |names: &[&str]| {
+        names
+            .get(action.slot)
+            .map(|n| n.to_string())
+            .ok_or(Unavailable::NoSuchTarget)
+    };
+    let mut argument = Argument::default();
+    match command.target {
+        Target::Deck => argument.deck = Some(name(&["a", "b"])?),
+        Target::Unit => argument.unit = Some(name(&["a", "b", "master"])?),
+        Target::Sample => match action.slot {
+            n if (2..=SAMPLES + 1).contains(&n) => argument.sample = Some(n - 1),
+            _ => return Err(Unavailable::NoSuchTarget),
+        },
+        Target::None => {}
+    }
+    if command.value || command.continuous {
+        argument.value = Some(action.value);
+    } else if action.value != 0. {
+        return Err(Unavailable::ValueNotTaken);
+    }
+    Ok(Named {
+        action: command.id.clone(),
+        argument,
+    })
+}
+
+/// The engine action a stored binding's command and argument send.
+pub fn binding_action(named: &Named) -> Result<PresetAction, Unavailable> {
+    let commands = commands().map_err(|_| Unavailable::UnknownCommand)?;
+    if !commands.contains_key(&named.action) {
+        return Err(Unavailable::UnknownCommand);
+    }
+    resolve_as(&commands, &named.action, &named.argument, true)
+        .map_err(|_| Unavailable::ArgumentDoesNotFit)
 }
 
 #[derive(Clone, Debug)]
@@ -374,5 +464,78 @@ mod tests {
         assert_eq!(mapping.range, Some(0.08));
         assert!(Preset::from_json(profile, &file("[0.9, 1.2]")).is_err());
         assert!(Preset::from_json(profile, &file("[1.1, 0.9]")).is_err());
+    }
+
+    #[test]
+    fn a_stored_action_becomes_its_command_and_back_unchanged() {
+        let table = commands().unwrap();
+        let mut checked = 0;
+        for command in table.values() {
+            for slot in 0..12 {
+                for value in [0., 1., -2.5, 0.75] {
+                    let before = action(slot, &command.kind, value);
+                    let Ok(named) = binding_command(&before) else {
+                        continue;
+                    };
+                    let after = binding_action(&named).unwrap();
+                    let slot = if command.target == Target::None {
+                        0
+                    } else {
+                        slot
+                    };
+                    assert_eq!(after, action(slot, &command.kind, value), "{named:?}");
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 300, "{checked}");
+    }
+
+    #[test]
+    fn what_no_command_fits_says_why() {
+        let unavailable = |slot, kind: &str, value| binding_command(&action(slot, kind, value));
+        assert_eq!(unavailable(0, "warp", 0.), Err(Unavailable::UnknownKind));
+        assert_eq!(unavailable(2, "toggle", 0.), Err(Unavailable::NoSuchTarget));
+        assert_eq!(
+            unavailable(3, "beatFxOn", 1.),
+            Err(Unavailable::NoSuchTarget)
+        );
+        assert_eq!(
+            unavailable(1, "trigger", 0.),
+            Err(Unavailable::NoSuchTarget)
+        );
+        assert_eq!(
+            unavailable(10, "trigger", 0.),
+            Err(Unavailable::NoSuchTarget)
+        );
+        assert_eq!(
+            unavailable(0, "toggle", 1.),
+            Err(Unavailable::ValueNotTaken)
+        );
+        assert_eq!(
+            unavailable(0, "cue", f64::NAN),
+            Err(Unavailable::ValueNotFinite)
+        );
+        let named = |action: &str, argument: &str| Named {
+            action: action.into(),
+            argument: serde_json::from_str(argument).unwrap(),
+        };
+        assert_eq!(
+            binding_action(&named("deck.nope", "{}")),
+            Err(Unavailable::UnknownCommand)
+        );
+        assert_eq!(
+            binding_action(&named("deck.play_pause", r#"{"deck":"c"}"#)),
+            Err(Unavailable::ArgumentDoesNotFit)
+        );
+        // A stored continuous command keeps its value, or takes 0 as a preset's does.
+        assert_eq!(
+            binding_action(&named("deck.speed", r#"{"deck":"b","value":1}"#)),
+            Ok(action(1, "rate", 1.))
+        );
+        assert_eq!(
+            binding_action(&named("deck.speed", r#"{"deck":"b"}"#)),
+            Ok(action(1, "rate", 0.))
+        );
     }
 }

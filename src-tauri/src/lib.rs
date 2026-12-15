@@ -1554,12 +1554,11 @@ async fn midi_connect(
 }
 #[tauri::command]
 fn midi_learn(
-    action: Option<Action>,
+    command: Option<curado_midi::preset::Named>,
     state: tauri::State<'_, Arc<AppState>>,
 ) -> Result<(), String> {
-    if let Some(a) = &action {
-        midi::validate_target(a)?;
-    }
+    // Learning names a command and its argument, as the stored binding will (ADR-055).
+    let action = command.map(|c| midi::learn_action(&c)).transpose()?;
     state.midi.lock().unwrap().learn(action)
 }
 #[tauri::command]
@@ -1774,7 +1773,7 @@ pub fn run() {
             std::fs::create_dir_all(&cache_dir)?;
             let db =
                 Database::open(&data_dir.join("curado.sqlite")).map_err(std::io::Error::other)?;
-            let bindings = db.setting("midi").unwrap_or_default();
+            let bindings = midi::load_bindings(&db);
             let remembered = db.setting::<String>("midi-device");
             let grid_enabled = db.setting::<bool>("midi-grid").unwrap_or(true);
             let mode = db.setting::<session::Mode>("mode").unwrap_or_default();

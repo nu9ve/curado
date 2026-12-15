@@ -8,10 +8,11 @@ use curado_midi::detect::{Detected, Explorer, Seen, Want};
 use curado_midi::grid::is_grid_port;
 use curado_midi::input::{combine_cc14, normalize, Gate, Mode};
 use curado_midi::message::{Key, Kind, Message};
-use curado_midi::preset::{self, Preset, PresetAction};
+use curado_midi::preset::{self, Named, Preset, PresetAction};
 use curado_midi::{default_tolerance, Pickups};
 use midir::{Ignore, MidiInput, MidiInputConnection};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::{
     atomic::{
@@ -23,38 +24,231 @@ use std::sync::{
 use std::time::Instant;
 use tauri::Emitter;
 
+/// A mapping from one control to one action. It is stored, and sent to the interface, as a
+/// command id with its argument (ADR-055); one read in the old `{slot, kind, value}` shape is
+/// converted, and one no command fits is kept, unavailable, with what it was.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(from = "Stored", into = "Stored")]
 pub struct Binding {
     pub device: String,
     /// 0x90 note, 0xB0 CC, 0xE0 pitch bend.
     pub status: u8,
     pub channel: u8,
     pub number: u8,
+    /// What it sends. Meaningless, and never sent, while `unavailable`.
     pub action: Action,
     /// The CC with the low 7 bits of a 14-bit control.
-    #[serde(default)]
     pub lsb: Option<u8>,
-    #[serde(default)]
     pub mode: Mode,
-    #[serde(default)]
     pub invert: bool,
     /// Relative: what one step is worth. Seconds for `jog`, rows for `listMove`, else 0–1.
-    #[serde(default)]
     pub scale: Option<f64>,
     /// Absolute: how far a lone message has to move (of 0–1) to count.
-    #[serde(default)]
     pub deadband: Option<f64>,
     /// Tempo: ± around 1.
-    #[serde(default)]
     pub range: Option<f64>,
     /// The control's name on the hardware, from a preset.
-    #[serde(default)]
     pub label: Option<String>,
     /// The preset this came from; `None` when learned.
-    #[serde(default)]
     pub preset: Option<String>,
+    /// Kept but never acted on: no command fits what it was.
+    pub unavailable: Option<Unavailability>,
 }
+
+/// A binding curado keeps without acting on it, and why (ADR-055).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Unavailability {
+    pub reason: preset::Unavailable,
+    /// The action as it was stored: the old `{slot, kind, value}`, or `{action, argument}`.
+    pub was: Value,
+}
+
+/// A binding as the `midi` setting and the interface hold it.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Stored {
+    device: String,
+    status: u8,
+    channel: u8,
+    number: u8,
+    /// A command id; in the old shape, `{slot, kind, value}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    action: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    argument: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unavailable: Option<Unavailability>,
+    #[serde(default)]
+    lsb: Option<u8>,
+    #[serde(default)]
+    mode: Mode,
+    #[serde(default)]
+    invert: bool,
+    #[serde(default)]
+    scale: Option<f64>,
+    #[serde(default)]
+    deadband: Option<f64>,
+    #[serde(default)]
+    range: Option<f64>,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    preset: Option<String>,
+}
+
+fn engine_action(action: PresetAction) -> Action {
+    Action {
+        slot: action.slot,
+        kind: action.kind,
+        value: action.value,
+    }
+}
+
+/// What a stored action sends, or why it cannot be sent.
+fn read_action(action: Option<Value>, argument: Option<Value>) -> Result<Action, Unavailability> {
+    let unavailable = |reason, was| Unavailability { reason, was };
+    match action {
+        Some(Value::String(id)) => {
+            let argument = argument.unwrap_or_else(|| Value::Object(Default::default()));
+            let was = serde_json::json!({ "action": id, "argument": argument });
+            let named = serde_json::from_value(argument)
+                .map(|argument| Named {
+                    action: id.clone(),
+                    argument,
+                })
+                .map_err(|_| unavailable(preset::Unavailable::ArgumentDoesNotFit, was.clone()))?;
+            preset::binding_action(&named)
+                .map(engine_action)
+                .map_err(|reason| unavailable(reason, was))
+        }
+        // The shape before ADR-055: converted as it is read.
+        Some(old @ Value::Object(_)) => {
+            let Ok(action) = serde_json::from_value::<Action>(old.clone()) else {
+                return Err(unavailable(preset::Unavailable::Unreadable, old));
+            };
+            preset::binding_command(&PresetAction {
+                slot: action.slot,
+                kind: action.kind,
+                value: action.value,
+            })
+            .and_then(|named| preset::binding_action(&named))
+            .map(engine_action)
+            .map_err(|reason| unavailable(reason, old))
+        }
+        other => Err(unavailable(
+            preset::Unavailable::Unreadable,
+            other.unwrap_or(Value::Null),
+        )),
+    }
+}
+
+impl From<Stored> for Binding {
+    fn from(stored: Stored) -> Self {
+        let (action, unavailable) = match stored.unavailable {
+            Some(kept) => (None, Some(kept)),
+            None => match read_action(stored.action, stored.argument) {
+                Ok(action) => (Some(action), None),
+                Err(kept) => (None, Some(kept)),
+            },
+        };
+        Binding {
+            device: stored.device,
+            status: stored.status,
+            channel: stored.channel,
+            number: stored.number,
+            action: action.unwrap_or(Action {
+                slot: 0,
+                kind: String::new(),
+                value: 0.,
+            }),
+            lsb: stored.lsb,
+            mode: stored.mode,
+            invert: stored.invert,
+            scale: stored.scale,
+            deadband: stored.deadband,
+            range: stored.range,
+            label: stored.label,
+            preset: stored.preset,
+            unavailable,
+        }
+    }
+}
+
+impl From<Binding> for Stored {
+    fn from(binding: Binding) -> Self {
+        let named = match binding.unavailable {
+            Some(kept) => Err(kept),
+            None => {
+                let was = serde_json::to_value(&binding.action).unwrap_or(Value::Null);
+                preset::binding_command(&PresetAction {
+                    slot: binding.action.slot,
+                    kind: binding.action.kind,
+                    value: binding.action.value,
+                })
+                .map_err(|reason| Unavailability { reason, was })
+            }
+        };
+        let (action, argument, unavailable) = match named {
+            Ok(named) => (
+                Some(Value::String(named.action)),
+                serde_json::to_value(named.argument).ok(),
+                None,
+            ),
+            Err(kept) => (None, None, Some(kept)),
+        };
+        Stored {
+            device: binding.device,
+            status: binding.status,
+            channel: binding.channel,
+            number: binding.number,
+            action,
+            argument,
+            unavailable,
+            lsb: binding.lsb,
+            mode: binding.mode,
+            invert: binding.invert,
+            scale: binding.scale,
+            deadband: binding.deadband,
+            range: binding.range,
+            label: binding.label,
+            preset: binding.preset,
+        }
+    }
+}
+
+/// The key that keeps the `midi` setting as it was before ADR-055 rewrote it.
+pub const BINDINGS_BEFORE_COMMANDS: &str = "midi-before-commands";
+
+/// The saved bindings, with any in the old shape converted (ADR-055). The first time an old
+/// shape is read, the setting as it was is copied to [`BINDINGS_BEFORE_COMMANDS`] and only
+/// then rewritten; an entry that does not read at all leaves the setting as it is.
+pub fn load_bindings(db: &crate::Database) -> Vec<Binding> {
+    let Some(raw) = db.setting::<Value>("midi") else {
+        return Vec::new();
+    };
+    let entries = raw.as_array().cloned().unwrap_or_default();
+    let read: Vec<_> = entries
+        .iter()
+        .map(|entry| serde_json::from_value::<Binding>(entry.clone()))
+        .collect();
+    let bindings: Vec<Binding> = read
+        .iter()
+        .filter_map(|b| b.as_ref().ok())
+        .cloned()
+        .collect();
+    let old = entries
+        .iter()
+        .any(|entry| entry.get("action").is_some_and(Value::is_object));
+    if old
+        && db.save(BINDINGS_BEFORE_COMMANDS, &raw).is_ok()
+        && read.iter().all(Result::is_ok)
+        && raw.is_array()
+    {
+        let _ = db.save("midi", &bindings);
+    }
+    bindings
+}
+
 impl Binding {
     fn key(&self) -> Option<Key> {
         Some(Key {
@@ -87,6 +281,7 @@ impl Binding {
                     range: mapping.range,
                     label: Some(control.label.clone()),
                     preset: Some(preset.profile.id.clone()),
+                    unavailable: None,
                 }
             })
             .collect()
@@ -130,6 +325,7 @@ impl Binding {
             range: None,
             label: None,
             preset: None,
+            unavailable: None,
         }
     }
 }
@@ -362,6 +558,15 @@ pub fn continuous(kind: &str, x: f64, range: Option<f64>) -> Option<f64> {
         _ => return None,
     })
 }
+/// The action a command learned from the interface sends, if a control may be learned for it.
+pub fn learn_action(command: &Named) -> Result<Action, String> {
+    let action = preset::binding_action(command)
+        .map(engine_action)
+        .map_err(|_| "Control o valor inválido".to_string())?;
+    validate_target(&action)?;
+    Ok(action)
+}
+
 /// What a control may be learned for: an engine action, or one of MIDI's own (the jog, which
 /// scratches or bends depending on touch, and the list, which belongs to the interface).
 pub fn validate_target(action: &Action) -> Result<(), String> {
@@ -383,6 +588,7 @@ fn ddj_sb_tempo_range_slot(state: &MidiStatus, key: Key) -> Option<usize> {
             state.connected.as_ref() == Some(&binding.device)
                 && binding.preset.as_deref() == Some("pioneer-ddj-sb")
                 && binding.channel == key.channel
+                && binding.unavailable.is_none()
                 && binding.action.kind == "keyLock"
         }))
     .then_some(key.channel as usize)
@@ -752,7 +958,7 @@ impl Midi {
         for b in state
             .bindings
             .iter()
-            .filter(|b| b.device == device && b.channel == key.channel)
+            .filter(|b| b.device == device && b.channel == key.channel && b.unavailable.is_none())
         {
             if key.kind == Kind::Cc && b.status == 0xb0 && b.lsb == Some(key.number) {
                 // The low half completes the value the high half started.
@@ -1365,6 +1571,159 @@ mod tests {
         assert!(custom.invert);
         assert!(state.add_defaults("DDJ-SB MIDI", &preset));
         assert_eq!(state.bindings.len(), 97);
+    }
+
+    const BEFORE: &str = include_str!("../../crates/midi/tests/stored-bindings/before.json");
+    const AFTER: &str = include_str!("../../crates/midi/tests/stored-bindings/after.json");
+
+    fn migrated() -> Vec<Value> {
+        let before: Vec<Binding> = serde_json::from_str(BEFORE).unwrap();
+        before
+            .into_iter()
+            .map(|b| serde_json::to_value(b).unwrap())
+            .collect()
+    }
+
+    /// `CURADO_WRITE_FIXTURES=1` writes `after.json` from `before.json`, to be read before it
+    /// is committed; without it the test compares.
+    #[test]
+    fn stored_bindings_migrate_to_command_ids_one_by_one() {
+        let after = migrated();
+        if std::env::var_os("CURADO_WRITE_FIXTURES").is_some() {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../crates/midi/tests/stored-bindings/after.json"
+            );
+            let text = serde_json::to_string_pretty(&after).unwrap() + "\n";
+            std::fs::write(path, text).unwrap();
+        }
+        let expected: Vec<Value> = serde_json::from_str(AFTER).unwrap();
+        let before: Vec<Value> = serde_json::from_str(BEFORE).unwrap();
+        assert_eq!(after.len(), before.len());
+        let mut unavailable = 0;
+        for (i, (old, new)) in before.iter().zip(&after).enumerate() {
+            assert_eq!(new, &expected[i], "mapping {i}");
+            // Everything but the action is as it was.
+            for field in [
+                "device", "status", "channel", "number", "lsb", "mode", "invert", "scale",
+                "deadband", "range", "label", "preset",
+            ] {
+                assert_eq!(old.get(field), new.get(field), "mapping {i}: {field}");
+            }
+            let read: Binding = serde_json::from_value(new.clone()).unwrap();
+            match &read.unavailable {
+                // An unavailable one keeps what it was, word for word.
+                Some(kept) => {
+                    assert_eq!(&kept.was, &old["action"], "mapping {i}");
+                    assert!(new.get("action").is_none());
+                    unavailable += 1;
+                }
+                // A converted one sends what the old one sent; a target-less action on slot 0,
+                // whose slot the engine ignores (ADR-045).
+                None => {
+                    let was: Action = serde_json::from_value(old["action"].clone()).unwrap();
+                    let spec = COMMANDS.iter().find(|c| c["kind"] == was.kind.as_str());
+                    let slot = match spec.map(|c| c["target"] == "none") {
+                        Some(true) => 0,
+                        _ => was.slot,
+                    };
+                    assert_eq!(
+                        (
+                            read.action.slot,
+                            read.action.kind.as_str(),
+                            read.action.value
+                        ),
+                        (slot, was.kind.as_str(), was.value),
+                        "mapping {i}"
+                    );
+                    assert!(new["action"].is_string(), "mapping {i}");
+                }
+            }
+            // Reading the new shape again changes nothing.
+            assert_eq!(&serde_json::to_value(read).unwrap(), new, "mapping {i}");
+        }
+        assert_eq!(unavailable, 5);
+    }
+
+    static COMMANDS: std::sync::LazyLock<Vec<Value>> = std::sync::LazyLock::new(|| {
+        let table: Value =
+            serde_json::from_str(include_str!("../../crates/midi/commands.json")).unwrap();
+        table["commands"].as_array().unwrap().clone()
+    });
+
+    #[test]
+    fn the_old_setting_is_copied_before_it_is_rewritten() {
+        let db = crate::Database::open(std::path::Path::new(":memory:")).unwrap();
+        let before: Value = serde_json::from_str(BEFORE).unwrap();
+        db.save("midi", &before).unwrap();
+        let bindings = load_bindings(&db);
+        assert_eq!(bindings.len(), before.as_array().unwrap().len());
+        assert_eq!(
+            db.setting::<Value>(BINDINGS_BEFORE_COMMANDS),
+            Some(before.clone())
+        );
+        let after: Value = serde_json::from_str(AFTER).unwrap();
+        assert_eq!(db.setting::<Value>("midi"), Some(after.clone()));
+        // Read again, nothing is old: the copy stays the first one.
+        db.save(BINDINGS_BEFORE_COMMANDS, &"kept").unwrap();
+        assert_eq!(load_bindings(&db).len(), bindings.len());
+        assert_eq!(
+            db.setting::<String>(BINDINGS_BEFORE_COMMANDS).as_deref(),
+            Some("kept")
+        );
+        assert_eq!(db.setting::<Value>("midi"), Some(after));
+    }
+
+    #[test]
+    fn an_entry_that_does_not_read_leaves_the_setting_as_it_was() {
+        let db = crate::Database::open(std::path::Path::new(":memory:")).unwrap();
+        let old = serde_json::json!([
+            {"device": "x", "status": 144, "channel": 0, "number": 1,
+             "action": {"slot": 0, "kind": "toggle", "value": 0}},
+            {"status": 144, "channel": 0, "number": 2,
+             "action": {"slot": 0, "kind": "toggle", "value": 0}}
+        ]);
+        db.save("midi", &old).unwrap();
+        let bindings = load_bindings(&db);
+        assert_eq!(bindings.len(), 1);
+        assert_eq!(db.setting::<Value>("midi"), Some(old.clone()));
+        assert_eq!(db.setting::<Value>(BINDINGS_BEFORE_COMMANDS), Some(old));
+    }
+
+    #[test]
+    fn an_unavailable_binding_is_never_sent() {
+        let binding: Binding = serde_json::from_value(serde_json::json!(
+            {"device": "x", "status": 144, "channel": 0, "number": 1,
+             "action": {"slot": 0, "kind": "warp", "value": 0}}
+        ))
+        .unwrap();
+        assert_eq!(
+            binding.unavailable.as_ref().map(|u| u.reason),
+            Some(preset::Unavailable::UnknownKind)
+        );
+        let midi = Midi::new(vec![binding], Some("x".into()), false);
+        let state = midi.state.lock().unwrap();
+        assert!(state.bindings.iter().all(|b| b.unavailable.is_some()));
+        // `dispatch` and the DDJ-SB tempo-range check filter on `unavailable`.
+    }
+
+    #[test]
+    fn learning_names_a_command() {
+        let named = |action: &str, argument: Value| Named {
+            action: action.into(),
+            argument: serde_json::from_value(argument).unwrap(),
+        };
+        let action = learn_action(&named(
+            "deck.hot_cue",
+            serde_json::json!({"deck": "b", "value": 4}),
+        ))
+        .unwrap();
+        assert_eq!(
+            (action.slot, action.kind.as_str(), action.value),
+            (1, "cue", 4.)
+        );
+        assert!(learn_action(&named("deck.nope", serde_json::json!({}))).is_err());
+        assert!(learn_action(&named("library.move", serde_json::json!({"value": 0}))).is_err());
     }
 
     #[test]

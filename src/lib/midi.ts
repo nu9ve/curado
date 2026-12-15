@@ -1,6 +1,14 @@
+import { bindingAction, bindingCommand } from './commands';
 import { actionLabel } from './keyboard';
 import { tr } from './language';
-import type { Action, MidiBinding, MidiDetected, MidiKey, MidiMode } from './types';
+import type {
+  Action,
+  MidiBinding,
+  MidiDetected,
+  MidiKey,
+  MidiMode,
+  MidiUnavailableReason,
+} from './types';
 
 const hex = (n: number) => `0x${n.toString(16).toUpperCase().padStart(2, '0')}`;
 
@@ -59,6 +67,50 @@ export function targetLabel(action: Action, numbered = true) {
   if (numbered && CUE_KINDS.includes(kind)) return `${deck} · ${actionLabel(kind)} ${value + 1}`;
   if (numbered && kind === 'loopBeats') return `${deck} · ${actionLabel(kind)} ${value}`;
   return `${deck} · ${actionLabel(kind)}`;
+}
+
+/** The action a stored binding sends; `null` while it is unavailable (ADR-055). */
+export function bindingTarget(binding: MidiBinding): Action | null {
+  if (binding.unavailable || binding.action === undefined) return null;
+  return bindingAction(binding.action, binding.argument);
+}
+
+/** Why a kept binding does nothing, in words. */
+export function unavailableLabel(reason: MidiUnavailableReason) {
+  return {
+    unknown_kind: tr('su acción ya no existe', 'its action no longer exists'),
+    no_such_target: tr(
+      'apunta a un deck, unidad o sample que no hay',
+      'it aims at a deck, unit or sample that does not exist',
+    ),
+    value_not_taken: tr(
+      'lleva un valor que su comando no usa',
+      'it carries a value its command does not take',
+    ),
+    value_not_finite: tr('su valor no es un número', 'its value is not a number'),
+    unknown_command: tr('ningún comando tiene ese id', 'no command has that id'),
+    argument_does_not_fit: tr(
+      'su argumento no le sirve al comando',
+      'its argument does not fit the command',
+    ),
+    unreadable: tr('no se puede leer', 'it cannot be read'),
+  }[reason];
+}
+
+/** What a stored binding does, or why it does nothing. */
+export function bindingLabel(binding: MidiBinding) {
+  const action = bindingTarget(binding);
+  if (action) return targetLabel(action);
+  const reason = binding.unavailable?.reason ?? 'unreadable';
+  return `${tr('No disponible', 'Unavailable')}: ${unavailableLabel(reason)}`;
+}
+
+/** What `midi_learn` takes: the command an action is, or nothing to stop learning. */
+export function learnCommand(action: Action | null) {
+  if (!action) return { command: null };
+  const command = bindingCommand(action);
+  if ('unavailable' in command) throw new Error(unavailableLabel(command.unavailable));
+  return { command };
 }
 
 /** The value an action is learned with: which cue, which length, which row step. */

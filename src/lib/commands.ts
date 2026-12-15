@@ -13,7 +13,7 @@
 import table from '../../crates/midi/commands.json';
 import { actionLabel } from './keyboard';
 import { tr } from './language';
-import type { Action } from './types';
+import type { Action, MidiUnavailableReason } from './types';
 
 export const COMMANDS_CONTRACT = 'nu9ve-commands/1';
 
@@ -113,6 +113,61 @@ export function mappingAction(id: string, argument: CommandArguments = {}): Acti
     if (argument.value !== undefined) return null;
     return toAction(id, { ...argument, value: 0 });
   }
+  return toAction(id, argument);
+}
+
+/**
+ * The command a stored `{slot, kind, value}` binding is, or why none is: the same rule as
+ * `binding_command` in `crates/midi/src/preset.rs` (ADR-055). Exact: `bindingAction` gives the
+ * same action back, a target-less one on slot 0. A value its command would drop makes it
+ * unavailable rather than changed; a continuous command keeps its value.
+ */
+export function bindingCommand(
+  action: Action,
+): { action: string; argument: CommandArguments } | { unavailable: MidiUnavailableReason } {
+  // What the Rust `Action` reads: a kind, a slot from 0 and a value, 0 when left out.
+  if (typeof action.kind !== 'string' || !Number.isInteger(action.slot) || action.slot < 0)
+    return { unavailable: 'unreadable' };
+  action = { ...action, value: action.value ?? 0 };
+  const s = COMMAND_SPECS.get(action.kind);
+  if (!s) return { unavailable: 'unknown_kind' };
+  if (typeof action.value !== 'number' || !Number.isFinite(action.value))
+    return { unavailable: 'value_not_finite' };
+  const argument: CommandArguments = {};
+  if (s.target === 'deck') {
+    const deck = DECKS[action.slot];
+    if (deck === undefined) return { unavailable: 'no_such_target' };
+    argument.deck = deck;
+  } else if (s.target === 'unit') {
+    const unit = UNITS[action.slot];
+    if (unit === undefined) return { unavailable: 'no_such_target' };
+    argument.unit = unit;
+  } else if (s.target === 'sample') {
+    if (!Number.isInteger(action.slot) || action.slot < 2 || action.slot > SAMPLES + 1)
+      return { unavailable: 'no_such_target' };
+    argument.sample = action.slot - 1;
+  }
+  if (s.value) argument.value = action.value;
+  else if (action.value !== 0) return { unavailable: 'value_not_taken' };
+  return { action: s.id, argument };
+}
+
+/**
+ * The action a stored binding's command sends (`binding_action` in Rust): as `toAction`, but a
+ * continuous command may leave its value out, as a preset does, and then sends 0.
+ */
+export function bindingAction(id: string, argument: CommandArguments = {}): Action | null {
+  const s = BY_ID.get(id);
+  if (!s) return null;
+  // Like the Rust reader, an argument the command does not take is refused, not ignored.
+  const takes: Record<string, boolean> = {
+    deck: s.target === 'deck',
+    unit: s.target === 'unit',
+    sample: s.target === 'sample',
+    value: !!s.value,
+  };
+  if (Object.keys(argument).some((key) => !takes[key])) return null;
+  if (s.continuous && argument.value === undefined) return toAction(id, { ...argument, value: 0 });
   return toAction(id, argument);
 }
 

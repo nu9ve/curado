@@ -5,8 +5,10 @@ import { tr } from '../lib/language';
 import {
   CUE_KINDS,
   bindingKey,
+  bindingLabel,
   detectedLabel,
   djWizard,
+  learnCommand,
   learnTargets,
   midiKeyLabel,
   modeLabel,
@@ -42,7 +44,7 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
   // While learning, the controller drives nothing: leaving these settings ends a learn.
   useEffect(
     () => () => {
-      if (native) call('midi_learn', { action: null }).catch(() => {});
+      if (native) call('midi_learn', learnCommand(null)).catch(() => {});
     },
     [],
   );
@@ -64,10 +66,14 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
     if (!step) {
       // Skipping the last step leaves nothing to learn.
       setWizard(null);
-      call('midi_learn', { action: null }).catch(onError);
+      call('midi_learn', learnCommand(null)).catch(onError);
       return;
     }
-    call('midi_learn', { action: step.action }).catch(onError);
+    try {
+      call('midi_learn', learnCommand(step.action)).catch(onError);
+    } catch (e) {
+      onError(e);
+    }
     // Each step starts its own learn; the index alone says which.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wizard?.index, wizard?.steps]);
@@ -79,7 +85,7 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
   }, [midi.bindingsVersion]);
   const stopWizard = () => {
     setWizard(null);
-    call('midi_learn', { action: null }).catch(onError);
+    call('midi_learn', learnCommand(null)).catch(onError);
   };
 
   const chosen = targets.find((t) => targetId(t) === target) ?? targets[0];
@@ -88,7 +94,11 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
       ...chosen,
       value: CUE_KINDS.includes(chosen.kind) ? cue : chosen.value,
     };
-    call('midi_learn', { action }).catch(onError);
+    try {
+      call('midi_learn', learnCommand(action)).catch(onError);
+    } catch (e) {
+      onError(e);
+    }
   };
   const connected = midi.connected;
   const own = bindings
@@ -241,9 +251,7 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
                       {modeLabel(s.mode, s.lsb, s.key.kind)} · {s.count}{' '}
                       {tr('mensajes', 'messages')} · {s.min}–{s.max}
                       {s.noisy ? ` · ${tr('se mueve solo', 'moves by itself')}` : ''}
-                      {bound
-                        ? ` → ${targetLabel(bound.action)}`
-                        : ` · ${tr('sin función', 'unmapped')}`}
+                      {bound ? ` → ${bindingLabel(bound)}` : ` · ${tr('sin función', 'unmapped')}`}
                     </small>
                   </span>
                 </div>
@@ -327,7 +335,7 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
               )}
             </small>
             {!wizard && (
-              <button onClick={() => call('midi_learn', { action: null }).catch(onError)}>
+              <button onClick={() => call('midi_learn', learnCommand(null)).catch(onError)}>
                 {tr('Cancelar aprendizaje', 'Cancel learn')}
               </button>
             )}
@@ -372,7 +380,7 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
               <b>{b.label ?? (b.device === connected ? midiKeyLabel(bindingKey(b)) : b.device)}</b>
               <small>
                 {b.label ? `${midiKeyLabel(bindingKey(b))} · ` : ''}
-                {modeLabel(b.mode, b.lsb, bindingKey(b).kind)} → {targetLabel(b.action)}
+                {modeLabel(b.mode, b.lsb, bindingKey(b).kind)} → {bindingLabel(b)}
                 {b.device !== connected ? ` · ${b.device}` : ''}
               </small>
             </span>

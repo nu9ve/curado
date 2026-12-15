@@ -1,3 +1,4 @@
+import type { CommandArguments } from './commands';
 export interface Track {
   id: number;
   path: string;
@@ -183,12 +184,27 @@ export type MidiMode =
   | { type: 'button' }
   | { type: 'absolute' }
   | { type: 'relative'; encoding: MidiEncoding };
+/** Why a stored MIDI binding cannot act (crates/midi `Unavailable`, ADR-055). */
+export type MidiUnavailableReason =
+  | 'unknown_kind'
+  | 'no_such_target'
+  | 'value_not_taken'
+  | 'value_not_finite'
+  | 'unknown_command'
+  | 'argument_does_not_fit'
+  | 'unreadable';
+/**
+ * A stored MIDI binding (src-tauri `Binding`): a command id and its argument, or, when no
+ * command fits what it was, `unavailable` with that old action kept as it was (ADR-055).
+ */
 export interface MidiBinding {
   device: string;
   status: number;
   channel: number;
   number: number;
-  action: Action;
+  action?: string;
+  argument?: CommandArguments;
+  unavailable?: { reason: MidiUnavailableReason; was: unknown };
   lsb: number | null;
   mode: MidiMode;
   invert: boolean;

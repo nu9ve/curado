@@ -1,5 +1,28 @@
 # curado status
 
+## Saved and learned MIDI bindings in command ids · 2026-12-15
+
+The migration ADR-046 left pending (ADR-055). The `midi` setting now stores
+each binding as a command id with its argument, like the DDJ-SB preset; an old
+`{slot, kind, value}` is converted as it is read, after the setting as it was
+is copied to `midi-before-commands`. A binding no command fits is kept as
+unavailable with its reason and old action, shown in settings, never sent.
+Learning sends `{action, argument}` to `midi_learn`.
+
+**Verified.** New Rust tests (`preset`: every kind × slot × value round trip
+and every reason; `midi`: the fixture mapping by mapping, the copy before the
+rewrite, an unreadable entry leaving the setting alone, learning by command)
+and TypeScript tests (`midi-bindings.test.ts`, the same fixture, every learn
+target). The fixture's 95 DDJ-SB bindings are this machine's library as it was
+stored: all convert. The full gate (see the commit) and `bun run
+desktop:install` (not opened).
+
+**Not verified.** The migration on the real library at start (the app was not
+opened); MIDI on the DDJ-SB after it.
+
+**Next.** Open curado once, check `midi-before-commands` exists and that the
+DDJ-SB still plays, loads and mixes; then the classes and `generic` work.
+
 ## The suite page plays playlists · 2026-12-15
 
 Surface §12.3 adopted (ADR-056). The nu9ve agent's suite page can send

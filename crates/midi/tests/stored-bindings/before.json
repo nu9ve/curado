@@ -1,0 +1,4123 @@
+[
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 0,
+  "number": 11,
+  "action": {
+   "slot": 0,
+   "kind": "toggle",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 play/pause",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 0,
+  "number": 12,
+  "action": {
+   "slot": 0,
+   "kind": "cue",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 cue",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 0,
+  "number": 88,
+  "action": {
+   "slot": 0,
+   "kind": "sync",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 sync",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 0,
+  "number": 84,
+  "action": {
+   "slot": 0,
+   "kind": "channelCue",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 headphone cue",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 0,
+  "number": 26,
+  "action": {
+   "slot": 0,
+   "kind": "keyLock",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 key lock",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 0,
+  "number": 53,
+  "action": {
+   "slot": 0,
+   "kind": "jogTouch",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 jog touch",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 0,
+  "number": 35,
+  "action": {
+   "slot": 0,
+   "kind": "jog",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "relative",
+   "encoding": "offset64"
+  },
+  "invert": false,
+  "scale": 0.0025,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 jog top",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 0,
+  "number": 33,
+  "action": {
+   "slot": 0,
+   "kind": "jog",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "relative",
+   "encoding": "offset64"
+  },
+  "invert": false,
+  "scale": 0.0025,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 jog side",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 0,
+  "number": 19,
+  "action": {
+   "slot": 0,
+   "kind": "gain",
+   "value": 0.0
+  },
+  "lsb": 51,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 channel fader",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 0,
+  "number": 0,
+  "action": {
+   "slot": 0,
+   "kind": "rate",
+   "value": 1.0
+  },
+  "lsb": 32,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": 0.008,
+  "range": 0.1,
+  "label": "Deck 1 tempo",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 0,
+  "number": 7,
+  "action": {
+   "slot": 0,
+   "kind": "high",
+   "value": 0.0
+  },
+  "lsb": 39,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 EQ high",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 0,
+  "number": 11,
+  "action": {
+   "slot": 0,
+   "kind": "mid",
+   "value": 0.0
+  },
+  "lsb": 43,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 EQ mid",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 0,
+  "number": 15,
+  "action": {
+   "slot": 0,
+   "kind": "low",
+   "value": 0.0
+  },
+  "lsb": 47,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 EQ low",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 1,
+  "number": 11,
+  "action": {
+   "slot": 1,
+   "kind": "toggle",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 play/pause",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 1,
+  "number": 12,
+  "action": {
+   "slot": 1,
+   "kind": "cue",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 cue",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 1,
+  "number": 88,
+  "action": {
+   "slot": 1,
+   "kind": "sync",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 sync",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 1,
+  "number": 84,
+  "action": {
+   "slot": 1,
+   "kind": "channelCue",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 headphone cue",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 1,
+  "number": 26,
+  "action": {
+   "slot": 1,
+   "kind": "keyLock",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 key lock",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 1,
+  "number": 53,
+  "action": {
+   "slot": 1,
+   "kind": "jogTouch",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 jog touch",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 1,
+  "number": 35,
+  "action": {
+   "slot": 1,
+   "kind": "jog",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "relative",
+   "encoding": "offset64"
+  },
+  "invert": false,
+  "scale": 0.0025,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 jog top",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 1,
+  "number": 33,
+  "action": {
+   "slot": 1,
+   "kind": "jog",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "relative",
+   "encoding": "offset64"
+  },
+  "invert": false,
+  "scale": 0.0025,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 jog side",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 1,
+  "number": 19,
+  "action": {
+   "slot": 1,
+   "kind": "gain",
+   "value": 0.0
+  },
+  "lsb": 51,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 channel fader",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 1,
+  "number": 0,
+  "action": {
+   "slot": 1,
+   "kind": "rate",
+   "value": 1.0
+  },
+  "lsb": 32,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": 0.008,
+  "range": 0.1,
+  "label": "Deck 2 tempo",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 1,
+  "number": 7,
+  "action": {
+   "slot": 1,
+   "kind": "high",
+   "value": 0.0
+  },
+  "lsb": 39,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 EQ high",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 1,
+  "number": 11,
+  "action": {
+   "slot": 1,
+   "kind": "mid",
+   "value": 0.0
+  },
+  "lsb": 43,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 EQ mid",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 1,
+  "number": 15,
+  "action": {
+   "slot": 1,
+   "kind": "low",
+   "value": 0.0
+  },
+  "lsb": 47,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 EQ low",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 0,
+  "action": {
+   "slot": 0,
+   "kind": "cue",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 hot cue pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 8,
+  "action": {
+   "slot": 0,
+   "kind": "clearCue",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 SHIFT hot cue pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 16,
+  "action": {
+   "slot": 0,
+   "kind": "loopBeats",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 auto loop pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 24,
+  "action": {
+   "slot": 0,
+   "kind": "autoLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 SHIFT auto loop pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 48,
+  "action": {
+   "slot": 2,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 sampler pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 1,
+  "action": {
+   "slot": 0,
+   "kind": "cue",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 hot cue pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 9,
+  "action": {
+   "slot": 0,
+   "kind": "clearCue",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 SHIFT hot cue pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 17,
+  "action": {
+   "slot": 0,
+   "kind": "loopBeats",
+   "value": 2.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 auto loop pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 25,
+  "action": {
+   "slot": 0,
+   "kind": "autoLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 SHIFT auto loop pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 49,
+  "action": {
+   "slot": 3,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 sampler pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 2,
+  "action": {
+   "slot": 0,
+   "kind": "cue",
+   "value": 2.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 hot cue pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 10,
+  "action": {
+   "slot": 0,
+   "kind": "clearCue",
+   "value": 2.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 SHIFT hot cue pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 18,
+  "action": {
+   "slot": 0,
+   "kind": "loopBeats",
+   "value": 4.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 auto loop pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 26,
+  "action": {
+   "slot": 0,
+   "kind": "autoLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 SHIFT auto loop pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 50,
+  "action": {
+   "slot": 4,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 sampler pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 3,
+  "action": {
+   "slot": 0,
+   "kind": "cue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 hot cue pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 11,
+  "action": {
+   "slot": 0,
+   "kind": "clearCue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 SHIFT hot cue pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 19,
+  "action": {
+   "slot": 0,
+   "kind": "loopBeats",
+   "value": 8.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 auto loop pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 27,
+  "action": {
+   "slot": 0,
+   "kind": "autoLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 SHIFT auto loop pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 51,
+  "action": {
+   "slot": 5,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 sampler pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 32,
+  "action": {
+   "slot": 0,
+   "kind": "loopIn",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 manual loop loop in",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 33,
+  "action": {
+   "slot": 0,
+   "kind": "loopOut",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 manual loop loop out",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 34,
+  "action": {
+   "slot": 0,
+   "kind": "loop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 manual loop reloop/exit",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 35,
+  "action": {
+   "slot": 0,
+   "kind": "loopScale",
+   "value": 0.5
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 manual loop loop half",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 40,
+  "action": {
+   "slot": 0,
+   "kind": "beatJump",
+   "value": -4.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 manual loop SHIFT jump back",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 41,
+  "action": {
+   "slot": 0,
+   "kind": "beatJump",
+   "value": 4.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 manual loop SHIFT jump forward",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 7,
+  "number": 43,
+  "action": {
+   "slot": 0,
+   "kind": "loopScale",
+   "value": 2.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 manual loop SHIFT loop double",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 0,
+  "action": {
+   "slot": 1,
+   "kind": "cue",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 hot cue pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 8,
+  "action": {
+   "slot": 1,
+   "kind": "clearCue",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 SHIFT hot cue pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 16,
+  "action": {
+   "slot": 1,
+   "kind": "loopBeats",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 auto loop pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 24,
+  "action": {
+   "slot": 1,
+   "kind": "autoLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 SHIFT auto loop pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 48,
+  "action": {
+   "slot": 6,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 sampler pad 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 1,
+  "action": {
+   "slot": 1,
+   "kind": "cue",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 hot cue pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 9,
+  "action": {
+   "slot": 1,
+   "kind": "clearCue",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 SHIFT hot cue pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 17,
+  "action": {
+   "slot": 1,
+   "kind": "loopBeats",
+   "value": 2.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 auto loop pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 25,
+  "action": {
+   "slot": 1,
+   "kind": "autoLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 SHIFT auto loop pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 49,
+  "action": {
+   "slot": 7,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 sampler pad 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 2,
+  "action": {
+   "slot": 1,
+   "kind": "cue",
+   "value": 2.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 hot cue pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 10,
+  "action": {
+   "slot": 1,
+   "kind": "clearCue",
+   "value": 2.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 SHIFT hot cue pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 18,
+  "action": {
+   "slot": 1,
+   "kind": "loopBeats",
+   "value": 4.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 auto loop pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 26,
+  "action": {
+   "slot": 1,
+   "kind": "autoLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 SHIFT auto loop pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 50,
+  "action": {
+   "slot": 8,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 sampler pad 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 3,
+  "action": {
+   "slot": 1,
+   "kind": "cue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 hot cue pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 11,
+  "action": {
+   "slot": 1,
+   "kind": "clearCue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 SHIFT hot cue pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 19,
+  "action": {
+   "slot": 1,
+   "kind": "loopBeats",
+   "value": 8.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 auto loop pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 27,
+  "action": {
+   "slot": 1,
+   "kind": "autoLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 SHIFT auto loop pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 51,
+  "action": {
+   "slot": 9,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 sampler pad 4",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 32,
+  "action": {
+   "slot": 1,
+   "kind": "loopIn",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 manual loop loop in",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 33,
+  "action": {
+   "slot": 1,
+   "kind": "loopOut",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 manual loop loop out",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 34,
+  "action": {
+   "slot": 1,
+   "kind": "loop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 manual loop reloop/exit",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 35,
+  "action": {
+   "slot": 1,
+   "kind": "loopScale",
+   "value": 0.5
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 manual loop loop half",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 40,
+  "action": {
+   "slot": 1,
+   "kind": "beatJump",
+   "value": -4.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 manual loop SHIFT jump back",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 41,
+  "action": {
+   "slot": 1,
+   "kind": "beatJump",
+   "value": 4.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 manual loop SHIFT jump forward",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 8,
+  "number": 43,
+  "action": {
+   "slot": 1,
+   "kind": "loopScale",
+   "value": 2.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 manual loop SHIFT loop double",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 6,
+  "number": 23,
+  "action": {
+   "slot": 0,
+   "kind": "color",
+   "value": 0.0
+  },
+  "lsb": 55,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 1 filter",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 6,
+  "number": 24,
+  "action": {
+   "slot": 1,
+   "kind": "color",
+   "value": 0.0
+  },
+  "lsb": 56,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Deck 2 filter",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 6,
+  "number": 31,
+  "action": {
+   "slot": 0,
+   "kind": "crossfader",
+   "value": 0.0
+  },
+  "lsb": 63,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Crossfader",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 6,
+  "number": 5,
+  "action": {
+   "slot": 0,
+   "kind": "cueMix",
+   "value": 0.0
+  },
+  "lsb": 37,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Headphones mix",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 6,
+  "number": 64,
+  "action": {
+   "slot": 0,
+   "kind": "listMove",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "relative",
+   "encoding": "twosComplement"
+  },
+  "invert": false,
+  "scale": 1.0,
+  "deadband": null,
+  "range": null,
+  "label": "Browse",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 6,
+  "number": 70,
+  "action": {
+   "slot": 0,
+   "kind": "listLoad",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Load deck 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 6,
+  "number": 71,
+  "action": {
+   "slot": 1,
+   "kind": "listLoad",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "Load deck 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 4,
+  "number": 71,
+  "action": {
+   "slot": 0,
+   "kind": "beatFxOn",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "FX1 button 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 4,
+  "number": 72,
+  "action": {
+   "slot": 0,
+   "kind": "slip",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "FX1 button 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 4,
+  "number": 73,
+  "action": {
+   "slot": 0,
+   "kind": "reverse",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "FX1 button 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 4,
+  "number": 2,
+  "action": {
+   "slot": 0,
+   "kind": "beatFxDepth",
+   "value": 0.0
+  },
+  "lsb": 34,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "FX1 level",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 5,
+  "number": 71,
+  "action": {
+   "slot": 1,
+   "kind": "beatFxOn",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "FX2 button 1",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 5,
+  "number": 72,
+  "action": {
+   "slot": 1,
+   "kind": "slip",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "FX2 button 2",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 144,
+  "channel": 5,
+  "number": 73,
+  "action": {
+   "slot": 1,
+   "kind": "reverse",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "button"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "FX2 button 3",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "PIONEER DDJ-SB",
+  "status": 176,
+  "channel": 5,
+  "number": 2,
+  "action": {
+   "slot": 1,
+   "kind": "beatFxDepth",
+   "value": 0.0
+  },
+  "lsb": 34,
+  "mode": {
+   "type": "absolute"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": "FX2 level",
+  "preset": "pioneer-ddj-sb"
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 1,
+  "action": {
+   "slot": 1,
+   "kind": "toggle",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 2,
+  "action": {
+   "slot": 1,
+   "kind": "play",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 3,
+  "action": {
+   "slot": 1,
+   "kind": "pause",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 4,
+  "action": {
+   "slot": 1,
+   "kind": "seek",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 5,
+  "action": {
+   "slot": 1,
+   "kind": "nudge",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 6,
+  "action": {
+   "slot": 1,
+   "kind": "cue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 7,
+  "action": {
+   "slot": 1,
+   "kind": "setCue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 8,
+  "action": {
+   "slot": 1,
+   "kind": "clearCue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 9,
+  "action": {
+   "slot": 1,
+   "kind": "setLoopCue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 10,
+  "action": {
+   "slot": 1,
+   "kind": "sync",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 11,
+  "action": {
+   "slot": 1,
+   "kind": "masterDeck",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 12,
+  "action": {
+   "slot": 1,
+   "kind": "keyLock",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 13,
+  "action": {
+   "slot": 1,
+   "kind": "keySync",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 14,
+  "action": {
+   "slot": 1,
+   "kind": "tempo",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 15,
+  "action": {
+   "slot": 1,
+   "kind": "rate",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 16,
+  "action": {
+   "slot": 1,
+   "kind": "transpose",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 17,
+  "action": {
+   "slot": 1,
+   "kind": "transposeStep",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 18,
+  "action": {
+   "slot": 1,
+   "kind": "slip",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 19,
+  "action": {
+   "slot": 1,
+   "kind": "rollSlip",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 20,
+  "action": {
+   "slot": 1,
+   "kind": "reverse",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 21,
+  "action": {
+   "slot": 1,
+   "kind": "brake",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 22,
+  "action": {
+   "slot": 1,
+   "kind": "beatJump",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 23,
+  "action": {
+   "slot": 1,
+   "kind": "quantize",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 24,
+  "action": {
+   "slot": 1,
+   "kind": "jog",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 25,
+  "action": {
+   "slot": 1,
+   "kind": "jogTouch",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 26,
+  "action": {
+   "slot": 1,
+   "kind": "jogMove",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 27,
+  "action": {
+   "slot": 1,
+   "kind": "jogBend",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 28,
+  "action": {
+   "slot": 1,
+   "kind": "loop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 29,
+  "action": {
+   "slot": 1,
+   "kind": "loopIn",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 30,
+  "action": {
+   "slot": 1,
+   "kind": "loopOut",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 31,
+  "action": {
+   "slot": 1,
+   "kind": "autoLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 32,
+  "action": {
+   "slot": 1,
+   "kind": "loopBeats",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 33,
+  "action": {
+   "slot": 1,
+   "kind": "toggleLoopBeats",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 34,
+  "action": {
+   "slot": 1,
+   "kind": "loopScale",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 35,
+  "action": {
+   "slot": 1,
+   "kind": "roll",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 36,
+  "action": {
+   "slot": 1,
+   "kind": "rollEnd",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 37,
+  "action": {
+   "slot": 1,
+   "kind": "saveLoop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 38,
+  "action": {
+   "slot": 1,
+   "kind": "gain",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 39,
+  "action": {
+   "slot": 1,
+   "kind": "trim",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 40,
+  "action": {
+   "slot": 1,
+   "kind": "high",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 41,
+  "action": {
+   "slot": 1,
+   "kind": "mid",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 42,
+  "action": {
+   "slot": 1,
+   "kind": "low",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 43,
+  "action": {
+   "slot": 1,
+   "kind": "filter",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 44,
+  "action": {
+   "slot": 1,
+   "kind": "highPass",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 45,
+  "action": {
+   "slot": 1,
+   "kind": "echo",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 46,
+  "action": {
+   "slot": 1,
+   "kind": "echoBeats",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 47,
+  "action": {
+   "slot": 0,
+   "kind": "crossfader",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 48,
+  "action": {
+   "slot": 0,
+   "kind": "crossfaderCurve",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 49,
+  "action": {
+   "slot": 0,
+   "kind": "master",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 50,
+  "action": {
+   "slot": 0,
+   "kind": "autoGain",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 51,
+  "action": {
+   "slot": 0,
+   "kind": "panic",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 52,
+  "action": {
+   "slot": 1,
+   "kind": "channelCue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 53,
+  "action": {
+   "slot": 0,
+   "kind": "masterCue",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 54,
+  "action": {
+   "slot": 0,
+   "kind": "cueMix",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 55,
+  "action": {
+   "slot": 0,
+   "kind": "cueLevel",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 56,
+  "action": {
+   "slot": 1,
+   "kind": "color",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 57,
+  "action": {
+   "slot": 1,
+   "kind": "colorFx",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 58,
+  "action": {
+   "slot": 1,
+   "kind": "colorParam",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 59,
+  "action": {
+   "slot": 1,
+   "kind": "releaseFx",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 60,
+  "action": {
+   "slot": 1,
+   "kind": "releaseEnd",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 61,
+  "action": {
+   "slot": 2,
+   "kind": "beatFx",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 62,
+  "action": {
+   "slot": 2,
+   "kind": "beatFxOn",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 63,
+  "action": {
+   "slot": 2,
+   "kind": "beatFxBeats",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 64,
+  "action": {
+   "slot": 2,
+   "kind": "beatFxDepth",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 65,
+  "action": {
+   "slot": 2,
+   "kind": "beatFxBpm",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 66,
+  "action": {
+   "slot": 1,
+   "kind": "fxSlot1On",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 67,
+  "action": {
+   "slot": 1,
+   "kind": "fxSlot2On",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 68,
+  "action": {
+   "slot": 1,
+   "kind": "fxSlot3On",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 69,
+  "action": {
+   "slot": 1,
+   "kind": "fxSlot1Kind",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 70,
+  "action": {
+   "slot": 1,
+   "kind": "fxSlot2Kind",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 71,
+  "action": {
+   "slot": 1,
+   "kind": "fxSlot3Kind",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 72,
+  "action": {
+   "slot": 1,
+   "kind": "fxSlotsDepth",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 73,
+  "action": {
+   "slot": 1,
+   "kind": "fxSlotsBeats",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 74,
+  "action": {
+   "slot": 2,
+   "kind": "fxTouch",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 75,
+  "action": {
+   "slot": 2,
+   "kind": "fxTouchEnd",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 76,
+  "action": {
+   "slot": 2,
+   "kind": "fxTouchDepth",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 77,
+  "action": {
+   "slot": 2,
+   "kind": "fxTouchBeats",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 78,
+  "action": {
+   "slot": 9,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 79,
+  "action": {
+   "slot": 0,
+   "kind": "sampler",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 80,
+  "action": {
+   "slot": 0,
+   "kind": "bankMove",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 81,
+  "action": {
+   "slot": 0,
+   "kind": "toggleBoth",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 82,
+  "action": {
+   "slot": 0,
+   "kind": "playBoth",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 83,
+  "action": {
+   "slot": 0,
+   "kind": "pauseBoth",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 84,
+  "action": {
+   "slot": 0,
+   "kind": "cueBoth",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 85,
+  "action": {
+   "slot": 0,
+   "kind": "listMove",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 86,
+  "action": {
+   "slot": 1,
+   "kind": "listLoad",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 87,
+  "action": {
+   "slot": 1,
+   "kind": "listLoadSync",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 88,
+  "action": {
+   "slot": 0,
+   "kind": "playlistMove",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 89,
+  "action": {
+   "slot": 0,
+   "kind": "playlistPick",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 90,
+  "action": {
+   "slot": 0,
+   "kind": "listPick",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 91,
+  "action": {
+   "slot": 0,
+   "kind": "listTop",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 92,
+  "action": {
+   "slot": 0,
+   "kind": "listCompatible",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 93,
+  "action": {
+   "slot": 0,
+   "kind": "listSort",
+   "value": 3.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 94,
+  "action": {
+   "slot": 2,
+   "kind": "sampler",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 95,
+  "action": {
+   "slot": 0,
+   "kind": "gain",
+   "value": 0.75
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 96,
+  "action": {
+   "slot": 0,
+   "kind": "listMove",
+   "value": -1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "relative",
+   "encoding": "twosComplement"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 97,
+  "action": {
+   "slot": 0,
+   "kind": "warp",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 98,
+  "action": {
+   "slot": 3,
+   "kind": "toggle",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 99,
+  "action": {
+   "slot": 1,
+   "kind": "trigger",
+   "value": 0.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 100,
+  "action": {
+   "slot": 0,
+   "kind": "toggle",
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ },
+ {
+  "device": "Some Controller",
+  "status": 176,
+  "channel": 2,
+  "number": 101,
+  "action": {
+   "slot": 0,
+   "value": 1.0
+  },
+  "lsb": null,
+  "mode": {
+   "type": "auto"
+  },
+  "invert": false,
+  "scale": null,
+  "deadband": null,
+  "range": null,
+  "label": null,
+  "preset": null
+ }
+]
