@@ -1,5 +1,18 @@
 # curado status
 
+## Tracking tests no longer leave helpers running · 2026-12-15
+
+The maintainer found `curado-again-*` and `curado-stop-*` processes left in the
+temporary folder since 2026-12-07. The tracking lifecycle tests started a
+`while true` script and stopped it only at their end; a failed assertion (the
+timing failures under load noted on 2026-12-07) skipped that, and the worker
+thread holds its own `Arc<Tracking>`, so `Drop` never killed it either. Now a
+`Cleanup` guard stops the helper and removes the test's files when it drops,
+panics included, and the waiting helpers loop only while `kill -0 $PPID`
+holds, so even an aborted run leaves nothing within a second. Checked: the
+tracking tests pass, nothing named `curado-*` is left after the run, and the
+waiting script ends by itself once its parent exits.
+
 ## Three sessions integrated: ADR-054, 055 and 056 together · 2026-12-15
 
 Classes (ADR-054) were applied on top of saved bindings in ids (ADR-055) and

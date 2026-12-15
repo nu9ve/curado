@@ -298,6 +298,37 @@ mod tests {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         path
     }
+    /// A helper that waits until it is killed, but never outlives the test process: its parent
+    /// gone (a test aborted, the run cut short), it ends within a second.
+    #[cfg(unix)]
+    const WAITS: &str =
+        r#"echo '{"status":"running"}'; while kill -0 $PPID 2>/dev/null; do sleep 1; done"#;
+    /// Ends what a test started however it ends, a failed assertion included: stops the
+    /// helper (the worker holds its own `Arc`, so `Drop for Tracking` would not run) and
+    /// removes the test's files.
+    #[cfg(unix)]
+    struct Cleanup {
+        tracking: Arc<Tracking>,
+        files: Vec<std::path::PathBuf>,
+    }
+    #[cfg(unix)]
+    impl Cleanup {
+        fn new(files: &[&std::path::PathBuf]) -> Self {
+            Self {
+                tracking: Arc::new(Tracking::default()),
+                files: files.iter().map(|p| p.to_path_buf()).collect(),
+            }
+        }
+    }
+    #[cfg(unix)]
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            self.tracking.stop();
+            for file in &self.files {
+                let _ = std::fs::remove_file(file);
+            }
+        }
+    }
     #[cfg(unix)]
     fn collect(rx: &mpsc::Receiver<Frame>, want: &str, timeout: Duration) -> bool {
         let started = Instant::now();
@@ -322,11 +353,9 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn stopping_ends_the_process_at_once() {
-        let script = helper_script(
-            "stop",
-            r#"echo '{"status":"running"}'; while true; do sleep 1; done"#,
-        );
-        let tracking = Arc::new(Tracking::default());
+        let script = helper_script("stop", WAITS);
+        let cleanup = Cleanup::new(&[&script]);
+        let tracking = &cleanup.tracking;
         let (tx, rx) = mpsc::channel();
         tracking.start(script.clone(), Mode::Hands, move |frame| {
             let _ = tx.send(frame);
@@ -344,14 +373,15 @@ mod tests {
         tracking.stop();
         assert!(!alive(pid), "the helper is gone, and the camera with it");
         assert!(tracking.running.lock().unwrap().child.is_none());
-        let _ = std::fs::remove_file(script);
     }
 
     #[test]
     #[cfg(unix)]
     fn a_helper_that_dies_comes_back_and_a_denied_one_does_not() {
         let dies = helper_script("dies", r#"echo '{"status":"running"}'; exit 1"#);
-        let tracking = Arc::new(Tracking::default());
+        let denied = helper_script("denied", "exit 3");
+        let cleanup = Cleanup::new(&[&dies, &denied]);
+        let tracking = &cleanup.tracking;
         let (tx, rx) = mpsc::channel();
         tracking.start(dies.clone(), Mode::Face, move |frame| {
             let _ = tx.send(frame);
@@ -362,7 +392,6 @@ mod tests {
             "it starts again"
         );
         tracking.stop();
-        let denied = helper_script("denied", "exit 3");
         let (tx, rx) = mpsc::channel();
         tracking.start(denied.clone(), Mode::Hands, move |frame| {
             let _ = tx.send(frame);
@@ -374,19 +403,14 @@ mod tests {
                 .any(|f| f.status.as_deref() == Some("starting")),
             "no retry"
         );
-        for path in [dies, denied] {
-            let _ = std::fs::remove_file(path);
-        }
     }
 
     #[test]
     #[cfg(unix)]
     fn a_new_start_replaces_the_old_helper() {
-        let script = helper_script(
-            "again",
-            r#"echo '{"status":"running"}'; while true; do sleep 1; done"#,
-        );
-        let tracking = Arc::new(Tracking::default());
+        let script = helper_script("again", WAITS);
+        let cleanup = Cleanup::new(&[&script]);
+        let tracking = &cleanup.tracking;
         let (tx, rx) = mpsc::channel();
         let report = tx.clone();
         tracking.start(script.clone(), Mode::Hands, move |frame| {
@@ -406,8 +430,6 @@ mod tests {
         });
         assert!(!alive(first));
         assert!(collect(&rx, "running", Duration::from_secs(3)));
-        tracking.stop();
-        let _ = std::fs::remove_file(script);
     }
 
     #[test]
@@ -421,7 +443,8 @@ mod tests {
                 out.display()
             ),
         );
-        let tracking = Arc::new(Tracking::default());
+        let cleanup = Cleanup::new(&[&script, &out]);
+        let tracking = &cleanup.tracking;
         let (tx, rx) = mpsc::channel();
         tracking.set_preview(true);
         tracking.start(script.clone(), Mode::Hands, move |frame| {
@@ -432,8 +455,5 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         let lines = std::fs::read_to_string(&out).unwrap_or_default();
         assert_eq!(lines, "preview 1\npreview 0\n");
-        tracking.stop();
-        let _ = std::fs::remove_file(script);
-        let _ = std::fs::remove_file(out);
     }
 }
