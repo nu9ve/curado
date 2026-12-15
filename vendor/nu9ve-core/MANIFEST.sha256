@@ -26,6 +26,8 @@ c0b1e7020bfaafb3533df96be9cccc3129db0304a74f2d42e175eb9eb186a6a1  contracts/nu9v
 d02c538ff41c16e55419baa43c1d157cb730ddd9360445f969bfc856ce42da96  data/commands-examples-v1.json
 6ab4765a3898e4729c671277a7ca091d54734a13edab4b12549463bcf8f5a880  data/midi/akai-apc-mini-v1.json
 2851ead04a169f8362dc96309280cd4a0d2cd3dc6085cb0d57f40efc7fa92a6b  data/midi/akai-mpk-mini-mk3-v1.json
+3479dc4b7aab9a5e1c81cb188e78623d1a11c3313484be408f99d3eda9514b85  data/midi/class-vectors-v1.json
+7fe9b03e807ec22ba8cc1b8221cdc5a838eead10e8b3f378cb1ec423c5ba75d5  data/midi/controller-map-example-v1.json
 5c0ea3b593e1b4a9ef5dd38de68c24043a7b2cdf74e87642b88588d172a1ac8c  data/midi/korg-nanokontrol2-v1.json
 237c47aad35c6d881dc3af1632515aae742e652df168cc83ea5fda66cb4e2b1b  data/midi/novation-launchpad-pro-v2.json
 055e7c21423599114085c42b28682cc091ad333fdf95788f6c0f8a51b65406c9  data/midi/pioneer-ddj-sb-v1.json

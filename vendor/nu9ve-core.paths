@@ -43,3 +43,5 @@ data/midi/akai-mpk-mini-mk3-v1.json
 rust/nu9ve-engine
 contracts/nu9ve-engine-v1.md
 contracts/nu9ve-registry-v1.md
+data/midi/class-vectors-v1.json
+data/midi/controller-map-example-v1.json
