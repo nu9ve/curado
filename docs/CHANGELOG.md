@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-15 · Playlists from the suite page
+
+The nu9ve agent's suite page can now play one of your playlists in curado, in
+order or shuffled, from a button on the controller. If curado is closed, the
+agent opens it in the background without showing its window, and it starts
+playing; open the window from the tray or the Dock. The playlist is named by
+its title in the suite page's configuration, and it plays in Player mode.
+
 ## 2026-12-14 · Orange on the suite page
 
 curado now shows in orange on the nu9ve agent's suite page, first in the left

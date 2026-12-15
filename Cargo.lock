@@ -824,6 +824,7 @@ dependencies = [
  "nu9ve-progress",
  "nu9ve-stems",
  "nu9ve-surface",
+ "objc2",
  "rfd",
  "rusqlite",
  "serde",

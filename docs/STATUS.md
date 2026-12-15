@@ -1,5 +1,31 @@
 # curado status
 
+## The suite page plays playlists · 2026-12-15
+
+Surface §12.3 adopted (ADR-056). The nu9ve agent's suite page can send
+curado `playlist.play` or `playlist.shuffle` with a playlist's name: curado
+starts the player queue (repeat all) without a dialog. curado connects to the
+agent for that even with its grid off, writing its map off, when
+`controllers/suite.json` has a `suite.app.action` for it; it reads the file
+again when it changes (2 s scan). Opened hidden by the agent (`open -g -j`), it
+keeps its window closed and says `"hidden": true` in its `hello`; the main
+window now opens on `Ready`, and the Dock or `open -a` reopens it.
+
+**Verified.** Rust tests in `suite.rs` (link decision, `suite.json`, routing by
+`via`, catalog, name lookup, order and shuffle), `grid.rs` (map off and catalog
+while linked only for the suite) and `library.rs` (playlist queries). The full
+gate and `bun run desktop:install` (not opened).
+
+**Not verified.** Anything with the app running: the hidden start through
+`NSApp.isHidden`, the window opening on `Ready` and on reopen, the agent
+delivering a suite action, and the queue playing. In Mix mode the action is
+refused (queue error) by design.
+
+**Next.** Add a mapping such as
+`{"control":"pad-8-8","action":"suite.app.action","argument":{"app":"curado","action":"playlist.shuffle","argument":"<playlist>"}}`
+to `suitePage` in `suite.json`, quit curado and press it: curado should start
+hidden and play. Then check that a normal start still shows the window.
+
 ## Orange, left-1 of the suite page; core `3f04861` · 2026-12-14
 
 The suite gave each app its color and place (inner-core, «La página de la

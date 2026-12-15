@@ -639,6 +639,17 @@ impl Midi {
             }
         };
         self.grid.tick(now, app, &local);
+        // Suite page actions decode a track: off the MIDI thread, like a command (ADR-056).
+        for command in self.grid.take_suite_commands() {
+            if let Some(handle) = self.app.clone() {
+                std::thread::spawn(move || {
+                    use tauri::Manager;
+                    if let Some(state) = handle.try_state::<Arc<crate::AppState>>() {
+                        state.suite(command);
+                    }
+                });
+            }
+        }
         // The interface's copy, with the page's pads, at the lights' pace rather than each tick.
         if now < self.next_grid_status {
             return;

@@ -55,6 +55,9 @@ libc = "0.2"
 # Its objc2 crates were already in Cargo.lock through Tauri, at the versions it pins.
 [target.'cfg(target_os = "macos")'.dependencies]
 nu9ve-notify = { path = "../vendor/nu9ve-core/rust/nu9ve-notify", features = ["macos"] }
+# `NSApp.isHidden` at launch, to tell `open -g -j` from the suite page (ADR-056). The pin nu9ve-notify uses,
+# already in Cargo.lock through Tauri.
+objc2 = "=0.6.5"
 
 # Free space and volume serials (identity.rs). Already in Cargo.lock through Tauri/CPAL.
 [target.'cfg(windows)'.dependencies]

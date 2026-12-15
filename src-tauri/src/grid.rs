@@ -3,6 +3,7 @@
 //! connected, sends actions and draws the lights from the engine's state. See docs/MIDI.md.
 
 use crate::midi::PresetInit;
+use crate::suite::{self, Link, Route};
 use crate::{session, AppState};
 use crossbeam_queue::ArrayQueue;
 use curado_audio::{Action, Snapshot};
@@ -655,6 +656,14 @@ pub struct Grid {
     routed: Vec<grid::Routed>,
     map_dirty: bool,
     owner_seen: Owner,
+    /// Whether the suite page of `controllers/suite.json` sends curado actions (§12.3), and the file's
+    /// stamp when last read.
+    suite_sends: bool,
+    suite_stamp: Option<Option<std::time::SystemTime>>,
+    /// How curado is connected to the agent now.
+    link: Link,
+    /// Suite page actions read from the agent, for the MIDI thread to carry out off this one.
+    suite_commands: Vec<suite::Command>,
 }
 
 impl Grid {
@@ -683,6 +692,10 @@ impl Grid {
             routed: Vec::new(),
             map_dirty: true,
             owner_seen: Owner::Off,
+            suite_sends: false,
+            suite_stamp: None,
+            link: Link::None,
+            suite_commands: Vec::new(),
         };
         grid.load_source();
         grid.follow_pages();
@@ -837,10 +850,14 @@ impl Grid {
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
         if !enabled {
-            self.leave_agent();
+            // Still linked for the suite page's actions: the map says it is off at the next tick.
+            if !self.suite_sends {
+                self.leave_agent();
+            }
             self.ports.lock().unwrap().close();
             self.reset_hands();
         }
+        self.map_dirty = true;
         self.next_scan = 0;
     }
 
@@ -863,6 +880,48 @@ impl Grid {
         if let Some(s) = self.surface.take() {
             s.client.leave(nu9ve_surface::LEAVE_DELAY);
         }
+        self.link = Link::None;
+    }
+
+    /// `suite.json` sits at the root of `controllers/`, above curado's profile folder (§6).
+    fn suite_root(&self) -> Option<PathBuf> {
+        Some(self.controllers.as_ref()?.parent()?.to_path_buf())
+    }
+
+    /// Reads `suite.json` again when it appears, changes or goes away (§8, §12.3).
+    fn load_suite(&mut self) {
+        let Some(root) = self.suite_root() else {
+            self.suite_sends = false;
+            return;
+        };
+        let stamp = std::fs::metadata(nu9ve_surface::suite_link::suite_file(&root))
+            .ok()
+            .filter(|m| m.is_file())
+            .and_then(|m| m.modified().ok());
+        if self.suite_stamp == Some(stamp) {
+            return;
+        }
+        self.suite_stamp = Some(stamp);
+        self.suite_sends = nu9ve_surface::suite_link::sends_actions_in(suite::APP, &root);
+    }
+
+    /// The link curado wants now (ADR-056).
+    fn wanted_link(&self) -> Link {
+        #[cfg(unix)]
+        let reachable = self.controllers.is_some() && nu9ve_surface::agent_folder().is_some();
+        #[cfg(not(unix))]
+        let reachable = false;
+        suite::link(
+            self.enabled,
+            self.preset.is_some(),
+            self.suite_sends,
+            reachable,
+        )
+    }
+
+    /// Suite page actions read since the last call, oldest first.
+    pub fn take_suite_commands(&mut self) -> Vec<suite::Command> {
+        std::mem::take(&mut self.suite_commands)
     }
 
     /// The capabilities of what else is connected: the DDJ-SB brings a mixer.
@@ -957,37 +1016,51 @@ impl Grid {
     #[cfg(unix)]
     fn ensure_surface(&mut self) {
         use nu9ve_surface::{Client, Config, Event, Mode, Notice, Session};
-        if self.surface.is_some() || !self.enabled || self.controllers.is_none() {
+        let wanted = self.wanted_link();
+        if wanted == Link::None {
+            if self.surface.is_some() {
+                self.leave_agent();
+            }
             return;
         }
-        let (Some(preset), Some(folder)) = (&self.preset, nu9ve_surface::agent_folder()) else {
+        if wanted != self.link {
+            // Grid ⇄ suite only: the map turns on or off; the connection stays.
+            self.link = wanted;
+            self.map_dirty = true;
+        }
+        if self.surface.is_some() {
+            return;
+        }
+        let Some(folder) = nu9ve_surface::agent_folder() else {
             return;
         };
-        let items = catalog(preset);
-        // The map is there before `hello`, so the agent opens the Launchpad for curado (§8).
+        let items = catalog(self.preset.as_ref());
+        // The map is there before `hello`, so the agent opens the Launchpad for curado, or knows it
+        // should not (§8).
         self.write_map();
         let ports = self.ports.clone();
         let mode = Arc::new(AtomicU8::new(DIRECT));
         let actions = Arc::new(ArrayQueue::new(256));
         let (m, queue) = (mode.clone(), actions.clone());
-        let client = Client::start(
-            Config::new(&folder),
-            Session::new("curado", None, items),
-            move |notice| match notice {
-                // Before connecting: curado lets go of the Launchpad here, so the agent never
-                // draws on a device curado still draws (§7.1).
-                Notice::Mode(Mode::Agent) => {
-                    ports.lock().unwrap().close();
-                    m.store(AGENT, Release);
-                }
-                Notice::Mode(Mode::Waiting) => m.store(WAITING, Release),
-                Notice::Mode(Mode::Direct) => m.store(DIRECT, Release),
-                Notice::Event(Event::Action(action)) => {
-                    let _ = queue.push(action);
-                }
-                Notice::Event(_) => {}
-            },
-        );
+        let mut session = Session::new(suite::APP, None, items);
+        // Opened hidden for a suite page action: no page until the window opens (§12.3, §7.1).
+        if suite::start_hidden() {
+            let _ = session.set_hidden(true);
+        }
+        let client = Client::start(Config::new(&folder), session, move |notice| match notice {
+            // Before connecting: curado lets go of the Launchpad here, so the agent never
+            // draws on a device curado still draws (§7.1).
+            Notice::Mode(Mode::Agent) => {
+                ports.lock().unwrap().close();
+                m.store(AGENT, Release);
+            }
+            Notice::Mode(Mode::Waiting) => m.store(WAITING, Release),
+            Notice::Mode(Mode::Direct) => m.store(DIRECT, Release),
+            Notice::Event(Event::Action(action)) => {
+                let _ = queue.push(action);
+            }
+            Notice::Event(_) => {}
+        });
         self.surface = Some(Surface {
             client,
             actions,
@@ -998,12 +1071,23 @@ impl Grid {
     /// Writes the plain map of the page shown where the agent reads it (§6, §11), when it changed.
     fn write_map(&mut self) {
         self.map_dirty = false;
-        let (Some(preset), Some(dir)) = (&self.preset, &self.controllers) else {
+        let Some(dir) = &self.controllers else {
             return;
         };
-        self.routed = preset.routed(self.page, &self.provided);
-        let Ok(text) = serde_json::to_string_pretty(&preset.map_file(self.page, &self.provided))
-        else {
+        let grid = self.link == Link::Grid;
+        let file = match (&self.preset, grid) {
+            (Some(preset), true) => {
+                self.routed = preset.routed(self.page, &self.provided);
+                preset.map_file(self.page, &self.provided)
+            }
+            // Only for the suite page: a map that is off, so the agent opens no device and gives
+            // curado no page (§8).
+            (preset, _) => {
+                self.routed.clear();
+                off_map(preset.as_ref(), self.page, &self.provided)
+            }
+        };
+        let Ok(text) = serde_json::to_string_pretty(&file) else {
             return;
         };
         if self.written.as_deref() == Some(text.as_str()) {
@@ -1120,16 +1204,15 @@ impl Grid {
                 self.follow_pages();
                 self.reset_init();
                 #[cfg(unix)]
-                if let (Some(s), Some(p)) = (&self.surface, &self.preset) {
-                    s.client.set_catalog(catalog(p));
+                if let Some(s) = &self.surface {
+                    s.client.set_catalog(catalog(self.preset.as_ref()));
                 }
             }
-            if self.enabled {
-                #[cfg(unix)]
-                self.ensure_surface();
-                if self.owner() == Owner::Direct {
-                    self.scan();
-                }
+            self.load_suite();
+            #[cfg(unix)]
+            self.ensure_surface();
+            if self.enabled && self.owner() == Owner::Direct {
+                self.scan();
             }
         }
         let owner = self.owner();
@@ -1143,6 +1226,27 @@ impl Grid {
         if self.map_dirty && self.surface.is_some() {
             self.write_map();
         }
+        // Every action from the agent, read whatever the grid's state: the suite page's go to their
+        // commands (§12.3), the grid's wait for it below.
+        #[cfg(unix)]
+        let grid_actions: Vec<nu9ve_surface::Action> = {
+            let mut grid_actions = Vec::new();
+            for _ in 0..64 {
+                let Some(action) = self.surface.as_ref().and_then(|s| s.actions.pop()) else {
+                    break;
+                };
+                match suite::route(
+                    &action.via,
+                    &action.action,
+                    suite::text(action.argument.as_ref()),
+                ) {
+                    Route::Grid => grid_actions.push(action),
+                    Route::Suite(command) => self.suite_commands.push(command),
+                    Route::Ignore => {}
+                }
+            }
+            grid_actions
+        };
         let mut pressed = false;
         match owner {
             Owner::Off | Owner::Waiting => return,
@@ -1175,10 +1279,7 @@ impl Grid {
                     self.apply_init(app);
                 }
                 #[cfg(unix)]
-                for _ in 0..64 {
-                    let Some(action) = self.surface.as_ref().and_then(|s| s.actions.pop()) else {
-                        break;
-                    };
+                for action in grid_actions {
                     match action.value {
                         // A momentary trigger: 1 down, 0 up (agent 0.5.2 and later).
                         Some(v) => self.press(&action.control, v > 0., app, local),
@@ -1440,11 +1541,29 @@ impl Drop for Grid {
     }
 }
 
+/// The map file while curado is linked only for the suite page: the grid's map, off, so the agent opens
+/// no device for curado and gives it no page (surface §8, ADR-056).
+fn off_map(
+    preset: Option<&GridPreset>,
+    page: Option<usize>,
+    provided: &BTreeSet<String>,
+) -> serde_json::Value {
+    let mut file = preset.map_or_else(
+        || serde_json::json!({"schemaVersion": 1, "devices": []}),
+        |p| p.map_file(page, provided),
+    );
+    file["enabled"] = serde_json::Value::Bool(false);
+    file
+}
+
 /// The catalog curado declares to the agent: every action a pad of the grid sends without a
 /// modifier, the modifiers and the pages, as momentary triggers (value 1 down, 0 up), so a held
 /// pad (a roll, a beat FX touch) ends on release and a modifier is held like a key.
 #[cfg(unix)]
-fn catalog(preset: &GridPreset) -> Vec<nu9ve_surface::Item> {
+fn catalog(preset: Option<&GridPreset>) -> Vec<nu9ve_surface::Item> {
+    let Some(preset) = preset else {
+        return suite::catalog();
+    };
     preset
         .catalog()
         .into_iter()
@@ -1457,6 +1576,8 @@ fn catalog(preset: &GridPreset) -> Vec<nu9ve_surface::Item> {
                 .map_or_else(|| id.clone(), |p| format!("Página {}", p.title));
             nu9ve_surface::Item::trigger(&id, &title, &group).momentary()
         })
+        // The suite page's actions, plain triggers (§12.3).
+        .chain(suite::catalog())
         .collect()
 }
 
@@ -1545,6 +1666,29 @@ impl WithKind for Action {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linked_only_for_the_suite_page_the_map_is_off_and_the_catalog_has_its_actions() {
+        let lp = launchpad();
+        let off = off_map(Some(&lp), None, &BTreeSet::new());
+        assert_eq!(off["enabled"], false);
+        assert_eq!(
+            off["devices"],
+            lp.map_file(None, &BTreeSet::new())["devices"]
+        );
+        assert_eq!(off_map(None, None, &BTreeSet::new())["enabled"], false);
+        #[cfg(unix)]
+        {
+            let ids = |items: Vec<nu9ve_surface::Item>| -> Vec<String> {
+                items.into_iter().map(|i| i.id).collect()
+            };
+            let with_grid = ids(catalog(Some(&lp)));
+            assert!(with_grid.iter().any(|id| id == suite::PLAY));
+            assert!(with_grid.iter().any(|id| id == suite::SHUFFLE));
+            assert!(with_grid.len() > 2);
+            assert_eq!(ids(catalog(None)), [suite::PLAY, suite::SHUFFLE]);
+        }
+    }
 
     fn launchpad() -> GridPreset {
         grid::bundled().into_iter().next().unwrap()

@@ -17,6 +17,7 @@ mod rekordbox_xml;
 mod relink;
 mod session;
 mod stems;
+mod suite;
 mod tracking;
 mod visuals;
 mod web;
@@ -140,6 +141,47 @@ impl AppState {
             annotations.flush(&db)
         };
         *self.persistence_error.lock().unwrap() = result.err();
+    }
+
+    /// Loads the first track on deck A, plays it and hands the rest to the queue: the library's queue
+    /// button and the suite page's playlists (ADR-056). Player mode only.
+    fn start_queue(&self, ids: Vec<u64>, repeat: String) -> Result<(), String> {
+        let _guard = self.decode_gate.lock().unwrap();
+        let id = *ids.first().ok_or("Cola inválida")?;
+        let clip = self.decode_track(id)?;
+        let mode = self.mode.lock().unwrap();
+        if *mode != session::Mode::Player {
+            return Err("Cambia al modo Reproductor para iniciar una cola".into());
+        }
+        let mut q = self.queue.lock().unwrap();
+        let output = self.output.lock().unwrap();
+        let handle = &output.as_ref().ok_or(NO_ENGINE)?.handle;
+        // Player mode already owns crossfader=0. Loading and playing must be indivisible.
+        handle.load_and_play(0, clip)?;
+        q.set(ids, repeat);
+        Ok(())
+    }
+
+    /// A suite page action (nu9ve-surface-v1 §12.3), carried out like the tray's items: no dialog. A
+    /// failure is the queue's error, which the interface shows, and the log's.
+    fn suite(&self, command: suite::Command) {
+        let suite::Command::Playlist { name, shuffle } = command;
+        let result = (|| {
+            let tracks = {
+                let db = self.db.lock().unwrap();
+                let lists = db.playlist_names()?;
+                let id = suite::find(&lists, &name)
+                    .ok_or_else(|| format!("No hay una playlist «{name}»"))?;
+                db.playlist_tracks(id)?
+            };
+            let ids = suite::queue(tracks, shuffle, suite::seed())?;
+            self.start_queue(ids, suite::REPEAT.into())
+        })();
+        if let Err(e) = result {
+            eprintln!("curado: suite page, playlist «{name}»: {e}");
+            let mut q = self.queue.lock().unwrap();
+            q.error = Some(e);
+        }
     }
 
     fn action(&self, action: Action) -> Result<(), String> {
@@ -1597,23 +1639,7 @@ async fn play_queue(
         return Err("Cola inválida".into());
     }
     let s = state.inner().clone();
-    work(move || {
-        let _guard = s.decode_gate.lock().unwrap();
-        let id = ids[0];
-        let clip = s.decode_track(id)?;
-        let mode = s.mode.lock().unwrap();
-        if *mode != session::Mode::Player {
-            return Err("Cambia al modo Reproductor para iniciar una cola".into());
-        }
-        let mut q = s.queue.lock().unwrap();
-        let output = s.output.lock().unwrap();
-        let handle = &output.as_ref().ok_or(NO_ENGINE)?.handle;
-        // Player mode already owns crossfader=0. Loading and playing must be indivisible.
-        handle.load_and_play(0, clip)?;
-        q.set(ids, repeat);
-        Ok(())
-    })
-    .await
+    work(move || s.start_queue(ids, repeat)).await
 }
 #[tauri::command]
 fn stop_queue(state: tauri::State<'_, Arc<AppState>>) {
@@ -1675,6 +1701,15 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
     builder.build(app)?;
     Ok(())
 }
+/// Shows the main window and brings it to the front.
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 /// When curado was started as a separation's process-group watchdog, or as its engine (`curado serve`,
 /// registry §10.3), runs it and returns its exit code. Checked before Tauri, so the single-instance
 /// plugin never sees that process.
@@ -1729,6 +1764,9 @@ pub fn run() {
             }
         }))
         .setup(|app| {
+            // Launching has finished: `open -g -j` from the suite page left curado hidden (ADR-056).
+            // Read before the grid connects, so its `hello` says so; the window opens on `Ready` otherwise.
+            suite::set_start_hidden(suite::launched_hidden());
             installed::publish(app.package_info().version.to_string());
             let data_dir = app.path().app_data_dir()?;
             let cache_dir = app.path().app_cache_dir()?;
@@ -1916,6 +1954,8 @@ pub fn run() {
             if window.label() == "main" {
                 // In front: the nu9ve agent shows curado's page on the Launchpad (surface §5).
                 if let tauri::WindowEvent::Focused(true) = event {
+                    // The window is open: a later connection is not a hidden start (ADR-056).
+                    suite::set_start_hidden(false);
                     if let Some(state) = window.try_state::<Arc<AppState>>() {
                         state.midi.lock().unwrap().grid.focus();
                     }
@@ -2019,6 +2059,22 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("No se pudo iniciar curado")
         .run(|app, event| {
+            // The main window starts invisible (tauri.conf.json) and opens here, unless the suite
+            // page opened curado hidden to carry out an action (surface §12.3, ADR-056).
+            if let tauri::RunEvent::Ready = &event {
+                if !suite::start_hidden() {
+                    show_main(app);
+                }
+            }
+            // The Dock icon, Spotlight or `open -a` on a running curado with no window open.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = &event
+            {
+                show_main(app);
+            }
             // Cmd+Q, the tray and signals all pass here first; the grid goes dark while the
             // event loop and CoreMIDI still run, and again (a no-op by then) on `Exit`.
             if let tauri::RunEvent::ExitRequested { .. } = &event {

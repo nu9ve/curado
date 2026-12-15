@@ -232,6 +232,32 @@ impl Database {
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version={SCHEMA}; COMMIT;")).map_err(|e| e.to_string())?;
         Ok(Self { connection })
     }
+    /// Every playlist's id and name, by id.
+    pub fn playlist_names(&self) -> Result<Vec<(i64, String)>, String> {
+        let mut stmt = self
+            .connection
+            .prepare("SELECT id,name FROM playlists ORDER BY id")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    /// A playlist's tracks in its order.
+    pub fn playlist_tracks(&self, playlist: i64) -> Result<Vec<u64>, String> {
+        let mut stmt = self
+            .connection
+            .prepare("SELECT track FROM playlist_tracks WHERE playlist=? ORDER BY position,track")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([playlist], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
     pub fn library(&self) -> Result<Library, String> {
         // Waveforms are fetched per track on demand; the listing stays small for large libraries.
         let mut stmt = self.connection.prepare("SELECT id,path,title,artist,duration,sample_rate,favorite,(SELECT value FROM settings WHERE key='music:'||tracks.id),EXISTS(SELECT 1 FROM settings WHERE key='device-only:'||tracks.id),kind,parent,stem FROM tracks ORDER BY title COLLATE NOCASE").map_err(|e| e.to_string())?;
@@ -925,6 +951,8 @@ mod tests {
         })
         .unwrap();
         assert_eq!(db.library().unwrap().playlists[0].tracks, [1]);
+        assert_eq!(db.playlist_names().unwrap(), [(1, "Sesión".to_string())]);
+        assert_eq!(db.playlist_tracks(1).unwrap(), [1]);
         db.edit(LibraryEdit::RemoveTrack { track: 1 }).unwrap();
         assert!(db.library().unwrap().playlists[0].tracks.is_empty());
         db.save("test", &vec![1, 2]).unwrap();
