@@ -1,5 +1,14 @@
 # Change history
 
+## 2026-12-22 · The suite's features, offered once
+
+On a Mac, curado now carries the small nu9ve service that all the suite's apps
+share. If your Mac does not have it, curado asks once whether to activate it and
+says what it enables, what it installs and what macOS may ask. Nothing is
+installed unless you press «Activar», and «Ahora no» is remembered; you can still
+activate it from Settings → MIDI. If you already have it, there is no question,
+and curado keeps it up to date. The pinned core moves to 74d2f59.
+
 ## 2026-12-15 · MIDI mappings saved by command
 
 Your saved and learned MIDI mappings are now stored by command name, the same

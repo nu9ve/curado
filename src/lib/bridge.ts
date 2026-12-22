@@ -37,6 +37,13 @@ let grid: GridStatus | undefined;
 export function useGrid() {
   return useSyncExternalStore(subscribe, () => grid);
 }
+/** Whether a deck plays, a boolean so whoever waits for silence does not redraw with every snapshot. */
+export function useDeckPlaying(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => snapshot.audio?.slots.slice(0, 2).some((deck) => deck.playing) ?? false,
+  );
+}
 /** The kinds a unit's touch voices play, one bit per kind: a number, so a pad redraws only when it changes. */
 export function useTouchKinds(unit: number) {
   return useSyncExternalStore(subscribe, () => touchKinds(snapshot.audio, unit));

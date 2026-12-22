@@ -1,5 +1,17 @@
 # Technical decisions
 
+## ADR-057 · curado carries the suite's agent and offers it at first use — accepted (2026-12-22)
+
+The suite decided (nu9ve-agent-v1 §3.2) that any of its apps brings the `nu9ve` agent and offers it once, so a person whose only app is curado still gets the suite page, shared controllers and the MCP.
+
+- **The binary.** `scripts/build-agent.ts` builds `nu9ve` 0.15.1 from the pinned core with the core's compiler and `agent/Cargo.lock`, a workspace of its own, so its dependencies never enter the app or the audio engine. `sign-local.ts` puts it in `Contents/Helpers/nu9ve` and signs it before the app, by the same team.
+- **The rules are ported, not linked.** The core's `Nu9veAgentOffer` is SwiftUI for macOS 15; curado is a WebView that supports macOS 12. `src-tauri/src/agent.rs` ports its state machine and `AgentOffer.tsx` draws the sheet in curado's styles. The shared words live in `agent-offer.ts`, and a test compares them with the pinned `AgentOfferText.swift`, so a pin that changes a word fails until it changes here. Only the binary decides whether this copy may install.
+- **When.** At launch `--auto` runs on its own thread: it updates an older agent or says whether to offer. The sheet waits while another sheet is open, a deck plays or the mini view is on. «Ahora no» is kept in the `agent-offer` setting. Settings → MIDI keeps offering it, and shows «Arrancar» and «Actualizar» (§5).
+- **What stays the same.** Without the agent curado drives its controllers directly. It never runs the agent's `serve`. QA passes the agent's four folders in the environment. Builds without the binary (`tauri dev`, Windows, Linux) offer nothing.
+- **Release.** The bundle now carries `Nu9veBuildDate`, and `bun run desktop:release` runs `nu9ve_sign.py release`. The suite's Developer ID certificate and the `nu9ve-notary` profile exist since 2026-12-15, so running it uploads the bundle to Apple for notarization; it publishes nothing. It has not been run for curado.
+- **Not adopted.** `Nu9veSoundUI`, `SuiteAccountStore` and the new `Nu9vePeriod` pieces are SwiftUI, and curado has no interface sounds or account page. `nu9ve-volumes`: on Windows it fails for a drive without a volume GUID, where curado reads a serial already saved in libraries, and it does not cover Linux.
+- **Reconsider** if the core gets a UI-free version of the offer in Rust, which would replace `agent.rs`.
+
 ## ADR-056 · Playlists from the suite page, with curado linked to the agent only for them — accepted (2026-12-15)
 
 The nu9ve agent's suite page (surface §12.3) can send an app actions with `via: "suite"`, opening it hidden (`open -g -j`) when it is closed. curado connected to the agent only for its Launchpad grid and read every action by its control, so a suite action would have pressed whatever curado pad shares the suite page's control id.

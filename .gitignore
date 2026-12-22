@@ -1,6 +1,7 @@
 node_modules/
 dist/
 target/
+releases/
 .DS_Store
 fixtures/
 !vendor/nu9ve-core/rust/nu9ve-midi/tests/fixtures/

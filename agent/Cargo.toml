@@ -1,0 +1,24 @@
+# The suite's agent (nu9ve-agent-v1 §3.2) that curado.app carries: the `nu9ve` binary of the pinned core,
+# built with this Cargo.lock and the core's compiler by scripts/build-agent.ts. It is a workspace of its
+# own so its dependencies never mix with the audio engine's. curado never runs its `serve`.
+#
+# After pinning a core with another agent: cp <core>/rust/Cargo.lock agent/ and
+# `cargo metadata --offline --manifest-path agent/Cargo.toml` leaves only what it uses.
+[package]
+name = "curado-agent"
+description = "Anchor of the nu9ve binary in curado's bundle; it has no code of its own"
+edition = "2024"
+rust-version = "1.89"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+nu9ve-mcp = { path = "../vendor/nu9ve-core/rust/nu9ve-mcp" }
+
+[workspace]
+
+# As in the core's workspace.
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -1,5 +1,40 @@
 # curado status
 
+## The suite's agent, offered once; core `74d2f59` · 2026-12-22
+
+ADR-057. The pin moved from `3f04861` to `74d2f59` in its own commit. The macOS
+bundle now carries the suite's agent (`nu9ve` 0.15.1, built from `agent/` with
+the core's compiler) in `Contents/Helpers/nu9ve`. At start curado runs
+`agent install --by curado --auto` in the background; when the agent answers
+`ask_install`, a sheet offers it once, while no deck is playing. «Ahora no» is
+kept under `agent-offer`, and Settings → MIDI offers activating, updating or
+starting it. The core's sheet is SwiftUI for macOS 15 and curado is a WebView
+from macOS 12, so the logic is in `src-tauri/src/agent.rs` and the view in
+React, with the core's words compared with the pinned Swift file by a test.
+`Nu9veBuildDate` is stamped, and `bun run desktop:release` prepares a release.
+The other pieces waiting for curado (`Nu9veSoundUI`, `SuiteAccountStore`, the
+new `Nu9vePeriod` parts) do not apply: they are SwiftUI, and curado has neither
+interface sounds nor an account page. No local copy was replaced by them.
+
+**Verified.** `bun run check` (194), `core:check`, `format:check`,
+`installer:check` (the art; the rest needs Windows), `cargo fmt`, clippy with
+warnings denied and `cargo test` per package (audio 141, midi 30, curado 168,
+12 of them new). `cargo check --locked` of the pin commit alone. `bun run
+desktop:build`: the bundle passes `codesign --verify --deep --strict`, the agent
+is `xyz.nu9ve.agent` with the app's team and the requirement by team, and targets
+macOS 12 (not run there). The ignored test `bundled_agent_installs_into_temporary_folders`
+offers and installs the bundle's real agent in four temporary folders, then
+removes them. Installed with `bun run desktop:install --no-build`, not opened.
+
+**Not verified.** The sheet and the settings rows were never seen: focus and
+Tab, Return, Escape, VoiceOver, themes. Neither was `--auto` against the real
+agent of this Mac, nor macOS's login item notice. `desktop:release` was not run:
+it uploads the bundle to Apple.
+
+**Next.** On a Mac or a user without the agent, open curado, see the sheet and
+press «Activar». Before a public release, add the agent's third-party notices to
+the bundle, with curado's own.
+
 ## Tracking tests no longer leave helpers running · 2026-12-15
 
 The maintainer found `curado-again-*` and `curado-stop-*` processes left in the

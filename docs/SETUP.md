@@ -28,7 +28,7 @@ cd curado
 
 Already have a checkout? Use it; inspect local changes before updating. Do not reset or overwrite local work to follow this guide.
 
-Required: Git, Bun (the baseline README uses 1.4+), stable Rust/Cargo, the platform's Tauri dependencies, a C++ compiler and libclang for Signalsmith's bindgen step. macOS also needs full Xcode and its CLI tools for AppKit/MetalKit compilation with `xcrun swiftc`.
+Required: Git, Bun (the baseline README uses 1.4+), stable Rust/Cargo, the platform's Tauri dependencies, a C++ compiler and libclang for Signalsmith's bindgen step. macOS also needs full Xcode and its CLI tools for AppKit/MetalKit compilation with `xcrun swiftc`, and `rustup toolchain install 1.99.1` to package the suite's agent (`bun run desktop:build`).
 
 ```sh
 bun --version

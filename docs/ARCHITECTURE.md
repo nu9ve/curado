@@ -222,6 +222,10 @@ Schema v4 keeps tracks, loops and stems in `tracks`, with `kind`, `parent`, `cli
 
 Hot cue positions and ends live in `cues:<id>` and `cue-ends:<id>`. Older three-position arrays still read. `cue-info:<id>` holds colors, comments and memory cues for the interface only, so it never reaches the callback. Keyboard defaults still cover cues 1–3; pads and MIDI Learn reach all eight.
 
+## The suite's agent
+
+`agent.rs` owns the first-use offer of the `nu9ve` agent (nu9ve-agent-v1 §3.2, ADR-057). It finds the binary in the running bundle, runs its orders on threads away from audio and startup, and keeps one `View` that it emits as `agent:offer`. The interface has a single command, `agent_offer(step)`, with a closed list of steps; it cannot pass a path or arguments. The answer is the `agent-offer` setting. A build without the binary answers every step with an empty view.
+
 ## Isolated web services
 
 `web.rs` creates a child WebView in main via Tauri's unstable `Window::add_child`, using fixed fractos/SoundCloud URLs. React reserves its area and syncs logical bounds through ResizeObserver/resize/scroll; Rust rejects negative/nonfinite/empty/oversized rectangles. Serialized React operations and an independent native gate do not touch audio. Switching service or unmounting (library/mini) closes it. Settings/playlist dialogs only hide it temporarily while playback continues. Web audio bypasses engine/panic.

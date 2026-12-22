@@ -19,6 +19,7 @@ import {
   type WizardStep,
 } from '../lib/midi';
 import type { Action, MidiBinding, MidiPort, MidiSeen } from '../lib/types';
+import { AgentOfferInline } from './AgentOffer';
 
 /** Controller-map §7 classes, as Settings → MIDI names them. */
 const CLASS_ES = {
@@ -212,6 +213,7 @@ export function MidiSettings({ onError }: { onError: (e: unknown) => void }) {
         </div>
       )}
       <GridBox onError={onError} />
+      <AgentOfferInline />
 
       {connected && !midi.preset && midi.class && (
         <p className="small-print">

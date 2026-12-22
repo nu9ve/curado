@@ -1,4 +1,5 @@
 mod action;
+mod agent;
 mod annotations;
 mod demo;
 mod devices;
@@ -70,6 +71,8 @@ pub struct AppState {
     actions: Arc<action::Actions>,
     /// System notifications when an action ends unseen (nu9ve-notifications-v1, ADR-043).
     notifier: Arc<notify::Notifier>,
+    /// The suite's agent, offered at first use (nu9ve-agent-v1 §3.2, ADR-057).
+    agent: agent::Shared,
     /// Latest load per slot: an older one still decoding stops and lets the newer one run.
     load_requests: [AtomicU64; curado_audio::SLOTS],
 }
@@ -1111,6 +1114,16 @@ fn notification_adapter(app: &tauri::AppHandle) -> Arc<dyn notify::Adapter> {
         Arc::new(nu9ve_notify::Unavailable)
     }
 }
+/// One step of the suite agent's offer: the sheet's buttons and Settings → MIDI. Off the main thread,
+/// because installing waits for the binary.
+#[tauri::command]
+async fn agent_offer(
+    step: agent::Step,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<agent::View, String> {
+    let offer = state.agent.clone();
+    work(move || Ok(offer.step(step))).await
+}
 /// Asks a running action to stop, the way its own work stops (engine §6.2).
 #[tauri::command]
 fn action_cancel(progress_id: String, state: tauri::State<'_, Arc<AppState>>) -> bool {
@@ -1803,6 +1816,25 @@ pub fn run() {
                 let notifier = notifier.clone();
                 actions.on_closed(Arc::new(move |record| notifier.closed(record)));
             }
+            let agent = {
+                let (keeping, shown) = (app.handle().clone(), app.handle().clone());
+                Arc::new(agent::Offer::new(
+                    agent::bundled().map(|binary| agent::runner(binary, Vec::new())),
+                    db.setting(agent::SETTING),
+                    Box::new(move |answer| {
+                        // Nobody can answer before the state is managed.
+                        if let Some(state) = keeping.try_state::<Arc<AppState>>() {
+                            let saved = state.db.lock().unwrap().save(agent::SETTING, &answer);
+                            if let Err(error) = saved {
+                                eprintln!("curado could not keep the agent answer: {error}");
+                            }
+                        }
+                    }),
+                    Box::new(move |view| {
+                        let _ = shown.emit("agent:offer", view);
+                    }),
+                ))
+            };
             let (output, error) = match output::start(None, None) {
                 Ok(o) => (Some(o), None),
                 Err(e) => (None, Some(e)),
@@ -1835,9 +1867,13 @@ pub fn run() {
                 stems: Default::default(),
                 actions,
                 notifier,
+                agent: agent.clone(),
                 load_requests: Default::default(),
             });
             app.manage(state.clone());
+            std::thread::Builder::new()
+                .name("curado-agent-offer".into())
+                .spawn(move || agent.launch())?;
             {
                 // Housekeeping that can wait, away from startup and from the audio.
                 let state = state.clone();
@@ -2001,6 +2037,7 @@ pub fn run() {
                 notifications_language,
                 notifications_test,
                 notifications_system_settings,
+                agent_offer,
                 stems_choose_python,
                 stems_choose_folder,
                 stems_set_limit,

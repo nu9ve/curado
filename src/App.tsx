@@ -86,7 +86,9 @@ import type { ScreenKey } from './components/HardwareConsole';
 import { Library } from './components/Library';
 import { DeviceBrowser } from './components/DeviceBrowser';
 import { Visual } from './components/Visual';
+import { AgentOfferSheet } from './components/AgentOffer';
 import { Settings } from './components/Settings';
+import { connectAgentOffer } from './lib/agent-offer';
 import { ZoomWave } from './components/Waveform';
 import { KeyHud } from './components/KeyboardMap';
 import { MidiGuide } from './components/MidiGuide';
@@ -147,6 +149,8 @@ export default function App() {
   useEffect(() => connectSystemProgress(), []);
   // A click on a system notification opens the action it names (nu9ve-notifications-v1).
   useEffect(() => connectNotificationClicks(), []);
+  // The suite's agent, offered once at first use (nu9ve-agent-v1 §3.2).
+  useEffect(() => connectAgentOffer(), []);
   const [loading, setLoading] = useState<number[]>([]);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [newPlaylist, setNewPlaylist] = useState(false);
@@ -1189,6 +1193,7 @@ export default function App() {
         </div>
       )}
       {notice && <Toast notice={notice} onClose={() => setNotice(null)} />}
+      <AgentOfferSheet allowed={!settings && !newPlaylist} />
       {settings && (
         <Settings
           keys={keys}

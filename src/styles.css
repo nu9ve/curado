@@ -3169,6 +3169,36 @@ tr:focus-within .row-load {
   width: min(420px, 100%);
 }
 
+/* The suite's agent, offered at first use. */
+.agent-offer {
+  width: min(520px, 100%);
+  line-height: 1.5;
+}
+.agent-offer > div {
+  display: grid;
+  gap: 6px;
+}
+.agent-offer p,
+.agent-offer ul {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.agent-offer ul {
+  padding-left: 18px;
+}
+.agent-offer li:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+.agent-offer > .button-row {
+  display: flex;
+  justify-content: flex-end;
+}
+.agent-offer > [role='status']:empty,
+.learn-box > [role='status']:empty {
+  display: none;
+}
+
 /* Appearance panel. */
 .style-grid {
   display: grid;

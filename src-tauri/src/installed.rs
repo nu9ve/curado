@@ -48,7 +48,7 @@ fn serve(input: impl std::io::BufRead, output: impl std::io::Write) -> std::io::
 
 /// The `.app` bundle an executable runs from (`<bundle>.app/Contents/MacOS/<exe>`), and the executable's
 /// path inside it, `/`-separated.
-fn bundle_of(exe: &Path) -> Option<(PathBuf, String)> {
+pub fn bundle_of(exe: &Path) -> Option<(PathBuf, String)> {
     let macos = exe.parent()?;
     let contents = macos.parent()?;
     let bundle = contents.parent()?;

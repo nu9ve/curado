@@ -34,6 +34,7 @@
     "allow-notifications-language",
     "allow-notifications-test",
     "allow-notifications-system-settings",
+    "allow-agent-offer",
     "allow-stems-choose-python",
     "allow-stems-choose-folder",
     "allow-stems-set-limit",
