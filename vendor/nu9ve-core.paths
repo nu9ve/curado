@@ -8,7 +8,6 @@ data/theme-vectors-v1.json
 rust/nu9ve-json
 rust/nu9ve-fs
 rust/nu9ve-midi
-data/midi/pioneer-ddj-sb-v1.json
 rust/nu9ve-loudness
 rust/nu9ve-music
 rust/nu9ve-jobs
@@ -17,7 +16,6 @@ data/theme-era-vectors-v1.json
 contracts/nu9ve-action-v1.md
 contracts/nu9ve-notifications-v1.md
 data/action-examples-v1.json
-data/midi/novation-launchpad-pro-v2.json
 contracts/nu9ve-icon-v1.md
 brand/scripts
 brand/sources
@@ -37,11 +35,25 @@ rust/nu9ve-ipc
 contracts/nu9ve-surface-v1.md
 contracts/nu9ve-controller-map-v1.md
 contracts/nu9ve-profile-v1.md
-data/midi/korg-nanokontrol2-v1.json
-data/midi/akai-apc-mini-v1.json
-data/midi/akai-mpk-mini-mk3-v1.json
 rust/nu9ve-engine
 contracts/nu9ve-engine-v1.md
 contracts/nu9ve-registry-v1.md
-data/midi/class-vectors-v1.json
-data/midi/controller-map-example-v1.json
+# The suite agent (nu9ve-agent-v1 §3.2): curado.app carries the `nu9ve` binary, built from this copy with
+# agent/Cargo.lock (scripts/build-agent.ts). These are nu9ve-mcp, the crates it uses and the MIDI profiles it reads
+# while compiling. The Swift file is only its shared words, checked against src/lib/agent-offer.ts.
+contracts/nu9ve-agent-v1.md
+data/midi
+rust/rust-toolchain.toml
+rust/nu9ve-mcp
+rust/nu9ve-mcp-server
+rust/nu9ve-device
+rust/nu9ve-exchange
+rust/nu9ve-hue
+rust/nu9ve-kasa
+rust/nu9ve-lights
+rust/nu9ve-link
+rust/nu9ve-models
+rust/nu9ve-projects
+rust/nu9ve-recording
+rust/nu9ve-volumes
+swift/Sources/Nu9veAgentOffer/AgentOfferText.swift
