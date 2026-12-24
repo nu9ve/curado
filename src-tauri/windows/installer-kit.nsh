@@ -32,6 +32,7 @@ Var NuHighContrast
 Var NuDemo
 Var NuFontMark
 Var NuFontDisplay
+Var NuFontHeader
 Var NuFontLabel
 
 ; ---- Modes ------------------------------------------------------------------
@@ -94,6 +95,8 @@ Var NuFontLabel
   System::Call 'gdi32::AddFontResourceExW(w "$PLUGINSDIR\${NU_DISPLAY_FONT_FILE}", i 0x10, p 0) i .r0'
   CreateFont $NuFontMark "${NU_DISPLAY_FONT}" 34 400
   CreateFont $NuFontDisplay "${NU_DISPLAY_FONT}" 16 400
+  ; Modern UI's header line is 16 px high at 100 %: a larger size cuts "y" and "g".
+  CreateFont $NuFontHeader "${NU_DISPLAY_FONT}" 12 400
   CreateFont $NuFontLabel "$(^Font)" 7 700
 !macroend
 
@@ -111,7 +114,7 @@ Var NuFontLabel
     System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 36, *i ${NU_TEXT_REF}, i 4)'
     System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 34, *i ${NU_ACCENT_REF}, i 4)'
     SetCtlColors $mui.Header.SubText "${NU_TEXT_2}" "${NU_CHROME}"
-    SendMessage $mui.Header.Text ${WM_SETFONT} $NuFontDisplay 0
+    SendMessage $mui.Header.Text ${WM_SETFONT} $NuFontHeader 0
   ${EndIf}
   !insertmacro NU_COLOR $HWNDPARENT "${NU_TEXT}" "${NU_CHROME}"
   ShowWindow $mui.Line.Standard ${SW_HIDE}

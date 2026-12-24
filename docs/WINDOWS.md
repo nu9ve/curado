@@ -2,7 +2,7 @@
 
 Install, build, run and debug curado on Windows 10/11 x64. Start with [Setup](SETUP.md) for the general workflow and [Platforms](PLATFORMS.md) for how each OS differs. This page is the Windows detail: exact prerequisites, commands for PowerShell, which features have a Windows adapter, which are macOS only, and how to debug.
 
-**First verified on 2026-11-06**, Windows 11 Pro 26200, x64, Rust 1.99.1 MSVC, Bun 1.4.4, LLVM 23.1.5, Visual Studio Build Tools 2022 17.14 and WebView2 156. On that machine every automated check passes and `bun tauri build` produces the installer. The app has **not been launched or listened to** on Windows yet; see [What is still unverified](#what-is-still-unverified).
+**First verified on 2026-11-06**, Windows 11 Pro 26200, x64, Rust 1.99.1 MSVC, Bun 1.4.4, LLVM 23.1.5, Visual Studio Build Tools 2022 17.14 and WebView2 156. On that machine every automated check passes and `bun tauri build` produces the installer. **Installed, opened and heard on 2026-12-23** on a second PC: Windows 11 Pro 21H2 (22000), AMD FX-6100, 8 GB, Rust 1.99.1, Bun 1.4.5, LLVM 23.1.7 and Visual Studio Community 2026 (MSVC 14.52). See [Status](STATUS.md) for what was tried and [What is still unverified](#what-is-still-unverified).
 
 ## 1. Prerequisites
 
@@ -22,6 +22,10 @@ winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--wait
 ```
 
 The LLVM folder that Visual Studio Build Tools ships under `VC\Tools\Llvm` usually only holds `clang-format` and `clang-tidy`, without `libclang.dll`. Install LLVM separately as above. curado's build finds `C:\Program Files\LLVM\bin\libclang.dll` on its own; set `LIBCLANG_PATH` only if LLVM lives elsewhere.
+
+Visual Studio 2026 with the same workload also works. Bun 1.4 runs on x64 processors without AVX2.
+
+`bun run check` also calls `python3`, which Python's Windows installer does not provide: without it the reference validator of the command catalog fails. A copy of `python.exe` named `python3.exe` in a virtual environment, first in `PATH`, is enough.
 
 **Open a new terminal after installing.** winget changes `PATH`, and a terminal opened before does not see `bun` or `clang`. Check:
 
@@ -63,7 +67,13 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 
 The first Rust build compiles Signalsmith's C++ and takes several minutes; later ones are incremental. Keep `Cargo.lock` and `bun.lock` unchanged.
 
-Expected on Windows: about 72 tests in `curado` and 142 in `curado-audio` pass, with a few ignored that need real data. That is fewer than on macOS on purpose: tests that drive a `#!/bin/sh` stand-in process (stems, camera helper), or use Unix symbolic links (drive browsing, rekordbox XML) only exist on Unix. The callback allocation audit runs here for Rust allocations; only its hook on the C++ system allocator is macOS only.
+Expected on Windows (2026-12-23): 141 tests in `curado-audio` and 30 in `curado-midi` pass. **Three things do not pass yet:**
+
+- `cargo test -p curado` stops with `STATUS_ENTRYPOINT_NOT_FOUND`: the test executable imports `TaskDialogIndirect` and carries no manifest asking for Common Controls 6. With such a manifest beside it (`<test>.exe.manifest`), 145 pass and `only_an_installed_copy_writes_without_an_explicit_folder` fails, because it uses macOS paths.
+- `cargo clippy … -D warnings` reports 22 unused items in `grid.rs`, `suite.rs` and `installed.rs`, used only on macOS.
+- On a slow processor the full theme matrix takes 6 to 8 s and exceeds Bun's 5 s limit; `bun test --timeout 20000` passes.
+
+Some tests are ignored because they need real data. That is fewer than on macOS on purpose: tests that drive a `#!/bin/sh` stand-in process (stems, camera helper), or use Unix symbolic links (drive browsing, rekordbox XML) only exist on Unix. The callback allocation audit runs here for Rust allocations; only its hook on the C++ system allocator is macOS only.
 
 ## 4. Develop
 
@@ -80,6 +90,8 @@ bun run windows:release
 ```
 
 It checks that the installer's art matches the theme, runs `bun tauri build`, and prints the installer's size, SHA-256 and whether it is signed; the hash is also written beside it. `bun tauri build` alone makes the same installer. Do not use `bun run desktop:build` or `bun run desktop:install`: they are macOS only (`--bundles app`, codesign, LaunchServices). The first build downloads NSIS from Tauri's official releases into its cache.
+
+`.cargo/config.toml` links the C and C++ runtimes into `curado.exe` (ADR-059). Without it the app needs `MSVCP140.dll`, which Windows does not include, and would not open on a PC without Microsoft's redistributable. After a toolchain change, `dumpbin /dependents target\release\curado.exe` must list neither `MSVCP140.dll` nor `VCRUNTIME140.dll`.
 
 Output, under `target\release\`:
 
@@ -185,14 +197,14 @@ Report a Windows problem with: Windows version (`winver`), `rustc -vV`, `bun --v
 
 Automated checks and packaging pass; the following needs a person at a Windows machine, recorded in [Status](STATUS.md) when done:
 
-1. Launch the installed app, run **sesión de prueba**, play both decks and move the crossfader.
+1. ~~Launch the installed app, run **sesión de prueba**, play both decks and move the crossfader.~~ Done 2026-12-23. Not measured: latency, dropouts over a long session, and a PC without Microsoft's C++ redistributable.
 2. WASAPI with built-in, USB, Bluetooth and a 4-channel interface (cue bus), sample rates other than 48 kHz, unplugging and the default device changing.
 3. Sleep and resume during playback.
 4. Alt combinations in WebView2, Spanish and US layouts, and many keys at once.
 5. Playing from a MIDI controller through WinMM: the DDJ-SB preset's faders, jogs, pads, browse and load, and unplugging it during a set. Its messages were captured and match the preset; nothing has been played from it.
-6. A rekordbox USB under a drive letter, and the same USB coming back under another letter.
+6. The same rekordbox USB coming back under another letter. Under `D:` it opened with its playlists, and two of its tracks loaded and played (2026-12-23).
 7. The integrated web explorer in WebView2: fractos radio, SoundCloud and login.
 8. Display scaling at 125 %, 150 % and 200 %, and the always-on-top mini player.
 9. C++ allocations in the callback on Windows: the audit sees every Rust allocation here and passes, but its hook on the system allocator, which also sees Signalsmith's C++, is macOS only. x86 denormals inside Signalsmith are unreviewed.
 10. Stems from the interface on a real track: time and memory on a CPU, and a CUDA build of torch.
-11. The installer of 2026-11-11: every page on screen, a first install, an update over 0.1.0, the same-version page, the folder picker, the prompt with curado open, uninstalling with and without the library, high contrast, 125 % to 200 % scaling and Narrator. Start with `/DEMO`, which writes nothing.
+11. The installer: an update from an older version, the folder picker, uninstalling with and without the library, its pages in Spanish on screen, a silent run with curado open, high contrast, 125 % to 200 % scaling, Narrator, and SmartScreen on a downloaded copy. Start with `/DEMO`, which writes nothing.

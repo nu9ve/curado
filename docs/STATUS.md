@@ -1,5 +1,29 @@
 # curado status
 
+## Windows: used on a real PC, and it opens without extra components · 2026-12-24
+
+ADR-059. curado was installed from its own installer on a second PC (Windows 11
+Pro 21H2, AMD FX-6100, 8 GB), opened, played and reinstalled over itself. That
+use found two things, both fixed: `curado.exe` needed `MSVCP140.dll`, which
+Windows does not include, and the installer cut two labels and the descenders of
+its titles. [Setup on Windows](WINDOWS.md) is corrected with what that PC needed.
+
+**Verified there.** The first install and the reinstall asked for no
+administrator, and the library kept the same tracks and settings. With curado
+open, the installer says so and the music goes on. A rekordbox USB opened with
+its playlists and two of its tracks played. `windows:release` builds
+`curado_0.2.0_x64-setup.exe` (4.70 MiB, unsigned), whose app imports neither
+`MSVCP140.dll` nor `VCRUNTIME140.dll`; that installer has not been run. `bun test`
+(200), `installer:check` and `core:check` pass.
+
+**Not verified.** Uninstalling, a PC without Microsoft's C++ redistributable, an
+update from an older version, the installer in Spanish on screen, other scales,
+high contrast and Narrator.
+
+**Next.** Uninstall it keeping the library, then try 0.2.0 on a PC without the
+redistributable. The third-party notices and a public signature are still
+missing from the Windows installer.
+
 ## 0.2.0 published for the Mac, with its own disk image; core `95af576` · 2026-12-24
 
 ADR-058. `bun run desktop:release` leaves a disk image whose window is the

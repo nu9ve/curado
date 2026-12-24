@@ -761,8 +761,8 @@ FunctionEnd
 
 ; One fact: a small label in the accent, and what it says.
 !macro CURADO_FACT Y HEIGHT LABEL VALUE
-  !insertmacro CURADO_TEXT 124 ${Y} 46 10 "${LABEL}" $NuFontLabel "${NU_ACCENT_TEXT}"
-  !insertmacro CURADO_TEXT 172 ${Y} 147 ${HEIGHT} "${VALUE}" "" "${NU_TEXT}"
+  !insertmacro CURADO_TEXT 124 ${Y} 60 10 "${LABEL}" $NuFontLabel "${NU_ACCENT_TEXT}"
+  !insertmacro CURADO_TEXT 186 ${Y} 133 ${HEIGHT} "${VALUE}" "" "${NU_TEXT}"
 !macroend
 
 Function CuradoWelcome
@@ -800,15 +800,15 @@ Function CuradoWelcome
   !insertmacro CURADO_TEXT 124 63 195 10 "$(curadoTagline)" "" "${NU_TEXT_2}"
 
   !insertmacro CURADO_FACT 82 18 "$(curadoWhat)" "$2"
-  !insertmacro CURADO_TEXT 124 104 46 10 "$(curadoWhere)" $NuFontLabel "${NU_ACCENT_TEXT}"
-  ${NSD_CreateLabel} 172u 104u 147u 10u "$INSTDIR"
+  !insertmacro CURADO_TEXT 124 104 60 10 "$(curadoWhere)" $NuFontLabel "${NU_ACCENT_TEXT}"
+  ${NSD_CreateLabel} 186u 104u 133u 10u "$INSTDIR"
   Pop $CuradoFolder
   ; SS_PATHELLIPSIS | SS_NOPREFIX: a long path keeps both ends, and "&" is a character
   ${NSD_AddStyle} $CuradoFolder 0x8080
   !insertmacro NU_COLOR $CuradoFolder "${NU_TEXT}" "${NU_SHEET}"
   ; The folder can change only on a first install: an update stays where the app is.
   ${If} $CuradoState == ""
-    ${NSD_CreateButton} 172u 116u 54u 13u "$(curadoChange)"
+    ${NSD_CreateButton} 186u 116u 54u 13u "$(curadoChange)"
     Pop $0
     ${NSD_OnClick} $0 CuradoPickFolder
     !insertmacro NU_DARK_BUTTON $0

@@ -1,0 +1,4 @@
+# Windows: link the C and C++ runtimes into curado.exe. Signalsmith Stretch is C++, and without
+# this the app needs MSVCP140.dll, which Windows does not include and the installer does not carry.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,5 +1,12 @@
 # Change history
 
+## 2026-12-24 · curado on Windows needs nothing else installed
+
+On Windows, curado no longer depends on a Microsoft component that some PCs do
+not have, so it should open right after installing. The installer's labels and
+titles are no longer cut. It was installed, played and reinstalled on a real PC
+for the first time, and the library stayed as it was.
+
 ## 0.2.0 · 2026-12-23 · A download for the Mac
 
 curado for Mac now has its own disk image, and it opens as a turntable: drag

@@ -1,5 +1,14 @@
 # Technical decisions
 
+## ADR-059 · The Windows build carries its C++ runtime — accepted (2026-12-23)
+
+`curado.exe` imported `MSVCP140.dll`, because Signalsmith Stretch is C++ and Tauri only makes the C runtime static. Windows does not include that file and the installer did not bring it, so on a PC without Microsoft's Visual C++ redistributable curado would not open.
+
+- **Static, for the MSVC target only.** `.cargo/config.toml` sets `target-feature=+crt-static` for `x86_64-pc-windows-msvc`. It applies to `cargo`, `bun tauri build` and `windows:release` alike, adds no file to the installer and leaves its size at 4.68 MiB. macOS and Linux do not change.
+- **Not chosen.** Shipping the DLLs beside the app adds three files to keep up to date; running Microsoft's redistributable asks for administrator rights, which the installer promises not to do.
+- **Cost.** A security fix in the runtime reaches users with a new curado build, not through Windows.
+- **Tested.** `dumpbin /dependents` lists neither `MSVCP140.dll` nor `VCRUNTIME140.dll`, the engine and MIDI tests pass with it, and the installed app plays. Not tried on a PC without the redistributable.
+
 ## ADR-058 · The disk image opens as the turntable, and a build carries its notices — accepted (2026-12-23)
 
 The maintainer asked for something on the Mac like the shaped setups of Windows, even if only in the window where the app is dragged to its folder.

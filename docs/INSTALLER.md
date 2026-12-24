@@ -2,7 +2,7 @@
 
 curado's installer for Windows looks and talks like curado, and stays an honest installer: it says what it installs, where and which version before anything happens, needs no administrator, never closes the app for you, and removes cleanly from **Settings → Apps**. It is one `.exe` of about 4 MiB made by Tauri's own NSIS toolchain, with no new dependency. Decision: [ADR-034](DECISIONS.md). Evidence and limits: [Status](STATUS.md). How to build and run it: [curado on Windows](WINDOWS.md#5-build-and-install).
 
-**Not seen on screen yet.** The installer compiles, passes its tests and a silent run; its pages have not been looked at, and no install, update or uninstall has been done with it. See [What is verified](#what-is-verified).
+**Used on Windows 11 on 2026-12-23:** installed and reinstalled over itself, with its pages seen in English. Uninstalling has not been tried. See [What is verified](#what-is-verified).
 
 ## What the user meets
 
@@ -96,12 +96,19 @@ Automatically, on Windows 11 Pro 26200 (2026-11-11):
 - The installer tests pass: generated files match the generator, sizes and contrast, both languages complete, no force-close anywhere, `/DEMO` returns before any write, upstream's hooks and switches kept.
 - A silent `/S /DEMO` run exits `0` and leaves the uninstall entry, the install folder and both shortcuts exactly as they were.
 
+By use, on Windows 11 Pro 21H2 (22000) in English at 100 % (2026-12-23):
+
+- Welcome, same version, progress and finish on screen. Two texts were cut and are fixed: the fact labels ("YOUR MUSIC"; by measure also "TU MÚSICA" and "PERMISOS") and the header's "y" and "g".
+- A first install and a reinstall over it, from Explorer: no administrator prompt, shortcuts made, curado opened from the finish page, and the same tracks and settings in the library.
+- With curado open and playing, the installer says so, does not close it, and the music goes on. Cancel returns to the welcome page.
+
 **Not verified:**
 
-- Any page on screen: layout, the font, the dark buttons, the progress bar, the art beside the text. Visual checks wait for the maintainer's word, as [AGENTS.md](../AGENTS.md) says.
-- A real install, update, reinstall and uninstall with this installer, and the folder picker.
-- The "curado is open" prompt, and exit code `2` in a silent run.
+- Uninstalling, with and without the library.
+- The pages in Spanish on screen, an update from an older version, and the folder picker.
+- Exit code `2` in a silent run with curado open.
 - High contrast, 125 %, 150 % and 200 % scaling, Narrator heard, and Windows 10.
+- SmartScreen on a downloaded copy: a locally built one shows no warning.
 - Signing. The installer is unsigned and SmartScreen will warn; signing is a release gate in [Quality](QUALITY.md).
 
 Two parts lean on behaviour that is not a documented contract, and degrade to a readable installer if it changes: the `DarkMode_Explorer` button theme (otherwise light buttons on the dark bar) and a dialog's background color through `SetCtlColors` (otherwise a gray page behind colored text blocks). Text and background are always set as a pair, so text cannot end up unreadable.
