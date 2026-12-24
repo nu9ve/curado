@@ -1,6 +1,6 @@
 # Copia fijada de nu9ve/core. No se edita: el cambio va a nu9ve/core y se vuelve a sincronizar.
 repo=nu9ve/core
-commit=6bd9516f29acb83ab488eb1c823c1ea142c42ac3
+commit=e8d644bb2abd8337c1ec0541d7bfbf0c5a4ee401
 date=2026-12-23
 path=brand/fonts.json
 path=brand/scripts
@@ -54,6 +54,8 @@ path=rust/nu9ve-surface
 path=rust/nu9ve-volumes
 path=rust/rust-toolchain.toml
 path=scripts/commands-examples.py
+path=scripts/nu9ve_dmg.py
+path=scripts/nu9ve_release.py
 path=scripts/nu9ve_sign.py
 path=scripts/sync-core.sh
 path=swift/Sources/Nu9veAgentOffer/AgentOfferText.swift
