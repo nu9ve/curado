@@ -8,6 +8,18 @@ carries the notices of everything it links (`licenses/THIRD-PARTY.txt`), both
 of curado's licenses and the commit it was built from. The pin brings the disk
 image window and the release tool; nothing of the app's own code changed.
 
+**Verified.** `bun run check` (200), `core:check`, `format:check`, clippy with
+warnings denied and `cargo test --workspace` (339). `desktop:release` ran from
+`8d1d5e2`: Apple accepted the app and the image, both are stapled, and
+Gatekeeper accepts a copy marked as downloaded. `curado-0.2.0.dmg` weighs
+12.0 MiB, for Apple Silicon, and is in this Mac's `releases/`. Its window was
+opened in Finder in dark mode: the picture, both icons and their names are in
+place, and Finder's tab and status bars hide only the bottom of the record.
+
+**Not verified.** The app of this image has not been opened, on this Mac or on
+another. Light mode and a Mac with an older system have not been seen. Nothing
+is published and curado in `~/Applications` was not updated.
+
 **Next.** On another Mac, download the image, drag curado and open it; then the
 maintainer decides whether to publish. Windows still needs the notices in its
 installer and a public signature.
