@@ -1,6 +1,6 @@
 # curado status
 
-## 0.2.0 prepared for the Mac, with its own disk image; core `95af576` · 2026-12-23
+## 0.2.0 published for the Mac, with its own disk image; core `95af576` · 2026-12-24
 
 ADR-058. `bun run desktop:release` leaves a disk image whose window is the
 turntable of the Windows setup, drawn by `scripts/dmg-art.ts`. The bundle now
@@ -16,13 +16,16 @@ Gatekeeper accepts a copy marked as downloaded. `curado-0.2.0.dmg` weighs
 opened in Finder in dark mode: the picture, both icons and their names are in
 place, and Finder's tab and status bars hide only the bottom of the record.
 
-**Not verified.** The app of this image has not been opened, on this Mac or on
-another. Light mode and a Mac with an older system have not been seen. Nothing
-is published and curado in `~/Applications` was not updated.
+**Published** on 2026-12-24, after the maintainer tried it, as
+[v0.2.0](https://github.com/nu9ve/curado/releases/tag/v0.2.0), tagged at
+`8d1d5e2`. Downloaded again without an account: the SHA-256 matches and
+Gatekeeper accepts it.
 
-**Next.** On another Mac, download the image, drag curado and open it; then the
-maintainer decides whether to publish. Windows still needs the notices in its
-installer and a public signature.
+**Not verified.** The disk image window in light mode, and a Mac with an older
+system. curado in `~/Applications` on the build Mac was not updated.
+
+**Next.** Windows still needs the notices in its installer and a public
+signature before its file can join a release.
 
 ## A native Windows Setup as a demonstration; core `6bd9516` · 2026-12-23
 

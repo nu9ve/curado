@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">curado</h1>
 <p align="center">Your music. Two decks. Room to play.<br>A desktop music player and mixer, made for your keyboard.</p>
-<p align="center"><a href="README.es.md">Español</a> · <a href="docs/SETUP.md">Install with your agent</a> · <a href="docs/README.md">Documentation</a> · Made by <a href="https://nu9ve.xyz">nu9ve</a></p>
+<p align="center"><a href="README.es.md">Español</a> · <a href="https://github.com/nu9ve/curado/releases/latest">Download for Mac</a> · <a href="docs/SETUP.md">Install with your agent</a> · <a href="docs/README.md">Documentation</a> · Made by <a href="https://nu9ve.xyz">nu9ve</a></p>
 
 Listen to your local collection, try a transition, or play a whole set from your keyboard. **curado** is a music library and a two-deck console laid out like an all-in-one DJ system, with its own audio engine. Your music stays where it is; curado never moves or edits your files.
 
@@ -58,7 +58,11 @@ Local listening and mixing work offline. Web services need internet. There is no
 
 The interface starts in Spanish; English is in Settings and still has some native messages in Spanish. BPM, key and grid are estimates you can correct.
 
-> **Early development · 0.2.0.** Built and tested automatically on Apple Silicon, and on Windows 11 x64 with [its own installer](docs/INSTALLER.md) built. Listening and hardware on Windows, Linux hardware validation and release signing are still pending. See [current status](docs/STATUS.md) and [what to know first](#before-you-start).
+> **Early development · 0.2.0.** Built and tested automatically on Apple Silicon, and on Windows 11 x64 with [its own installer](docs/INSTALLER.md) built. Listening and hardware on Windows, Linux hardware validation and signing for Windows are still pending. See [current status](docs/STATUS.md) and [what to know first](#before-you-start).
+
+## Download for Mac
+
+[Download the latest curado](https://github.com/nu9ve/curado/releases/latest) for Macs with Apple Silicon and macOS 12 or later, signed and notarized by Apple. Open the `.dmg` and drag curado onto the record. There is no Intel, Windows or Linux download yet: there, build it from source.
 
 ## Install with your agent
 
@@ -80,7 +84,7 @@ curado es un espacio para escuchar tu música y jugar con la mezcla. Puedes darl
 
 ## Install it yourself
 
-This repository provides a source build workflow; the documentation does not promise a signed public download. You need [Bun](https://bun.sh), stable Rust and the [platform prerequisites](docs/PLATFORMS.md). On macOS, use full Xcode plus its command line tools; C++ and libclang are needed for pitch processing.
+To build curado from source, you need [Bun](https://bun.sh), stable Rust and the [platform prerequisites](docs/PLATFORMS.md). On macOS, use full Xcode plus its command line tools; C++ and libclang are needed for pitch processing.
 
 ```sh
 git clone https://github.com/nu9ve/curado.git

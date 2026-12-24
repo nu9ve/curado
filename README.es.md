@@ -56,7 +56,11 @@ Tu biblioteca y mezcla local funcionan sin internet. Los servicios web sí neces
 
 La interfaz comienza en español; el inglés está en Configuración y aún tiene algunos mensajes nativos en español. BPM, tonalidad y grid son estimaciones que puedes corregir.
 
-> **0.2.0 · en desarrollo.** Compilación y pruebas automatizadas en Apple Silicon, y en Windows 11 x64 con [su propio instalador](docs/INSTALLER.md) generado. Faltan escucharla y probar hardware en Windows, validación de hardware en Linux y distribución firmada. Revisa el [estado](docs/STATUS.md) y [lo que conviene saber](#antes-de-empezar).
+> **0.2.0 · en desarrollo.** Compilación y pruebas automatizadas en Apple Silicon, y en Windows 11 x64 con [su propio instalador](docs/INSTALLER.md) generado. Faltan escucharla y probar hardware en Windows, validación de hardware en Linux y la firma para Windows. Revisa el [estado](docs/STATUS.md) y [lo que conviene saber](#antes-de-empezar).
+
+## Descargar para Mac
+
+[Descarga la última versión de curado](https://github.com/nu9ve/curado/releases/latest) para Mac con Apple Silicon y macOS 12 o posterior, firmada y notarizada por Apple. Abre el `.dmg` y arrastra curado al disco. Aún no hay descarga para Intel, Windows ni Linux: ahí se compila desde el código.
 
 ## Dáselo a tu agente
 
@@ -74,7 +78,7 @@ La [guía de instalación](docs/SETUP.md) reúne requisitos, diferencias entre s
 
 ## Instalar por tu cuenta
 
-El flujo disponible aquí compila desde código; no se promete una descarga pública firmada. Necesitas Bun, Rust estable y los [requisitos de tu plataforma](docs/PLATFORMS.md). En Mac: Xcode completo, herramientas de línea de comandos, C++ y libclang.
+Para compilar curado desde el código necesitas Bun, Rust estable y los [requisitos de tu plataforma](docs/PLATFORMS.md). En Mac: Xcode completo, herramientas de línea de comandos, C++ y libclang.
 
 ```sh
 git clone https://github.com/nu9ve/curado.git
