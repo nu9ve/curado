@@ -1,0 +1,64 @@
+using Nu9ve.Stage;
+using Nu9ve.WinUI.Setup;
+using Windows.Foundation;
+
+namespace Curado.Setup;
+
+/// <summary>
+/// curado's Setup: a turntable. The record barely turns while it waits and reaches its 33⅓ at the end. Today curado is
+/// installed by src-tauri/windows (NSIS); this window does not call it yet and is a demonstration.
+/// </summary>
+static class CuradoSetup
+{
+    static string Asset(string style, string name) => Path.Combine(AppContext.BaseDirectory, "Assets", style, name);
+
+    static readonly string[] effects = ["hover0", "hover1", "hover2", "select", "shift", "start", "tick0", "tick1", "tick2", "tick3", "tick4", "tick5", "tick6", "tick7", "tick8", "tick9", "done", "back"];
+
+    static StageTrack Track(string style, double beat) =>
+        new(Asset(style, "calma.m4a"), Asset(style, "lleno.m4a"), Asset(style, "efectos.m4a"), beat * 4, beat * 64, beat, 3.2, effects);
+
+    const string Pixel = "ms-appx:///Assets/Jersey15-Regular.ttf#Jersey 15";
+
+    public static StageSpec Spec() => new()
+    {
+        Voice = new("curado", DataFolder: "%APPDATA%\\studio.curado.player"),
+        Identity = "studio.curado.player",
+        Styles =
+        [
+            new()
+            {
+                Id = "curado", Label = "Moderno", AppName = "curado", Icon = Asset("curado", "app.ico"), Picture = Asset("curado", "icono.png"),
+                Scene = () => new RecordScene(sonidero: false), Track = Track("curado", 60 / 102.0), Ready = "ya suena",
+                Look = new()
+                {
+                    Ink = 0xFFEAF2, Paper = 0x260D26, Accent = 0xFF6F9A, Line = 0x8C4478, Selected = 0x4D1B46, Go = (0xFF8DB2, 0xFF5D93, 0x2A0716), Radius = 14,
+                    TitleFont = Pixel, TitleSize = 31, BodySize = 13.5, Buttons = 0xFFEAF2,
+                },
+            },
+            new()
+            {
+                Id = "sonidero", Label = "Sonidero", AppName = "curado", Icon = Asset("sonidero", "app.ico"), Picture = Asset("sonidero", "icono.png"),
+                Scene = () => new RecordScene(sonidero: true), Track = Track("sonidero", 60 / 84.0), Ready = "ya suena",
+                Look = new()
+                {
+                    Ink = 0xF9EFE6, Paper = 0x211514, Accent = 0xE0695B, Line = 0x86645A, Selected = 0x4A261F, Go = (0xE37A6C, 0xD66154, 0x1B0B09), Radius = 3,
+                    TitleFont = Pixel, TitleSize = 31, BodyFont = Pixel, BodySize = 18, Buttons = 0xF9EFE6,
+                },
+            },
+        ],
+        Page = new Rect(192, 252, 320, 314),
+        Main = new Rect(606, 582, 130, 146),
+        Centered = true,
+        Buttons = new Point(614, 58),
+        Outline = [new(110, 92), new(330, 36), new(580, 30), new(760, 30), new(760, 756), new(578, 756), .. WindowOutline.Arc(352, 406, 354, 50, 205, 40)],
+        Drag = [new Rect(110, 60, 470, 130), new Rect(40, 240, 100, 330), new Rect(596, 100, 150, 130)],
+        What = "Toca y mezcla la música que ya tienes.",
+        Facts = [("Dónde", "sólo para tu usuario"), ("Tu música", "no se mueve")],
+        Details =
+        [
+            ("Demostración", "Esta ventana enseña cómo se va a instalar curado. No escribe nada en tu equipo; hoy se instala con su instalador de siempre."),
+            ("Atribuciones", "Windows App SDK, .NET y Win2D (MIT, Microsoft) · Jersey 15 (OFL 1.1). Dibujos y música: curado."),
+        ],
+        Doing = "La aguja marca cuánto falta.",
+    };
+}

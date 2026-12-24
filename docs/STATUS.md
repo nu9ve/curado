@@ -1,5 +1,26 @@
 # curado status
 
+## A native Windows Setup as a demonstration; core `6bd9516` · 2026-12-23
+
+The pin moved from `74d2f59` to `6bd9516`: `nu9ve-json` reads and writes decimals
+as Python does, and the agent in the macOS bundle goes from 0.15.1 to 0.18.0.
+[`installer/windows`](../installer/windows/README.md) has a WinUI window shaped
+like a turntable, with music and two styles, on the core's `Nu9ve.Stage`. It
+installs nothing: the NSIS installer is still curado's.
+
+**Verified on Windows.** `bun test` (194, with a longer time limit for the
+theme matrix), `core:check`, and `cargo test` per package (audio 141, midi 30,
+curado 145). As before this pin, one test and clippy fail there
+([curado on Windows](WINDOWS.md)). The window opens in both styles, runs its
+demonstration to the end and cancels.
+
+**Not verified.** The macOS bundle has not been built with this pin, nor its
+agent run. The Setup's music has not been listened to, and other scales, high
+contrast and Narrator were not tried.
+
+**Next.** On a Mac, `bun run desktop:build` and open it. For Windows, decide
+whether the new window should run the NSIS installer.
+
 ## The suite's agent, offered once; core `74d2f59` · 2026-12-22
 
 ADR-057. The pin moved from `3f04861` to `74d2f59` in its own commit. The macOS

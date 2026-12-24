@@ -35,6 +35,8 @@ Generate the two BMPs with a script next to `scripts/icon.py` (for example `scri
 
 ### Phase 2 (optional): a shaped Setup from the suite base
 
+**The window exists as a demonstration (2026-12-23):** a turntable in [`installer/windows`](../installer/windows/README.md), on the core's `Nu9ve.Stage`. It installs nothing yet; what follows is still the proposal for that part.
+
 The suite has a reference Setup: `n-creator-utils`, `native/windows/Nuun.Setup` (WinUI 3, built on `Nu9ve.WinUI`).
 
 - A borderless window cut with `SetWindowRgn` into the app's own outline (nüün uses the SD card of its icon).
