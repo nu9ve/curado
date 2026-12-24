@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Base de la suite para Windows, sin UI: lo que sólo existe en Windows, el cliente del named pipe de un motor
+       (nu9ve-engine-v1 §1, §6.5, §9) y el trabajador de una vez con Job Object (§6.2). Referencia y re-exporta
+       Nu9ve.Core.Portable (tema, formato, reglas del shell, sobre, errores, marco, registro y catálogo de comandos):
+       quien referencia este proyecto ve los mismos tipos, en los mismos espacios de nombres, que antes de partirlo.
+       Sin el nombre ni los colores de ninguna app: cada una pasa su identidad. -->
+  <PropertyGroup>
+    <RootNamespace>Nu9ve</RootNamespace>
+    <!-- LibraryImport genera el código de P/Invoke del Job Object (Engine/OneShotWorker.cs) y de las comprobaciones
+         del servidor de un pipe (Engine/EnginePipeClient.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Nu9ve.Core.Portable\Nu9ve.Core.Portable.csproj" />
+  </ItemGroup>
+</Project>

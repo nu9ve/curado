@@ -57,3 +57,9 @@ rust/nu9ve-projects
 rust/nu9ve-recording
 rust/nu9ve-volumes
 swift/Sources/Nu9veAgentOffer/AgentOfferText.swift
+# The native Windows setup, a demonstration for now (installer/windows/Curado.Setup): Nu9ve.Stage and what it links.
+windows/Directory.Build.props
+windows/Nu9ve.Core
+windows/Nu9ve.Core.Portable
+windows/Nu9ve.WinUI
+windows/Nu9ve.Stage

@@ -1,7 +1,7 @@
 # Copia fijada de nu9ve/core. No se edita: el cambio va a nu9ve/core y se vuelve a sincronizar.
 repo=nu9ve/core
-commit=74d2f5999fb1b99f2e7486150a03e980449ce76c
-date=2026-12-21
+commit=6bd9516f29acb83ab488eb1c823c1ea142c42ac3
+date=2026-12-23
 path=brand/fonts.json
 path=brand/scripts
 path=brand/sources
@@ -57,3 +57,8 @@ path=scripts/commands-examples.py
 path=scripts/nu9ve_sign.py
 path=scripts/sync-core.sh
 path=swift/Sources/Nu9veAgentOffer/AgentOfferText.swift
+path=windows/Directory.Build.props
+path=windows/Nu9ve.Core
+path=windows/Nu9ve.Core.Portable
+path=windows/Nu9ve.Stage
+path=windows/Nu9ve.WinUI
