@@ -1,6 +1,6 @@
 # curado status
 
-## 0.2.0 prepared for the Mac, with its own disk image; core `e8d644b` · 2026-12-23
+## 0.2.0 prepared for the Mac, with its own disk image; core `95af576` · 2026-12-23
 
 ADR-058. `bun run desktop:release` leaves a disk image whose window is the
 turntable of the Windows setup, drawn by `scripts/dmg-art.ts`. The bundle now
