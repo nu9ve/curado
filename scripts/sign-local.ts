@@ -1,6 +1,15 @@
 import { chmod, copyFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { agentBinary } from './build-agent';
+
+/** HEAD, or null if a tracked file differs from it. */
+function cleanCommit(root: string): string | null {
+  const git = (...args: string[]) => Bun.spawnSync(['git', ...args], { cwd: root });
+  const status = git('status', '--porcelain', '--untracked-files=no');
+  if (status.exitCode !== 0 || status.stdout.toString().trim()) return null;
+  return git('rev-parse', 'HEAD').stdout.toString().trim() || null;
+}
+
 /**
  * Signs the macOS bundle with the suite's nu9ve_sign.py (nu9ve/core practices §2.1, ADR-041):
  * hardened runtime, the camera entitlement and a designated requirement by team, so macOS keeps
@@ -9,10 +18,12 @@ import { agentBinary } from './build-agent';
  * «Apple Development» identity in the keychain; without one it falls back to ad hoc and says so.
  *
  * Before signing it finishes the bundle: the suite's agent in Contents/Helpers (ADR-057), signed inside
- * out by the same team, and the build date a release needs in Info.plist.
+ * out by the same team, and the build date and commit a release needs in Info.plist. A checkout with
+ * changes stamps no commit, and a release refuses it: nobody could build that one again.
  *
  * `--release` (`bun run desktop:release`) then signs that bundle with Developer ID, notarizes it and
- * leaves the .dmg, its sha256 and the manifest in releases/ (practices §2.2). It publishes nothing, and
+ * leaves the .dmg, with the window of installer/macos, its sha256 and the manifest in releases/ (practices
+ * §2.2). It publishes nothing, and
  * nu9ve_sign.py refuses it without a «Developer ID Application» certificate. The notary profile is
  * CURADO_NOTARY_PROFILE, or `nu9ve-notary`.
  */
@@ -33,14 +44,30 @@ if (process.platform === 'darwin') {
     await mkdir(dirname(resolve(bundle, agent)), { recursive: true });
     await copyFile(agentBinary, resolve(bundle, agent));
     await chmod(resolve(bundle, agent), 0o755);
-    const stamp = Bun.spawnSync(
-      [
-        ...['/usr/bin/plutil', '-replace', 'Nu9veBuildDate', '-string'],
-        ...[new Date().toISOString(), resolve(bundle, 'Contents/Info.plist')],
-      ],
-      { stdout: 'inherit', stderr: 'inherit' },
-    );
-    if (stamp.exitCode !== 0) process.exit(stamp.exitCode ?? 1);
+    const stamps = [['Nu9veBuildDate', new Date().toISOString()]];
+    const commit = cleanCommit(root);
+    if (commit) stamps.push(['Nu9veBuildID', commit]);
+    else console.warn('This checkout has changes: the build names no commit.');
+    for (const [key, value] of stamps) {
+      const stamp = Bun.spawnSync(
+        [
+          ...['/usr/bin/plutil', '-replace', key, '-string', value],
+          resolve(bundle, 'Contents/Info.plist'),
+        ],
+        { stdout: 'inherit', stderr: 'inherit' },
+      );
+      if (stamp.exitCode !== 0) process.exit(stamp.exitCode ?? 1);
+    }
+  } else {
+    const stamped = Bun.spawnSync([
+      ...['/usr/bin/plutil', '-extract', 'Nu9veBuildID', 'raw', '-o', '-'],
+      resolve(bundle, 'Contents/Info.plist'),
+    ]);
+    const commit = cleanCommit(root);
+    if (!commit || stamped.stdout.toString().trim() !== commit) {
+      console.error('A release is built from a commit without changes: commit, then build again.');
+      process.exit(1);
+    }
   }
   const command = [
     'python3',
@@ -60,6 +87,7 @@ if (process.platform === 'darwin') {
   if (release)
     command.push(
       ...['--product', 'curado', '--out', resolve(root, 'releases')],
+      ...['--window', resolve(root, 'installer/macos')],
       ...['--profile', process.env.CURADO_NOTARY_PROFILE ?? 'nu9ve-notary'],
     );
   if (identity && identity !== '-') command.push('--identity', identity);

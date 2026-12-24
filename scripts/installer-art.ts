@@ -39,7 +39,7 @@ export function installerColors() {
   };
 }
 
-class Canvas {
+export class Canvas {
   readonly data: Uint8Array;
   constructor(
     readonly w: number,
@@ -192,11 +192,17 @@ export function decodeGrayPng(bytes: Uint8Array): Gray {
   return { w, h, data };
 }
 
-/** Draws the signature `width` pixels wide, centred on the canvas, by area average. */
-function stamp(canvas: Canvas, ink: Gray, width: number, top: number, color: RGB) {
+/** Draws the signature `width` pixels wide, centred on the canvas unless `left` says where, by area average. */
+export function stamp(
+  canvas: Canvas,
+  ink: Gray,
+  width: number,
+  top: number,
+  color: RGB,
+  left = Math.round((canvas.w - width) / 2),
+) {
   const scale = ink.w / width;
   const height = Math.round(ink.h / scale);
-  const left = Math.round((canvas.w - width) / 2);
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
       let sum = 0;
@@ -242,7 +248,7 @@ export function bmp(canvas: Canvas): Uint8Array {
   return out;
 }
 
-function png(canvas: Canvas): Uint8Array {
+export function png(canvas: Canvas): Uint8Array {
   const table = Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;

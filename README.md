@@ -58,7 +58,7 @@ Local listening and mixing work offline. Web services need internet. There is no
 
 The interface starts in Spanish; English is in Settings and still has some native messages in Spanish. BPM, key and grid are estimates you can correct.
 
-> **Early development · 0.1.0.** Built and tested automatically on Apple Silicon, and on Windows 11 x64 with [its own installer](docs/INSTALLER.md) built. Listening and hardware on Windows, Linux hardware validation and release signing are still pending. See [current status](docs/STATUS.md) and [what to know first](#before-you-start).
+> **Early development · 0.2.0.** Built and tested automatically on Apple Silicon, and on Windows 11 x64 with [its own installer](docs/INSTALLER.md) built. Listening and hardware on Windows, Linux hardware validation and release signing are still pending. See [current status](docs/STATUS.md) and [what to know first](#before-you-start).
 
 ## Install with your agent
 

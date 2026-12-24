@@ -1,5 +1,17 @@
 # curado status
 
+## 0.2.0 prepared for the Mac, with its own disk image; core `e8d644b` · 2026-12-23
+
+ADR-058. `bun run desktop:release` leaves a disk image whose window is the
+turntable of the Windows setup, drawn by `scripts/dmg-art.ts`. The bundle now
+carries the notices of everything it links (`licenses/THIRD-PARTY.txt`), both
+of curado's licenses and the commit it was built from. The pin brings the disk
+image window and the release tool; nothing of the app's own code changed.
+
+**Next.** On another Mac, download the image, drag curado and open it; then the
+maintainer decides whether to publish. Windows still needs the notices in its
+installer and a public signature.
+
 ## A native Windows Setup as a demonstration; core `6bd9516` · 2026-12-23
 
 The pin moved from `74d2f59` to `6bd9516`: `nu9ve-json` reads and writes decimals

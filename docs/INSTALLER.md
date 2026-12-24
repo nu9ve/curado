@@ -112,4 +112,22 @@ Two parts lean on behaviour that is not a documented contract, and degrade to a 
 
 **A WinUI app with an MSIX package** (nove, nüün) cannot use NSIS for its payload: it installs with `PackageManager`, and its reference is `Nuun.Setup` in `n-creator-utils`. What carries over is everything that is not NSIS: the table in [Behaviour](#behaviour), the voice, `/DEMO` as a labelled demonstration that writes nothing, art generated from the app's palette, and never ending a running app or its background host.
 
-**On macOS** curado installs with `bun run desktop:install`, a development script. A themed disk image is the suite's suggestion for a release and does not exist yet.
+## On macOS
+
+The download is a disk image whose window is the turntable: curado waits on its sleeve and Applications is the record's label ([ADR-058](DECISIONS.md)).
+
+| File                               | What it is                                                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `installer/macos/window.json`      | The window's size and where each icon goes, for the generator and for the core                        |
+| `installer/macos/window@2x.png`    | **Generated** by `scripts/dmg-art.ts`. Do not edit                                                    |
+| `scripts/dmg-art.ts`               | The turntable of the Windows setup, standing still                                                    |
+| `vendor/nu9ve-core/…/nu9ve_dmg.py` | Builds the image and its window. Checks that the names below the icons read in light and in dark mode |
+
+```bash
+bun run dmg:art            # after changing the colors, the mark or window.json
+bun run desktop:release    # build, sign, send to Apple, and leave the .dmg in releases/
+```
+
+To look at the window without signing or sending anything: `python3 -I vendor/nu9ve-core/scripts/nu9ve_dmg.py curado.app test.dmg --window installer/macos`.
+
+For development, `bun run desktop:install` still puts the app in `~/Applications`.

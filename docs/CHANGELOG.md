@@ -1,5 +1,11 @@
 # Change history
 
+## 0.2.0 · 2026-12-23 · A download for the Mac
+
+curado for Mac now has its own disk image, and it opens as a turntable: drag
+curado onto the record and it is installed. The app inside carries the licenses
+of everything it is made with, in `licenses/THIRD-PARTY.txt`.
+
 ## 2026-12-22 · The suite's features, offered once
 
 On a Mac, curado now carries the small nu9ve service that all the suite's apps

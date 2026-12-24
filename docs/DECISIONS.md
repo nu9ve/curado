@@ -1,5 +1,16 @@
 # Technical decisions
 
+## ADR-058 · The disk image opens as the turntable, and a build carries its notices — accepted (2026-12-23)
+
+The maintainer asked for something on the Mac like the shaped setups of Windows, even if only in the window where the app is dragged to its folder.
+
+- **The window.** `release --window` of the core (`nu9ve_dmg.py`) writes it without Finder or permissions. The app waits on its sleeve and Applications is the record's label. macOS allows only a still picture and the icons there: no motion, music or buttons.
+- **The picture is generated.** `scripts/dmg-art.ts` redraws `RecordScene.cs` in its «Moderno» colors, which match the icon, on the same grid of dots; `desktop:release` stops if the committed PNG is out of date. Finder writes the names in black or white, so both sit on a flat tone that reads with either.
+- **Not an installer app.** Dragging is what a Mac user expects, leaves nothing running and needs no helper. A `.pkg` or an installer with music was rejected.
+- **Notices.** `scripts/notices.ts` gathers the license of every crate in the app and in the agent, and of every interface package, and where to get the source of the MPL-2.0 ones. The build fails if one is missing.
+- **The commit.** `Nu9veBuildID` is the commit of a checkout without changes, and a release refuses any other.
+- **Reconsider** if the suite wants several looks: a disk image has one window, so it would mean one download per style.
+
 ## ADR-057 · curado carries the suite's agent and offers it at first use — accepted (2026-12-22)
 
 The suite decided (nu9ve-agent-v1 §3.2) that any of its apps brings the `nu9ve` agent and offers it once, so a person whose only app is curado still gets the suite page, shared controllers and the MCP.

@@ -56,7 +56,7 @@ Tu biblioteca y mezcla local funcionan sin internet. Los servicios web sí neces
 
 La interfaz comienza en español; el inglés está en Configuración y aún tiene algunos mensajes nativos en español. BPM, tonalidad y grid son estimaciones que puedes corregir.
 
-> **0.1.0 · en desarrollo.** Compilación y pruebas automatizadas en Apple Silicon, y en Windows 11 x64 con [su propio instalador](docs/INSTALLER.md) generado. Faltan escucharla y probar hardware en Windows, validación de hardware en Linux y distribución firmada. Revisa el [estado](docs/STATUS.md) y [lo que conviene saber](#antes-de-empezar).
+> **0.2.0 · en desarrollo.** Compilación y pruebas automatizadas en Apple Silicon, y en Windows 11 x64 con [su propio instalador](docs/INSTALLER.md) generado. Faltan escucharla y probar hardware en Windows, validación de hardware en Linux y distribución firmada. Revisa el [estado](docs/STATUS.md) y [lo que conviene saber](#antes-de-empezar).
 
 ## Dáselo a tu agente
 
