@@ -208,4 +208,4 @@ Automated checks and packaging pass; the following needs a person at a Windows m
 8. Display scaling at 125 %, 150 % and 200 %, and the always-on-top mini player.
 9. C++ allocations in the callback on Windows: the audit sees every Rust allocation here and passes, but its hook on the system allocator, which also sees Signalsmith's C++, is macOS only. x86 denormals inside Signalsmith are unreviewed.
 10. Stems from the interface on a real track: time and memory on a CPU, and a CUDA build of torch.
-11. The setup: everything under [What is verified](INSTALLER.md#what-is-verified) marked as not verified, starting with a real install and the same library in it. Start with `--demo`, which writes nothing.
+11. The setup: everything under [What is verified](INSTALLER.md#what-is-verified) marked as not verified, starting with the removal of the earlier installation. Start with `--demo`, which writes nothing.

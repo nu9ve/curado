@@ -2,7 +2,7 @@
 
 On Windows, curado installs from **`CuradoSetup.exe`**: one file with a window shaped like a turntable, music and two styles, that carries curado's package inside. It says what it installs, where and which version before anything happens, needs no administrator to install, never closes curado, and leaves an app that is removed from **Settings → Apps**. Decision: [ADR-060](DECISIONS.md). Evidence and limits: [Status](STATUS.md). How to build it: [curado on Windows](WINDOWS.md#5-build-and-install). For the Mac, see [below](#on-macos).
 
-**It has not installed curado on a real PC yet.** What was seen is its demonstration and its refusals: see [What is verified](#what-is-verified).
+**It has installed curado on one real PC** (2026-12-25). What was seen and what is missing: [What is verified](#what-is-verified).
 
 ## What the user meets
 
@@ -82,7 +82,11 @@ The setup speaks Spanish only; the NSIS installer it replaced also had English p
 
 ## What is verified
 
-On Windows 11 Pro 21H2 (22000) at 100 % (2026-12-25), without installing:
+On Windows 11 Pro 21H2 (22000) at 100 % (2026-12-25):
+
+- The maintainer installed 0.2.0 from Explorer and reports that it went very well. Windows lists the package as healthy, and curado opened from it with the library that 0.1.0 used, in the same folder.
+
+Before that, without installing:
 
 - The demonstration of the finished setup runs to the end in both styles. Its window goes at once and the entrance sounds whole.
 - With `--quiet`, a wrong argument, another app's package and a damaged one are refused in words, and nothing is written.
@@ -92,9 +96,9 @@ On Windows 11 Pro 21H2 (22000) at 100 % (2026-12-25), without installing:
 
 **Not verified**, all of it for a person at the PC, from Explorer:
 
-- The real install, trusting the certificate, **Abrir**, and hearing the music and the entrance.
-- That the packaged curado opens the same library, and plays, with WebView2, a MIDI controller and stem separation.
-- Removing the earlier installation with **Quitarla**, and that the library is still there.
+- Trusting the certificate on a PC that does not know it yet.
+- Playing, a MIDI controller and stem separation in the packaged curado, one by one.
+- Removing the earlier installation with **Quitarla**, and that the library is still there. That PC still has the 0.1.0, so Start shows two curado.
 - The wait with curado open, cancelling a real install, an update over an earlier package, and uninstalling.
 - 150 %, high contrast, keyboard, Narrator, and SmartScreen on a downloaded copy.
 

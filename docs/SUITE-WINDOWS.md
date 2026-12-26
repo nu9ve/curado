@@ -48,7 +48,7 @@ curado is the suite's most complete keyboard app: a catalog, badges with an Opti
 
 ## 7. Suggested order
 
-1. ~~The installer~~ Done 2026-12-25 as an MSIX in its own setup; next is a real install.
+1. ~~The installer~~ Done 2026-12-25 as an MSIX in its own setup, installed for real once; next is the rest of its list.
 2. `forced-colors` block and the native window theme on Windows.
 3. Common skins with their measures from nüün, then shared vectors for them.
 4. Decide on `CURADO_QA_ROOT`.
