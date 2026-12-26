@@ -6,15 +6,15 @@ On Windows, curado installs from **`CuradoSetup.exe`**: one file with a window s
 
 ## What the user meets
 
-| Page     | What it shows                                                                                                              | Buttons                                   |
-| -------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Welcome  | What it is, the version (and the installed one it goes over), where, your music, the style and **Detalles**                | **Instalar** or **Actualizar** · Ahora no |
-| Progress | Windows' real percentage; the record gains speed and the needle shows how much is left                                     | Cancelar                                  |
-| Finish   | Where it opens, how it is removed, that the library stays and, if it applies, the offer to remove the earlier installation | **Abrir** · Quitarla · Cerrar             |
+| Page     | What it shows                                                                                                                            | Buttons                                   |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Welcome  | What it is, the version (and the installed one it goes over), where, your music, the style and **Detalles**                              | **Instalar** or **Actualizar** · Ahora no |
+| Progress | Windows' real percentage; the record gains speed and the needle shows how much is left                                                   | Cancelar                                  |
+| Finish   | Where it opens, how it is removed, that the library stays and, only if the earlier installation could not be removed, why and its button | **Abrir** · Quitarla · Cerrar             |
 
 - **The style** (Moderno or Sonidero) is only the setup's. curado keeps its own theme, and nothing promises otherwise.
 - **curado is open:** the welcome page says so and waits, looking every second, and goes on by itself when you close it. It offers no button to close it, because curado may be playing.
-- **The earlier installer's curado (0.1.0, NSIS).** Both would be in Start. **Detalles** says it is there, and after installing the setup offers to remove it. It runs that version's own uninstaller with `/S`: removing the library is a check box of its window, which `/S` never shows. Both versions use the same library.
+- **The earlier installer's curado (0.1.0, NSIS).** Only one curado stays. The first page says that it replaces it and, once the new one is installed, the setup removes it, also with `--quiet`. It runs that version's own uninstaller with `/S`: removing the library is a check box of its window, which `/S` never shows. Both versions use the same library.
 - **WebView2 is missing:** it says so before offering to install. Windows 11 brings it.
 - **The first time on a PC,** Windows does not know the development certificate. The setup offers to trust it, the only step that asks for an administrator, and says so. A public signature removes that step.
 
@@ -98,7 +98,7 @@ Before that, without installing:
 
 - Trusting the certificate on a PC that does not know it yet.
 - Playing, a MIDI controller and stem separation in the packaged curado, one by one.
-- Removing the earlier installation with **Quitarla**, and that the library is still there. That PC still has the 0.1.0, so Start shows two curado.
+- The setup removing the earlier installation by itself. On that PC the same uninstaller was run by hand with `/S`: only the 0.2.0 stayed, and every file of the library was identical. The setup did only offer it then.
 - The wait with curado open, cancelling a real install, an update over an earlier package, and uninstalling.
 - 150 %, high contrast, keyboard, Narrator, and SmartScreen on a downloaded copy.
 

@@ -1,21 +1,27 @@
 # curado status
 
-## Windows: the shaped setup carries curado's package, and it has installed it; core `068d3cb` · 2026-12-25
+## Windows: the shaped setup carries curado's package, and it has installed it; core `9477dae` · 2026-12-25
 
 ADR-060. `bun run windows:release` leaves `target\windows\setup\CuradoSetup.exe`:
 one file, the turntable, with curado's MSIX inside. It keeps the library where it
-is, waits while curado is open, and offers to remove the NSIS 0.1.0 when it ends.
+is, waits while curado is open, and replaces the NSIS 0.1.0: only one curado stays.
 Its effects gained an entrance that sounds as curado opens. The build carries the
 third-party notices, which the Windows installer lacked. The NSIS installer stays
 in the repository until this one passes its list.
 
-The pin moves from `95af576` to `068d3cb`, which adds the core's packaging scripts
-and the offer at the end of a setup. The agent in the next macOS bundle goes from
+The pin moves from `95af576` to `9477dae`, which adds the core's packaging scripts
+and what a setup does after installing. The agent in the next macOS bundle goes from
 0.18.0 to 0.22.0; it was not built here.
 
 **Installed for real** by the maintainer, from Explorer, who reports that it went very
 well. Windows lists package 0.2.0.1 as healthy, and curado opened with the library that
-0.1.0 used. The 0.1.0 is still installed beside it.
+0.1.0 used. That setup only offered to remove the 0.1.0, and two curado were left in
+Start. The 0.1.0 was then removed with its own uninstaller and `/S`, with every file of
+the library identical, and the setup now does that by itself, after installing.
+
+**The next one, 0.2.0.2** (SHA-256 `d66dbdc7…`), is built and not installed. Its first
+page says that it goes over 0.2.0.1; its demonstration, its entrance and the refusal of
+a wrong argument with `--quiet` were seen.
 
 **Verified** on Windows 11 (22000), at 100 %, installing nothing. Package 0.2.0.1,
 setup 226 MiB (SHA-256 `89ce2701…`), signed with the development certificate. The
@@ -29,10 +35,10 @@ clippy, with 22 items used only on macOS, and one test with macOS paths. Two
 `notify` tests, which measure time, failed once while the audio tests ran beside
 them and passed in every run alone. The agent compiles with this pin.
 
-**Not verified.** Removing the 0.1.0, updating, cancelling, uninstalling and the rest of
+**Not verified.** The setup removing an earlier installation by itself, updating, cancelling, uninstalling and the rest of
 the list in [The installers](INSTALLER.md#what-is-verified).
 
-**Next.** The maintainer removes the 0.1.0 and goes on with the list. When it passes, `src-tauri/windows/` and its scripts go. A public signature is still a release
+**Next.** The maintainer goes on with the list. When it passes, `src-tauri/windows/` and its scripts go. A public signature is still a release
 gate.
 
 ## Windows: used on a real PC, and it opens without extra components · 2026-12-24

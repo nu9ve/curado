@@ -70,14 +70,14 @@ static class CuradoSetup
         Outline = [new(110, 92), new(330, 36), new(580, 30), new(760, 30), new(760, 756), new(578, 756), .. WindowOutline.Arc(352, 406, 354, 50, 205, 40)],
         Drag = [new Rect(110, 60, 470, 130), new Rect(40, 240, 100, 330), new Rect(596, 100, 150, 130)],
         What = "Toca y mezcla la música que ya tienes.",
-        Facts = [("Dónde", "sólo para tu usuario"), ("Tu música", "no se mueve")],
+        Facts = [earlier is null ? ("Dónde", "sólo para tu usuario") : ("Reemplaza", $"tu curado {earlier.Version}"), ("Tu música", "no se mueve")],
         Details = isDemo
             ? [("Demostración", "Esta ventana sólo enseña cómo se instala curado: no escribe nada en tu equipo."), credits]
             :
             [
                 ("Qué cambia", "Se instala como paquete de Windows, sólo para tu usuario y sin administrador. Se quita desde Configuración, Aplicaciones; tu biblioteca y tus ajustes se quedan."),
                 .. earlier is null ? Array.Empty<(string, string)>() :
-                    [("El curado que ya tienes", $"Está la versión {earlier.Version}, del instalador anterior. Las dos usan la misma biblioteca. Al terminar te ofrezco quitar ésa, con su propio desinstalador.")],
+                    [("El curado que ya tienes", $"Está la versión {earlier.Version}, del instalador anterior. Las dos usan la misma biblioteca. Cuando ésta quede instalada, quito la otra con su propio desinstalador: queda una sola.")],
                 ("Si curado está abierto", "Espero a que lo cierres. Puede estar sonando y yo no lo corto."),
                 ("Internet", "Instalar no usa internet y no se instala nada más."),
                 credits,

@@ -42,6 +42,14 @@ test('the earlier installation is removed only by its own uninstaller, which kee
   expect(all).not.toMatch(/(Directory|File)\.(Delete|Move)|DeleteSubKey|DeleteValue/);
 });
 
+test('only one curado stays: replacing the earlier one is part of installing, and is said before', () => {
+  expect(sources.get('InstalledCurado.cs')).toMatch(
+    /StageWaitAct remove = .*\{ Unattended = true \};/,
+  );
+  expect(sources.get('CuradoSetup.cs')).toContain('After = InstalledCurado.Left');
+  expect(sources.get('CuradoSetup.cs')).toContain('("Reemplaza", $"tu curado {earlier.Version}")');
+});
+
 test('each style carries its sound, with the entrance to the app at the end of its effects', () => {
   const words = sources.get('CuradoSetup.cs')!;
   const names = words.match(/effects = \[([^\]]*)\]/)![1].match(/\w+/g)!;

@@ -62,15 +62,15 @@ static class InstalledCurado
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return null; }
     }
 
-    /// <summary>What <see cref="StageSpec.After"/> offers: only one curado in Start.</summary>
+    /// <summary>What <see cref="StageSpec.After"/> does: only one curado stays. The welcome page says it.</summary>
     public static StageWait? Left() => Earlier() is not { } earlier ? null
-        : new("Queda la instalación anterior", $"Es curado {earlier.Version}, y salen dos en Inicio. Puedo quitarla con su propio desinstalador; tu biblioteca se queda.")
+        : new("Queda la instalación anterior", $"Es curado {earlier.Version}, y salen dos en Inicio. La quito con su propio desinstalador; tu biblioteca se queda.")
         {
             Act = remove,
             Unattended = $"Es curado {earlier.Version}: quítala en Configuración, Aplicaciones, sin marcar que borre tu biblioteca.",
         };
 
-    static readonly StageWaitAct remove = new("Quitarla", "Quitando la anterior", "Corre su propio desinstalador. Tu biblioteca y tus ajustes se quedan.", Remove);
+    static readonly StageWaitAct remove = new("Quitarla", "Quitando la anterior", "Corre su propio desinstalador. Tu biblioteca y tus ajustes se quedan.", Remove) { Unattended = true };
 
     /// <summary>
     /// Runs its uninstaller with <c>/S</c>. Removing the library is a check box of its window, which <c>/S</c> never shows.

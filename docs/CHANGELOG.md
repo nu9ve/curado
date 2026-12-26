@@ -4,8 +4,7 @@
 
 curado for Windows has a new installer: a window shaped like a turntable, with
 music and two styles, in a single file. If curado is open, it waits for you to
-close it. If you have the earlier version, it offers to remove it when it
-finishes. Your library stays where it was and both use the same one. It needs
+close it. If you have the earlier version, it replaces it, so only one stays. Your library stays where it was and both use the same one. It needs
 Windows 11, and it is much larger than the previous installer.
 
 ## 2026-12-24 · curado on Windows needs nothing else installed

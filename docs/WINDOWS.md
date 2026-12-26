@@ -106,7 +106,7 @@ Output, under `target\`:
 
 [The installers](INSTALLER.md) describes the setup, its switches and what is verified. It installs per user, adds curado to the Start menu and to **Settings → Apps**, and keeps the library. The signature is for development: the first time on a PC the setup offers to trust it, which asks for an administrator, and SmartScreen may warn. A public signature is a release gate in [Quality](QUALITY.md).
 
-To update, run the new setup. **If curado is open it waits for you to close it; it never closes it**, so a set is not cut. Do not end the process from Task Manager during a set either. If the PC still has the 0.1.0 of the earlier installer, the setup offers to remove it at the end.
+To update, run the new setup. **If curado is open it waits for you to close it; it never closes it**, so a set is not cut. Do not end the process from Task Manager during a set either. If the PC still has the 0.1.0 of the earlier installer, the setup removes it after installing, and says so first.
 
 To look at the setup without installing anything:
 
@@ -208,4 +208,4 @@ Automated checks and packaging pass; the following needs a person at a Windows m
 8. Display scaling at 125 %, 150 % and 200 %, and the always-on-top mini player.
 9. C++ allocations in the callback on Windows: the audit sees every Rust allocation here and passes, but its hook on the system allocator, which also sees Signalsmith's C++, is macOS only. x86 denormals inside Signalsmith are unreviewed.
 10. Stems from the interface on a real track: time and memory on a CPU, and a CUDA build of torch.
-11. The setup: everything under [What is verified](INSTALLER.md#what-is-verified) marked as not verified, starting with the removal of the earlier installation. Start with `--demo`, which writes nothing.
+11. The setup: everything under [What is verified](INSTALLER.md#what-is-verified) marked as not verified, starting with an update over an installed package. Start with `--demo`, which writes nothing.
