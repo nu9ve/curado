@@ -101,7 +101,7 @@ For a development session on a supported build environment:
 bun run desktop
 ```
 
-`bun run dev` previews the interface in a browser **without native audio**. On **Windows**, follow [curado on Windows](docs/WINDOWS.md): prerequisites with winget, `bun run windows:release` for [curado's own installer](docs/INSTALLER.md) (per user, two clicks, and it never closes a playing curado), what is macOS only and how to debug. Linux instructions are in [Platforms](docs/PLATFORMS.md). To update a local Mac build after changing code, run `bun run desktop:install`; use `--no-build` only immediately after a verified build.
+`bun run dev` previews the interface in a browser **without native audio**. On **Windows**, follow [curado on Windows](docs/WINDOWS.md): prerequisites with winget, `bun run windows:release` for [curado's own installer](docs/INSTALLER.md) (one file, per user, and it never closes a playing curado), what is macOS only and how to debug. Linux instructions are in [Platforms](docs/PLATFORMS.md). To update a local Mac build after changing code, run `bun run desktop:install`; use `--no-build` only immediately after a verified build.
 
 ## Your first mix
 

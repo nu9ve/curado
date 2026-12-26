@@ -1,5 +1,37 @@
 # curado status
 
+## Windows: the shaped setup carries curado's package, built and not installed; core `068d3cb` · 2026-12-25
+
+ADR-060. `bun run windows:release` leaves `target\windows\setup\CuradoSetup.exe`:
+one file, the turntable, with curado's MSIX inside. It keeps the library where it
+is, waits while curado is open, and offers to remove the NSIS 0.1.0 when it ends.
+Its effects gained an entrance that sounds as curado opens. The build carries the
+third-party notices, which the Windows installer lacked. The NSIS installer stays
+in the repository until this one has installed curado for real.
+
+The pin moves from `95af576` to `068d3cb`, which adds the core's packaging scripts
+and the offer at the end of a setup. The agent in the next macOS bundle goes from
+0.18.0 to 0.22.0; it was not built here.
+
+**Verified** on Windows 11 (22000), at 100 %, installing nothing. Package 0.2.0.1,
+setup 226 MiB (SHA-256 `89ce2701…`), signed with the development certificate. The
+demonstration runs to the end in both styles and its entrance sounds whole. With
+`--quiet`, a wrong argument, another app's package and a damaged one are refused in
+words. The setup finds the installed 0.1.0, and the offer to remove it was seen with
+a stand-in for the uninstaller: working, failing and done. `bun test`
+passes (206, with a longer time limit), as do `core:check`, `installer:check`,
+`build`, `format:check` and `cargo fmt`. `cargo test`: audio 141, midi 30, curado 145. What still fails there is what [curado on Windows](WINDOWS.md) already listed:
+clippy, with 22 items used only on macOS, and one test with macOS paths. Two
+`notify` tests, which measure time, failed once while the audio tests ran beside
+them and passed in every run alone. The agent compiles with this pin.
+
+**Not verified.** A real install and everything after it: the list is in
+[The installers](INSTALLER.md#what-is-verified).
+
+**Next.** The maintainer runs `CuradoSetup.exe` from Explorer. When it passes the
+list, `src-tauri/windows/` and its scripts go. A public signature is still a release
+gate.
+
 ## Windows: used on a real PC, and it opens without extra components · 2026-12-24
 
 ADR-059. curado was installed from its own installer on a second PC (Windows 11
@@ -21,8 +53,7 @@ update from an older version, the installer in Spanish on screen, other scales,
 high contrast and Narrator.
 
 **Next.** Uninstall it keeping the library, then try 0.2.0 on a PC without the
-redistributable. The third-party notices and a public signature are still
-missing from the Windows installer.
+redistributable.
 
 ## 0.2.0 published for the Mac, with its own disk image; core `95af576` · 2026-12-24
 

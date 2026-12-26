@@ -89,31 +89,32 @@ Starts Vite on `127.0.0.1:1420` and the native app in debug, with a console that
 bun run windows:release
 ```
 
-It checks that the installer's art matches the theme, runs `bun tauri build`, and prints the installer's size, SHA-256 and whether it is signed; the hash is also written beside it. `bun tauri build` alone makes the same installer. Do not use `bun run desktop:build` or `bun run desktop:install`: they are macOS only (`--bundles app`, codesign, LaunchServices). The first build downloads NSIS from Tauri's official releases into its cache.
+It generates the icons and the third-party notices, builds `curado.exe`, packs it as an MSIX, signs it with the suite's development certificate and puts the setup around it. It prints the size, the SHA-256 and who signed it. `bun run windows:release --package` repeats only the package and the setup. Do not use `bun run desktop:build` or `bun run desktop:install`: they are macOS only. `bun tauri build` alone makes the [earlier NSIS installer](INSTALLER.md#the-earlier-installer).
+
+Besides the [prerequisites](#1-prerequisites) it needs the .NET 10 SDK, a Windows SDK with `makeappx` (10.0.22000 or later) and Python 3 with `py -3 -m pip install Pillow fontTools resvg-py`. If `cargo` says that the `stable` toolchain is missing its manifest, reinstall it, or build with another for that terminal: `$env:RUSTUP_TOOLCHAIN = "1.99.1"`.
 
 `.cargo/config.toml` links the C and C++ runtimes into `curado.exe` (ADR-059). Without it the app needs `MSVCP140.dll`, which Windows does not include, and would not open on a PC without Microsoft's redistributable. After a toolchain change, `dumpbin /dependents target\release\curado.exe` must list neither `MSVCP140.dll` nor `VCRUNTIME140.dll`.
 
-Output, under `target\release\`:
+Output, under `target\`:
 
-| File                                     | What it is                                                                       |
-| ---------------------------------------- | -------------------------------------------------------------------------------- |
-| `curado.exe`                             | The app itself, runnable in place for a quick try                                |
-| `bundle\nsis\curado_0.1.0_x64-setup.exe` | curado's own installer: per user, no administrator, into `%LOCALAPPDATA%\curado` |
-| `bundle\nsis\SHA256SUMS.txt`             | Its SHA-256, to publish beside it                                                |
+| File                                | What it is                                                      |
+| ----------------------------------- | --------------------------------------------------------------- |
+| `windows\setup\CuradoSetup.exe`     | The one file to give someone: the setup with the package inside |
+| `windows\SHA256SUMS.txt`            | Its SHA-256, to publish beside it                               |
+| `windows\curado-<version>-x64.msix` | The package alone. Its fourth number goes up with each build    |
+| `release\curado.exe`                | The app itself, runnable in place for a quick try               |
 
-The installer has curado's own pages and words, in Spanish or English after the system; [The Windows installer](INSTALLER.md) describes them, its switches and what is verified. A first install is two clicks. It adds curado to the Start menu and to **Settings → Apps**, published by nu9ve, for uninstalling. It is not signed, so SmartScreen may warn on first run: **More info → Run anyway**. Signing is a release gate in [Quality](QUALITY.md).
+[The installers](INSTALLER.md) describes the setup, its switches and what is verified. It installs per user, adds curado to the Start menu and to **Settings → Apps**, and keeps the library. The signature is for development: the first time on a PC the setup offers to trust it, which asks for an administrator, and SmartScreen may warn. A public signature is a release gate in [Quality](QUALITY.md).
 
-An MSI is no longer built by default: it installed per machine with administrator rights and without any of the above. `bun tauri build --bundles msi` still makes one.
+To update, run the new setup. **If curado is open it waits for you to close it; it never closes it**, so a set is not cut. Do not end the process from Task Manager during a set either. If the PC still has the 0.1.0 of the earlier installer, the setup offers to remove it at the end.
 
-To update, run the new installer: it says from which version to which, installs over the old one and keeps the library. **If curado is open the installer waits for you to close it; it never closes it**, so a set is not cut. Do not end the process from Task Manager during a set either.
-
-To look at the installer without installing anything, add `/DEMO`:
+To look at the setup without installing anything:
 
 ```powershell
-target\release\bundle\nsis\curado_0.1.0_x64-setup.exe /DEMO
+target\windows\setup\CuradoSetup.exe --demo
 ```
 
-**Run the installer yourself, from Explorer or your own terminal.** Some agent apps on Windows, including the Claude desktop app, are MSIX packages, and Windows redirects what their child processes write under `AppData` into the package's own folder. An installer started from there lands in `%LOCALAPPDATA%\Packages\<app>\LocalCache\Local\curado` instead of `%LOCALAPPDATA%\curado`; it still runs, but other programs may not see it and removing the agent app can remove it too. An agent can build the installer; installing is better done by hand.
+**Install yourself, from Explorer or your own terminal.** Some agent apps on Windows, including the Claude desktop app, are MSIX packages, and Windows redirects what their child processes write under `AppData` into the package's own folder. An agent can build the setup; installing is better done by hand.
 
 **Trying a build without installing.** Run `target\release\curado.exe` in place. From your own terminal or Explorer it uses the real library in `%APPDATA%\studio.curado.player`. Started by an agent app packaged as MSIX, its library, settings and MIDI mappings land in that package's folder instead, so a try from an agent is a clean QA run that never touches your library; close it like any app. To try a MIDI controller this way, close other DJ software first and choose its port in **Configuración → MIDI** ([MIDI](MIDI.md)).
 
@@ -185,9 +186,9 @@ How it differs from macOS:
 | Crackles                                                                                                       | Raise the buffer in **Configuración → Audio**. Bluetooth and some USB devices resample in Windows' audio engine; a wired interface at 48 kHz is a fairer test.                                                                                                                      |
 | A MIDI controller does not appear                                                                              | WinMM lets only one program open a MIDI port. Close other DJ software, then reconnect the controller.                                                                                                                                                                               |
 | Alt opens nothing but a key combination does nothing either                                                    | Report it with the exact keys: Alt combinations reaching WebView2 are not verified yet.                                                                                                                                                                                             |
-| SmartScreen blocks the installer                                                                               | Unsigned local build: **More info → Run anyway**.                                                                                                                                                                                                                                   |
-| The installer says curado is open                                                                              | Close curado yourself, from its window or its tray icon, then **Reintentar**. The installer never ends it. A silent run (`/S`) exits with code 2 instead.                                                                                                                           |
-| The installer looks plain: light buttons, gray page, system font                                               | Its theme leans on Windows 11; the text stays readable either way. Report the Windows version. In high contrast it uses Windows' colors on purpose.                                                                                                                                 |
+| SmartScreen blocks the setup                                                                                   | It has no public signature yet: **More info → Run anyway**.                                                                                                                                                                                                                         |
+| The setup says curado is open                                                                                  | Close curado yourself, from its window or its tray icon, and the setup goes on. It never ends it. A silent run fails with code 1 instead.                                                                                                                                           |
+| Windows does not trust the package                                                                             | The development certificate is not on this PC yet: press **Confiar e instalar** in the setup and accept Windows' question.                                                                                                                                                          |
 | Builds are very slow                                                                                           | Windows Defender scans every object file. Excluding the checkout's `target\` folder from real-time scanning speeds it up markedly; it is your security decision.                                                                                                                    |
 | The library looks empty after reinstalling                                                                     | Check `%APPDATA%\studio.curado.player\curado.sqlite` exists. The identifier is the same on every OS and version, so it is reused.                                                                                                                                                   |
 
@@ -207,4 +208,4 @@ Automated checks and packaging pass; the following needs a person at a Windows m
 8. Display scaling at 125 %, 150 % and 200 %, and the always-on-top mini player.
 9. C++ allocations in the callback on Windows: the audit sees every Rust allocation here and passes, but its hook on the system allocator, which also sees Signalsmith's C++, is macOS only. x86 denormals inside Signalsmith are unreviewed.
 10. Stems from the interface on a real track: time and memory on a CPU, and a CUDA build of torch.
-11. The installer: an update from an older version, the folder picker, uninstalling with and without the library, its pages in Spanish on screen, a silent run with curado open, high contrast, 125 % to 200 % scaling, Narrator, and SmartScreen on a downloaded copy. Start with `/DEMO`, which writes nothing.
+11. The setup: everything under [What is verified](INSTALLER.md#what-is-verified) marked as not verified, starting with a real install and the same library in it. Start with `--demo`, which writes nothing.

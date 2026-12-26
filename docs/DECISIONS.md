@@ -1,5 +1,19 @@
 # Technical decisions
 
+## ADR-060 · On Windows, curado is an MSIX inside its own setup — accepted (2026-12-25)
+
+The maintainer liked the shaped setup and asked for each app of the suite to install with its own, in one file. It takes the place of the NSIS installer of ADR-034, whose reason against a shaped window was that it could only run another installer and show no progress. With a package, Windows gives the progress, the undo and the uninstall.
+
+- **The package.** `curado.exe` and its licenses, as an MSIX with the identity curado always had, `studio.curado.player`. Its writes are not virtualized: the library stays in `%APPDATA%\studio.curado.player` and outlives an uninstall. It declares nothing beyond running as a desktop app.
+- **The setup.** `CuradoSetup.exe` carries the package and checks it before reading it. The window, the pages and the packaging are the core's (`Nu9ve.Stage`, `package-msix.ps1`); curado has the words, the drawing, the music and what to look for on the PC.
+- **Never closes curado,** as before: it waits, and a silent run fails.
+- **The earlier installation is offered, not removed.** After installing, a button runs its own uninstaller with `/S`, which cannot reach the check box that deletes the library. A silent run only says it is there.
+- **The style is the setup's.** curado's theme is in its database and is the person's; the setup does not write there.
+- **The NSIS installer stays in the repository until this one has installed curado for real,** passed its checks and been accepted by the maintainer. `windows:release` no longer builds it; `bun tauri build` still does. Then `src-tauri/windows/` and its scripts go, except what the disk image's art takes from `installer-art.ts`.
+- **Notices.** The Windows build now carries `licenses/THIRD-PARTY.txt` and both of curado's licenses, as the Mac's does.
+- **Cost.** 226 MiB instead of 4.7 MiB; pages only in Spanish; no choice of folder and no desktop shortcut; Windows 11 only; and until there is a public signature, trusting a development certificate once, as administrator.
+- **Reconsider** if the size or the certificate keeps people from installing it.
+
 ## ADR-059 · The Windows build carries its C++ runtime — accepted (2026-12-23)
 
 `curado.exe` imported `MSVCP140.dll`, because Signalsmith Stretch is C++ and Tauri only makes the C runtime static. Windows does not include that file and the installer did not bring it, so on a PC without Microsoft's Visual C++ redistributable curado would not open.
@@ -307,7 +321,7 @@ The rekordbox XML export wrote a temporary file and renamed it without syncing t
 - **Two messages.** A failure before the rename keeps the previous XML and says so; a failure syncing the folder after it says the new file is in place but not confirmed on disk.
 - **Not yet:** the stems manifest and job files (`stems.rs`) still write directly. They belong with the stems supervisor (`nu9ve-jobs`).
 
-## ADR-034 · A Windows installer with curado's identity: own NSIS template, generated art, never ends a running app — accepted (2026-11-11)
+## ADR-034 · A Windows installer with curado's identity: own NSIS template, generated art, never ends a running app — to be replaced by ADR-060 (2026-11-11)
 
 The maintainer asked for an installer that looks and talks like curado, in the fewest steps, and that can serve as the example for the other nu9ve apps. See [The Windows installer](INSTALLER.md).
 

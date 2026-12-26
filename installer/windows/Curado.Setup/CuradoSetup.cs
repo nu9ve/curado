@@ -5,29 +5,46 @@ using Windows.Foundation;
 namespace Curado.Setup;
 
 /// <summary>
-/// curado's Setup: a turntable. The record barely turns while it waits and reaches its 33⅓ at the end. Today curado is
-/// installed by src-tauri/windows (NSIS); this window does not call it yet and is a demonstration.
+/// curado's Setup: a turntable. The record barely turns while it waits and reaches its 33⅓ at the end.
 /// </summary>
 static class CuradoSetup
 {
+    public const string Identity = "studio.curado.player";
+
     static string Asset(string style, string name) => Path.Combine(AppContext.BaseDirectory, "Assets", style, name);
 
-    static readonly string[] effects = ["hover0", "hover1", "hover2", "select", "shift", "start", "tick0", "tick1", "tick2", "tick3", "tick4", "tick5", "tick6", "tick7", "tick8", "tick9", "done", "back"];
+    static readonly string[] effects = ["hover0", "hover1", "hover2", "select", "shift", "start", "tick0", "tick1", "tick2", "tick3", "tick4", "tick5", "tick6", "tick7", "tick8", "tick9", "done", "back", "open"];
+
+    /// <summary>The generated icon, in every size; without it, the style's own, of 72 px.</summary>
+    static string Icon(string style, string variant)
+    {
+        var made = Path.Combine(AppContext.BaseDirectory, "Assets", "icons", variant, "app.ico");
+        return File.Exists(made) ? made : Asset(style, "app.ico");
+    }
 
     static StageTrack Track(string style, double beat) =>
         new(Asset(style, "calma.m4a"), Asset(style, "lleno.m4a"), Asset(style, "efectos.m4a"), beat * 4, beat * 64, beat, 3.2, effects);
 
     const string Pixel = "ms-appx:///Assets/Jersey15-Regular.ttf#Jersey 15";
 
-    public static StageSpec Spec() => new()
+    static readonly (string Label, string Text) credits =
+        ("Atribuciones", "Windows App SDK, .NET y Win2D (MIT, Microsoft) · Jersey 15 (OFL 1.1) · las bibliotecas de curado, con sus licencias en la carpeta licenses. Dibujos y música: curado.");
+
+    /// <param name="isDemo">Without a package: it installs nothing, and says so.</param>
+    public static StageSpec Spec(bool isDemo) => Spec(isDemo, isDemo ? null : InstalledCurado.Earlier());
+
+    static StageSpec Spec(bool isDemo, InstalledCurado.Previous? earlier) => new()
     {
         Voice = new("curado", DataFolder: "%APPDATA%\\studio.curado.player"),
-        Identity = "studio.curado.player",
+        Identity = Identity,
+        Check = InstalledCurado.Lacks,
+        Before = InstalledCurado.Wait,
+        After = InstalledCurado.Left,
         Styles =
         [
             new()
             {
-                Id = "curado", Label = "Moderno", AppName = "curado", Icon = Asset("curado", "app.ico"), Picture = Asset("curado", "icono.png"),
+                Id = "curado", Label = "Moderno", AppName = "curado", Icon = Icon("curado", "bender"), Picture = Asset("curado", "icono.png"),
                 Scene = () => new RecordScene(sonidero: false), Track = Track("curado", 60 / 102.0), Ready = "ya suena",
                 Look = new()
                 {
@@ -37,7 +54,7 @@ static class CuradoSetup
             },
             new()
             {
-                Id = "sonidero", Label = "Sonidero", AppName = "curado", Icon = Asset("sonidero", "app.ico"), Picture = Asset("sonidero", "icono.png"),
+                Id = "sonidero", Label = "Sonidero", AppName = "curado", Icon = Icon("sonidero", "original"), Picture = Asset("sonidero", "icono.png"),
                 Scene = () => new RecordScene(sonidero: true), Track = Track("sonidero", 60 / 84.0), Ready = "ya suena",
                 Look = new()
                 {
@@ -54,11 +71,19 @@ static class CuradoSetup
         Drag = [new Rect(110, 60, 470, 130), new Rect(40, 240, 100, 330), new Rect(596, 100, 150, 130)],
         What = "Toca y mezcla la música que ya tienes.",
         Facts = [("Dónde", "sólo para tu usuario"), ("Tu música", "no se mueve")],
-        Details =
-        [
-            ("Demostración", "Esta ventana enseña cómo se va a instalar curado. No escribe nada en tu equipo; hoy se instala con su instalador de siempre."),
-            ("Atribuciones", "Windows App SDK, .NET y Win2D (MIT, Microsoft) · Jersey 15 (OFL 1.1). Dibujos y música: curado."),
-        ],
+        Details = isDemo
+            ? [("Demostración", "Esta ventana sólo enseña cómo se instala curado: no escribe nada en tu equipo."), credits]
+            :
+            [
+                ("Qué cambia", "Se instala como paquete de Windows, sólo para tu usuario y sin administrador. Se quita desde Configuración, Aplicaciones; tu biblioteca y tus ajustes se quedan."),
+                .. earlier is null ? Array.Empty<(string, string)>() :
+                    [("El curado que ya tienes", $"Está la versión {earlier.Version}, del instalador anterior. Las dos usan la misma biblioteca. Al terminar te ofrezco quitar ésa, con su propio desinstalador.")],
+                ("Si curado está abierto", "Espero a que lo cierres. Puede estar sonando y yo no lo corto."),
+                ("Internet", "Instalar no usa internet y no se instala nada más."),
+                credits,
+            ],
+        // curado does not read the Setup's style: no Keep, and the question promises nothing.
+        Question = "¿Con qué estilo lo instalamos?",
         Doing = "La aguja marca cuánto falta.",
     };
 }

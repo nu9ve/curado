@@ -89,7 +89,7 @@ bun run desktop:install
 
 `desktop:install` es **solo para macOS**. Deja `~/Applications/curado.app`, verifica la firma local y la registra para Spotlight/Raycast. No la abre ni cierra una instancia existente. Sal de curado antes de actualizar; el índice del launcher puede tardar. Firma con tu identidad Apple Development (ad hoc si no hay ninguna), no es una notarización para distribución.
 
-Para desarrollo: `bun run desktop`. `bun run dev` solo muestra la interfaz en el navegador, sin audio nativo. En **Windows**, sigue [curado en Windows](docs/WINDOWS.md) (en inglés): requisitos con winget, `bun run windows:release` para [el instalador propio de curado](docs/INSTALLER.md) (por usuario, dos clics, y nunca cierra un curado que está sonando), qué es solo de macOS y cómo depurar. Linux tiene sus requisitos en [Plataformas](docs/PLATFORMS.md) y aún necesita validación física.
+Para desarrollo: `bun run desktop`. `bun run dev` solo muestra la interfaz en el navegador, sin audio nativo. En **Windows**, sigue [curado en Windows](docs/WINDOWS.md) (en inglés): requisitos con winget, `bun run windows:release` para [el instalador propio de curado](docs/INSTALLER.md) (un solo archivo, por usuario, y nunca cierra un curado que está sonando), qué es solo de macOS y cómo depurar. Linux tiene sus requisitos en [Plataformas](docs/PLATFORMS.md) y aún necesita validación física.
 
 Después de cambiar código, `bun run desktop:install` recompila y actualiza tu Mac. `--no-build` solo reutiliza un bundle que acabas de compilar y verificar.
 

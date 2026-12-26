@@ -1,123 +1,102 @@
-# The Windows installer
+# The installers
 
-curado's installer for Windows looks and talks like curado, and stays an honest installer: it says what it installs, where and which version before anything happens, needs no administrator, never closes the app for you, and removes cleanly from **Settings → Apps**. It is one `.exe` of about 4 MiB made by Tauri's own NSIS toolchain, with no new dependency. Decision: [ADR-034](DECISIONS.md). Evidence and limits: [Status](STATUS.md). How to build and run it: [curado on Windows](WINDOWS.md#5-build-and-install).
+On Windows, curado installs from **`CuradoSetup.exe`**: one file with a window shaped like a turntable, music and two styles, that carries curado's package inside. It says what it installs, where and which version before anything happens, needs no administrator to install, never closes curado, and leaves an app that is removed from **Settings → Apps**. Decision: [ADR-060](DECISIONS.md). Evidence and limits: [Status](STATUS.md). How to build it: [curado on Windows](WINDOWS.md#5-build-and-install). For the Mac, see [below](#on-macos).
 
-**Used on Windows 11 on 2026-12-23:** installed and reinstalled over itself, with its pages seen in English. Uninstalling has not been tried. See [What is verified](#what-is-verified).
+**It has not installed curado on a real PC yet.** What was seen is its demonstration and its refusals: see [What is verified](#what-is-verified).
 
 ## What the user meets
 
-Two clicks on a first install: **Instalar**, then **¡A darle!**.
+| Page     | What it shows                                                                                                              | Buttons                                   |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Welcome  | What it is, the version (and the installed one it goes over), where, your music, the style and **Detalles**                | **Instalar** or **Actualizar** · Ahora no |
+| Progress | Windows' real percentage; the record gains speed and the needle shows how much is left                                     | Cancelar                                  |
+| Finish   | Where it opens, how it is removed, that the library stays and, if it applies, the offer to remove the earlier installation | **Abrir** · Quitarla · Cerrar             |
 
-| Page     | What it shows                                                                                                                                                                                                                                     | Buttons                   |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| Welcome  | The mark and the grooves at the left; at the right `curado`, a greeting, and four facts: what (name, version, architecture), where (the folder, with **Cambiar…**), your music (played, never moved or edited) and permissions (no administrator) | **Instalar** · Ahorita no |
-| Progress | A block progress bar in the accent; details on request                                                                                                                                                                                            | none while it works       |
-| Finish   | Where curado now lives, the first mix in one line, **Abrir curado** and a desktop shortcut, both ticked as upstream does                                                                                                                          | **¡A darle!**             |
-
-- **Updating** takes the same two clicks. The welcome page says "from 0.1.0 to 0.2.0, your library stays", the button says **Actualizar**, and the new version installs over the old one in its own folder.
-- **Same version or an older installer** adds Tauri's maintenance page (reinstall or uninstall), themed. Choosing uninstall there removes curado and ends; upstream went on to install it again.
-- **curado is open:** the installer says so and waits. It never ends the process, because curado may be playing; see [Behaviour](#behaviour).
-- **Uninstalling** says what stays before removing anything: your music always, and your library unless you tick the box.
-
-The window keeps the system title bar and its buttons, as the suite asks on Windows; the caption is dark with the accent as the window border on Windows 11.
+- **The style** (Moderno or Sonidero) is only the setup's. curado keeps its own theme, and nothing promises otherwise.
+- **curado is open:** the welcome page says so and waits, looking every second, and goes on by itself when you close it. It offers no button to close it, because curado may be playing.
+- **The earlier installer's curado (0.1.0, NSIS).** Both would be in Start. **Detalles** says it is there, and after installing the setup offers to remove it. It runs that version's own uninstaller with `/S`: removing the library is a check box of its window, which `/S` never shows. Both versions use the same library.
+- **WebView2 is missing:** it says so before offering to install. Windows 11 brings it.
+- **The first time on a PC,** Windows does not know the development certificate. The setup offers to trust it, the only step that asks for an administrator, and says so. A public signature removes that step.
 
 ## Command line
 
-| Run                               | Does                                                                                                                       |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `curado_0.1.0_x64-setup.exe`      | The pages above                                                                                                            |
-| `… /DEMO`                         | Walks every page and writes nothing: no files, no registry, no shortcuts, no download. The caption and both pages say DEMO |
-| `… /S`                            | Silent install for the current user                                                                                        |
-| `… /P`                            | Progress page only                                                                                                         |
-| `… /D=C:\some\folder`             | Another folder (last argument, no quotes: NSIS's rule)                                                                     |
-| `… /NS`, `/R`, `/ARGS`, `/UPDATE` | Tauri's own switches, unchanged                                                                                            |
+| Run                             | Does                                                                                                |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `CuradoSetup.exe`               | The pages above                                                                                     |
+| `… --demo`                      | Walks every page and writes nothing; the first page says it is a demonstration                      |
+| `… --quiet` or `/quiet`         | No window: installs and writes one line. With curado open it does not install and does not close it |
+| `… --skin curado` or `sonidero` | Opens in that style                                                                                 |
+| `… --package <file.msix>`       | Installs another package of curado, never of another app                                            |
 
-Exit codes are NSIS's: `0` installed, `1` cancelled by the user, `2` stopped by the installer, which includes "curado is open" in silent and passive runs. The suite's WinUI Setup uses other numbers (0 installed, 1 failed, 2 arguments, 3 cancelled); curado keeps NSIS's, which package managers already understand.
+Exit codes: `0` installed, `1` failed (also "curado is open" without a window), `2` arguments or package refused, `3` cancelled. `NU9VE_SETUP_SILENT=1` opens it without sound. A silent run never removes the earlier installation: its line says it is there.
 
 ## Behaviour
 
-| Rule                                      | How                                                                                                                                                                |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Says what, where, which version and who   | Welcome page facts; publisher `nu9ve` in **Settings → Apps** and in the file's properties                                                                          |
-| Per user, no administrator                | `installMode: currentUser`, `RequestExecutionLevel user`, `%LOCALAPPDATA%\curado`                                                                                  |
-| Never ends a running app                  | `NU_REQUIRE_APP_CLOSED` asks Restart Manager whether the executable is in use and only waits. Upstream's check force-closes the app, without asking in silent mode |
-| Checks before writing                     | The welcome page tests that the folder takes files and that curado is closed, before the first file is copied                                                      |
-| Your library is not an install's business | Only the uninstaller's check box removes `%APPDATA%\studio.curado.player` and its cache. Your music is never touched                                               |
-| High contrast                             | Windows' own colors replace the theme on every control the installer colors; dark buttons and window colors are skipped                                            |
-| Keyboard and Narrator                     | Native controls: Enter installs, Esc cancels, facts are real text                                                                                                  |
-| Quiet mode for scripts                    | `/S`, with the exit codes above                                                                                                                                    |
-| Shows nothing it does not do              | `/DEMO` exists so the pages can be reviewed and pictured without installing                                                                                        |
+| Rule                            | How                                                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Per user, no administrator      | An MSIX installed with Windows' own package API                                                                                                               |
+| All or nothing                  | Windows undoes a cancelled or failed install                                                                                                                  |
+| Never ends a running app        | `InstalledCurado.Wait` looks for a curado running from either installation and only waits. A test fails if the setup's code learns to end a process           |
+| Installs only what it carries   | The package and the certificate are checked against SHA-256 compiled into the setup, and held open until it finishes                                          |
+| The library is not its business | The package virtualizes no writes, so the library stays in `%APPDATA%\studio.curado.player`, where the earlier installer had it. Uninstalling leaves it there |
+| Asks for nothing more           | The package declares no camera, microphone, file types, background task or start with Windows                                                                 |
+| Can be quieted and stopped      | Mute is on every page; motion stops with Windows' animations off; it starts silent with a screen reader                                                       |
 
 ## Files
 
-| File                                                                                 | What it is                                                                                                                |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `src-tauri/tauri.windows.conf.json`                                                  | NSIS as the Windows bundle, per user, Spanish and English, and the paths below                                            |
-| `src-tauri/windows/installer.nsi`                                                    | Tauri's template (tauri-cli 2.12.4) with curado's pages and words. Every change is marked `curado:`                       |
-| `src-tauri/windows/installer-kit.nsh`                                                | The theme and the three behaviours as macros. No product name: any nu9ve app can use it unchanged                         |
-| `src-tauri/windows/palette.nsh`, `sidebar.bmp`, `header.bmp`, `Jersey15-Regular.ttf` | **Generated** by `scripts/installer-art.ts`. Do not edit                                                                  |
-| `src-tauri/windows/nu9ve.png`                                                        | The nu9ve signature as ink coverage; the only image not generated                                                         |
-| `scripts/installer-art.ts`                                                           | Colors from `palette(DEFAULT_THEME)`, grain from `dither.ts`, mark from `LOGO_CELLS`, font rebuilt from Fontsource's WOFF |
-| `scripts/installer-check.ts`                                                         | Renders the template as Tauri does and compiles it with makensis in seconds                                               |
-| `scripts/windows-release.ts`                                                         | Builds the installer and writes its SHA-256 beside it                                                                     |
-| `scripts/installer.test.ts`                                                          | The contracts above as tests, part of `bun run check`                                                                     |
+| File                                                  | What it is                                                                                                      |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `installer/windows/Curado.Setup/CuradoSetup.cs`       | Words, colors, outline and where the page goes                                                                  |
+| `installer/windows/Curado.Setup/InstalledCurado.cs`   | What this PC already has: a curado that is open, the earlier installation, WebView2                             |
+| `installer/windows/Curado.Setup/RecordScene.cs`       | The drawing: one screen of dots, the legend and the arm                                                         |
+| `installer/windows/Curado.Setup/Assets/<style>`       | Two takes of the same music, a strip of effects (the last one, `open`, is the entrance to the app) and the icon |
+| `installer/windows/Package/AppxManifest.template.xml` | The package's manifest                                                                                          |
+| `scripts/windows-release.ts`                          | Icons, notices, `curado.exe`, the package and the setup around it                                               |
+| `scripts/setup.test.ts`                               | The rules above as tests, part of `bun run check`                                                               |
+| `vendor/nu9ve-core/windows/Nu9ve.Stage`               | The window, pages, sound and package checks, shared by the suite. Never edited here                             |
+| `vendor/nu9ve-core/scripts/windows/package-msix.ps1`  | Packs and signs. Never edited here                                                                              |
 
 ```powershell
-bun run installer:art      # after changing the theme, the mark or the art
-bun run installer:check    # art up to date, and the template compiles without new warnings
-bun run windows:release    # the installer, its SHA-256 and whether it is signed
+bun run installer:check              # the setup and the earlier installer compile
+bun run windows:release              # everything, into target\windows\setup\CuradoSetup.exe
+bun run windows:release --package    # only the package and the setup, with the last curado.exe
 ```
 
-**Art.** The sidebar is drawn on a grid of 2×2 pixels, so 150 % and 200 % scale it by whole steps. Colors come only from `palette()`, as [Themes](THEMES.md) asks. Contrast on both surfaces: text 15.3, secondary 8.4, muted 5.4, accent 4.7.
+It carries .NET and the Windows App SDK uncompressed, because the suite's rules for Windows do not allow executable packers: 226 MiB, against 4.7 MiB for the NSIS installer.
 
-**Font.** Jersey 15 is the app's display font. GDI loads TrueType, not WOFF, so the script rebuilds the `.ttf` that the WOFF contains; the installer registers it for its own process only and removes nothing from the system. Its license is in `licenses/fonts`.
+## The earlier installer
 
-**Template and Tauri upgrades.** The template is upstream's file with marked blocks. After upgrading Tauri, take the new upstream template, compare it with the one this was based on, and carry the differences over; `bun scripts/installer-check.ts --template <file>` compiles any template with this project's values, which tells upstream's warnings from ours. The check's renderer is strict: a variable Tauri does not provide fails there, not in a release.
+The NSIS installer of [ADR-034](DECISIONS.md) made curado 0.1.0's setup: 4.7 MiB, in Spanish and English, into `%LOCALAPPDATA%\curado`. It stays in `src-tauri/windows/` until `CuradoSetup.exe` has installed curado for real and passed the list below; then it goes. `bun tauri build` still makes it, unsigned, as `target\release\bundle\nsis\curado_<version>_x64-setup.exe`. `/DEMO` walks its pages and writes nothing, `/S` installs silently, and it never closes curado either.
+
+`scripts/installer-art.ts` generates its art, colors and font from the theme, and the Mac's disk image takes its drawing tools and the nu9ve signature from there. `installer.nsi` is Tauri's template (tauri-cli 2.12.4) with every change marked `curado:`; `scripts/installer-check.ts` compiles it and `scripts/installer.test.ts` holds its rules.
 
 ## How it talks
 
-The installer speaks Spanish first, as the app does, and English on an English system. One voice for both:
+The setup speaks Spanish only; the NSIS installer it replaced also had English pages. Its voice:
 
 1. **Facts first.** What, where, which version, your data and permissions are each said once, plainly.
-2. **A button says what it does.** Instalar, Actualizar, Siguiente. At most one playful button per page (Ahorita no, ¡A darle!), and never on something that deletes.
+2. **A button says what it does.** Instalar, Actualizar, Quitarla. Nothing playful on something that removes.
 3. **Mexican and light.** Sayings and wordplay: _pásale a lo barrido_, _la toco, pero no la muevo_, _ahí nos vidrios_. Nothing crude, nothing at the user's expense, nothing that must be explained to be understood. When the joke and the fact compete, the fact wins.
 4. **Errors say what to do.** A light title (_Algo tronó_), then the next step.
-5. **The installer is "I", the user is "tú".** _No puedo escribir en esa carpeta._
-6. **English is written, not translated:** the same facts with its own turns of phrase.
-7. **Two lines at most.**
-
-Every text has both languages; a test fails if one is missing or unused.
+5. **The setup is "I", the user is "tú".** _Yo no lo cierro._
 
 ## What is verified
 
-Automatically, on Windows 11 Pro 26200 (2026-11-11):
+On Windows 11 Pro 21H2 (22000) at 100 % (2026-12-25), without installing:
 
-- makensis 3.13 compiles the rendered template with no warning beyond one upstream already has.
-- The installer tests pass: generated files match the generator, sizes and contrast, both languages complete, no force-close anywhere, `/DEMO` returns before any write, upstream's hooks and switches kept.
-- A silent `/S /DEMO` run exits `0` and leaves the uninstall entry, the install folder and both shortcuts exactly as they were.
+- The demonstration of the finished setup runs to the end in both styles. Its window goes at once and the entrance sounds whole.
+- With `--quiet`, a wrong argument, another app's package and a damaged one are refused in words, and nothing is written.
+- The setup finds the 0.1.0 of the earlier installer. The offer to remove it was seen on the last page with a stand-in for the uninstaller: working, failing and done.
+- The package has curado's identity, its licenses and third-party notices, and `curado.exe` asks for no component that Windows lacks.
+- `scripts/setup.test.ts` passes.
 
-By use, on Windows 11 Pro 21H2 (22000) in English at 100 % (2026-12-23):
+**Not verified**, all of it for a person at the PC, from Explorer:
 
-- Welcome, same version, progress and finish on screen. Two texts were cut and are fixed: the fact labels ("YOUR MUSIC"; by measure also "TU MÚSICA" and "PERMISOS") and the header's "y" and "g".
-- A first install and a reinstall over it, from Explorer: no administrator prompt, shortcuts made, curado opened from the finish page, and the same tracks and settings in the library.
-- With curado open and playing, the installer says so, does not close it, and the music goes on. Cancel returns to the welcome page.
-
-**Not verified:**
-
-- Uninstalling, with and without the library.
-- The pages in Spanish on screen, an update from an older version, and the folder picker.
-- Exit code `2` in a silent run with curado open.
-- High contrast, 125 %, 150 % and 200 % scaling, Narrator heard, and Windows 10.
-- SmartScreen on a downloaded copy: a locally built one shows no warning.
-- Signing. The installer is unsigned and SmartScreen will warn; signing is a release gate in [Quality](QUALITY.md).
-
-Two parts lean on behaviour that is not a documented contract, and degrade to a readable installer if it changes: the `DarkMode_Explorer` button theme (otherwise light buttons on the dark bar) and a dialog's background color through `SetCtlColors` (otherwise a gray page behind colored text blocks). Text and background are always set as a pair, so text cannot end up unreadable.
-
-## Using it in another nu9ve app
-
-**A Tauri app** takes four things: `installer-kit.nsh` as it is; `installer-art.ts` with its own mark and palette; `installer.nsi` with the `curado:` words and pages replaced by its own; and the `bundle.windows.nsis` block. `installer-check.ts` works as it is. When the suite's shared repository exists, the kit and the check are what belongs there; the art, the words and the pages are each app's identity.
-
-**A WinUI app with an MSIX package** (nove, nüün) cannot use NSIS for its payload: it installs with `PackageManager`, and its reference is `Nuun.Setup` in `n-creator-utils`. What carries over is everything that is not NSIS: the table in [Behaviour](#behaviour), the voice, `/DEMO` as a labelled demonstration that writes nothing, art generated from the app's palette, and never ending a running app or its background host.
+- The real install, trusting the certificate, **Abrir**, and hearing the music and the entrance.
+- That the packaged curado opens the same library, and plays, with WebView2, a MIDI controller and stem separation.
+- Removing the earlier installation with **Quitarla**, and that the library is still there.
+- The wait with curado open, cancelling a real install, an update over an earlier package, and uninstalling.
+- 150 %, high contrast, keyboard, Narrator, and SmartScreen on a downloaded copy.
 
 ## On macOS
 

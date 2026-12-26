@@ -87,7 +87,7 @@ For development, `bun run desktop` starts the native app and dev server. `bun ru
 
 After source changes have passed checks, run `bun run desktop:install` again. Use `--no-build` only for a bundle just built from the intended source. Do not claim an update installed when the installer reports an open app or permission failure. Documentation-only changes do not change the installed binary.
 
-Windows/Linux: use `bun run desktop` for development and `bun tauri build` for native packaging on that OS. The Mac install/signing scripts are not cross-platform installers. See [Platforms](PLATFORMS.md). On Windows, [curado on Windows](WINDOWS.md) has the exact prerequisites and a debugging table, `bun run windows:release` builds the installer, and [The Windows installer](INSTALLER.md) describes it.
+Windows/Linux: use `bun run desktop` for development. On Linux, `bun tauri build` packages; on Windows, `bun run windows:release`. The Mac install/signing scripts are not cross-platform installers. See [Platforms](PLATFORMS.md). On Windows, [curado on Windows](WINDOWS.md) has the exact prerequisites and a debugging table, and [The installers](INSTALLER.md) describes it.
 
 ## Troubleshooting
 

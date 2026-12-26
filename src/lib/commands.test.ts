@@ -51,7 +51,11 @@ describe('commands (nu9ve-commands-v1)', () => {
     const file = join(ROOT, 'target', 'curado-commands.json');
     mkdirSync(join(ROOT, 'target'), { recursive: true });
     writeFileSync(file, JSON.stringify(commandsCatalog()));
-    const run = spawnSync('python3', ['-I', script, '--validate', file], { encoding: 'utf8' });
+    // On Windows, python3 is often only the Store's shortcut.
+    const [python, ...version] = process.platform === 'win32' ? ['py', '-3'] : ['python3'];
+    const run = spawnSync(python, [...version, '-I', script, '--validate', file], {
+      encoding: 'utf8',
+    });
     expect(run.stderr + run.stdout, 'commands-examples.py --validate').toContain(
       '"surface_catalog"',
     );

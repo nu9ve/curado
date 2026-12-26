@@ -4,7 +4,7 @@ Status: **proposal** (2026-11-09). **Section 2 was carried out on 2026-11-11**. 
 
 ## 1. Where curado stands
 
-curado is the suite's **Tauri** case on Windows. It builds and passes `cargo test`, `clippy` and `bun run check` on Windows 11, and `bun tauri build` produces NSIS and MSI installers (2026-11-06). It has not been heard on Windows yet. It brings three lessons the suite has adopted:
+curado is the suite's **Tauri** case on Windows. It builds and passes `cargo test`, `clippy` and `bun run check` on Windows 11, and `bun run windows:release` packages it (MSIX in its own setup, 2026-12-25). It has not been heard on Windows yet. It brings three lessons the suite has adopted:
 
 - The installer must be run by hand. An agent app packaged as MSIX virtualizes its children's `AppData`, so an installer started from it lands in `Packages\…\LocalCache`.
 - `.gitattributes` with LF is required; Git for Windows checks out CRLF by default.
@@ -14,36 +14,7 @@ What it lacks relative to the suite standards is mostly **identity at install ti
 
 ## 2. Installer with identity (windows-app-v1 §9)
 
-**Done 2026-11-11, not seen on screen yet.** What follows is the proposal as written; the outcome is in [The Windows installer](INSTALLER.md). It differs in three ways: the template is curado's own after all, because configuration could not color pages, drop the directory page or stop the default installer from force-closing a running curado; the wordmark is live text in Jersey 15 rather than drawn into a bitmap; and the hooks slot carries the theme kit instead of a hook.
-
-Before that, the NSIS installer was Tauri's default: generic pages, unsigned, `currentUser` to `%LOCALAPPDATA%\curado`. The suite asks that installing feel like the app while staying an honest installer. That means it says what, where and which version; shows real progress; offers Cancel; explains errors in words; works with keyboard and Narrator; has a quiet mode; and asks for admin only when needed.
-
-### Phase 1: brand the NSIS installer (config only, no new dependency)
-
-`src-tauri/tauri.conf.json` → `bundle.windows.nsis`:
-
-| Key                                                      | Proposal                                                                                                    | Why                                                                          |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `installMode`                                            | `"currentUser"`                                                                                             | What happens today, but stated explicitly; no admin                          |
-| `installerIcon`                                          | `icons/icon.ico`                                                                                            | Same mark as the app                                                         |
-| `headerImage` (150×57 BMP), `sidebarImage` (164×314 BMP) | Generated from `palette()` with the Bayer 8×8 dither of `dither.ts`, coral `#d66154`, wordmark in Jersey 15 | The «curado» original style at install time; deterministic, no hand-made art |
-| `languages` + `displayLanguageSelector`                  | Spanish and English (check the exact names in Tauri's NSIS list)                                            | The suite's base language is Spanish (theme §9)                              |
-| `installerHooks` (`.nsh`)                                | Only to show the library location and say that uninstalling keeps it                                        | Honest «what and where»; nothing hidden                                      |
-| `template`                                               | Not at first                                                                                                | A custom `.nsi` is maintenance; start with images and hooks                  |
-
-Generate the two BMPs with a script next to `scripts/icon.py` (for example `scripts/installer-art.ts`), from the same palette function. This follows the theme rule that colors come only from `palette()`. Silent mode stays NSIS's `/S`. Signing remains a release gate in [Quality](QUALITY.md).
-
-### Phase 2 (optional): a shaped Setup from the suite base
-
-**The window exists as a demonstration (2026-12-23):** a turntable in [`installer/windows`](../installer/windows/README.md), on the core's `Nu9ve.Stage`. It installs nothing yet; what follows is still the proposal for that part.
-
-The suite has a reference Setup: `n-creator-utils`, `native/windows/Nuun.Setup` (WinUI 3, built on `Nu9ve.WinUI`).
-
-- A borderless window cut with `SetWindowRgn` into the app's own outline (nüün uses the SD card of its icon).
-- The app's skins, its own − and × at the top right, and dragging by the header.
-- `--quiet` with stable exit codes; with no package, a labelled demonstration.
-
-For curado the outline would come from its identity, for instance a record or a cassette, with no third-party marks. Unlike nüün, curado's payload is the NSIS installer. The Setup would therefore run it silently (`/S`), show an **indeterminate** but visible bar (NSIS reports no percentage), and keep NSIS as the owner of uninstalling (Settings → Apps). Decide this together with the maintainer. Phase 1 alone already meets the contract's «should».
+Done as the suite's other apps: an MSIX inside curado's own shaped setup, in one file. [The installers](INSTALLER.md) describes it and [ADR-060](DECISIONS.md) says why it replaced the NSIS installer, which had been branded first (ADR-034).
 
 ## 3. Window on Windows (windows-app-v1 §1–§3)
 
@@ -77,9 +48,9 @@ curado is the suite's most complete keyboard app: a catalog, badges with an Opti
 
 ## 7. Suggested order
 
-1. ~~Phase 1 installer art and config~~ Done 2026-11-11 with its own template; next is looking at it on screen, starting with `/DEMO`.
+1. ~~The installer~~ Done 2026-12-25 as an MSIX in its own setup; next is a real install.
 2. `forced-colors` block and the native window theme on Windows.
 3. Common skins with their measures from nüün, then shared vectors for them.
-4. Decide on `CURADO_QA_ROOT` and on a phase 2 Setup.
+4. Decide on `CURADO_QA_ROOT`.
 
 None of these touches the audio callback, the engine or the library. Follow [Quality](QUALITY.md) before calling any of it shipped.

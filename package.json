@@ -18,7 +18,7 @@
     "dmg:art": "bun scripts/dmg-art.ts",
     "notices": "bun scripts/notices.ts",
     "installer:art": "bun scripts/installer-art.ts",
-    "installer:check": "bun scripts/installer-art.ts --check && bun scripts/installer-check.ts",
+    "installer:check": "bun scripts/installer-art.ts --check && bun scripts/installer-check.ts && dotnet build installer/windows/Curado.Setup -c Release -nologo",
     "windows:release": "bun scripts/windows-release.ts",
     "docs:pictures": "bun scripts/preview/pictures.ts",
     "check:input": "bun scripts/preview/check-input.ts && bun scripts/preview/check-list.ts && bun scripts/preview/check-tracking.ts && bun scripts/preview/check-pieces.ts",

@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- curado's Setup with identity (windows-app-v1 §9). The window, the sound and the pages are the suite's (Nu9ve.Stage);
-       the drawing, the words and the music are here. For now it is a labelled demonstration: it installs and writes nothing. -->
+       the drawing, the words and the music are here. scripts/windows-release.ts puts the package inside, and then it is a
+       single CuradoSetup.exe (SetupPayload.targets). Built on its own it is a labelled demonstration that writes nothing. -->
+  <PropertyGroup>
+    <CuradoIcons Condition="'$(CuradoIcons)' == ''">$(MSBuildThisFileDirectory)..\..\..\target\brand-icons\curado</CuradoIcons>
+  </PropertyGroup>
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
@@ -8,7 +12,8 @@
     <RootNamespace>Curado.Setup</RootNamespace>
     <AssemblyName>CuradoSetup</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\curado\app.ico</ApplicationIcon>
+    <ApplicationIcon>$(CuradoIcons)\bender\app.ico</ApplicationIcon>
+    <ApplicationIcon Condition="!Exists('$(CuradoIcons)\bender\app.ico')">Assets\curado\app.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
@@ -22,6 +27,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <SatelliteResourceLanguages>es-MX;es;en-US;en</SatelliteResourceLanguages>
   </PropertyGroup>
+  <Import Project="..\..\..\vendor\nu9ve-core\windows\Nu9ve.Stage\SetupPayload.targets" />
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
   </ItemGroup>
@@ -30,5 +36,9 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The generated icons, in every size; those in Assets are only 72 px. -->
+    <Content Include="$(CuradoIcons)\bender\app.ico;$(CuradoIcons)\original\app.ico" Condition="Exists('$(CuradoIcons)\bender\app.ico')"
+             Link="Assets\icons\$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))\app.ico"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
