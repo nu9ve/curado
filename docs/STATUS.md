@@ -1,6 +1,6 @@
 # curado status
 
-## Windows: the shaped setup carries curado's package, and it has installed it; core `9477dae` · 2026-12-25
+## Windows: the shaped setup carries curado's package, and it has installed it; core `d9e3674` · 2026-12-25
 
 ADR-060. `bun run windows:release` leaves `target\windows\setup\CuradoSetup.exe`:
 one file, the turntable, with curado's MSIX inside. It keeps the library where it
@@ -9,8 +9,8 @@ Its effects gained an entrance that sounds as curado opens. The build carries th
 third-party notices, which the Windows installer lacked. The NSIS installer stays
 in the repository until this one passes its list.
 
-The pin moves from `95af576` to `9477dae`, which adds the core's packaging scripts
-and what a setup does after installing. The agent in the next macOS bundle goes from
+The pin moves from `95af576` to `d9e3674`, which adds the core's packaging scripts,
+what a setup does after installing, and a window that does not wait for the package. The agent in the next macOS bundle goes from
 0.18.0 to 0.22.0; it was not built here.
 
 **Installed for real** by the maintainer, from Explorer, who reports that it went very
@@ -19,9 +19,10 @@ well. Windows lists package 0.2.0.1 as healthy, and curado opened with the libra
 Start. The 0.1.0 was then removed with its own uninstaller and `/S`, with every file of
 the library identical, and the setup now does that by itself, after installing.
 
-**The next one, 0.2.0.2** (SHA-256 `d66dbdc7…`), is built and not installed. Its first
-page says that it goes over 0.2.0.1; its demonstration, its entrance and the refusal of
-a wrong argument with `--quiet` were seen.
+**The next one, 0.2.0.4,** is built and not installed. Its first page says that it goes
+over 0.2.0.1. A setup whose package was altered refuses in words, and with `--quiet`
+returns 1. The demonstration, its entrance and the refusal of a wrong argument were
+seen with 0.2.0.2.
 
 **Verified** on Windows 11 (22000), at 100 %, installing nothing. Package 0.2.0.1,
 setup 226 MiB (SHA-256 `89ce2701…`), signed with the development certificate. The

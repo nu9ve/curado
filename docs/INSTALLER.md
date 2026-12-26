@@ -32,15 +32,15 @@ Exit codes: `0` installed, `1` failed (also "curado is open" without a window), 
 
 ## Behaviour
 
-| Rule                            | How                                                                                                                                                           |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Per user, no administrator      | An MSIX installed with Windows' own package API                                                                                                               |
-| All or nothing                  | Windows undoes a cancelled or failed install                                                                                                                  |
-| Never ends a running app        | `InstalledCurado.Wait` looks for a curado running from either installation and only waits. A test fails if the setup's code learns to end a process           |
-| Installs only what it carries   | The package and the certificate are checked against SHA-256 compiled into the setup, and held open until it finishes                                          |
-| The library is not its business | The package virtualizes no writes, so the library stays in `%APPDATA%\studio.curado.player`, where the earlier installer had it. Uninstalling leaves it there |
-| Asks for nothing more           | The package declares no camera, microphone, file types, background task or start with Windows                                                                 |
-| Can be quieted and stopped      | Mute is on every page; motion stops with Windows' animations off; it starts silent with a screen reader                                                       |
+| Rule                            | How                                                                                                                                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Per user, no administrator      | An MSIX installed with Windows' own package API                                                                                                                                                          |
+| All or nothing                  | Windows undoes a cancelled or failed install                                                                                                                                                             |
+| Never ends a running app        | `InstalledCurado.Wait` looks for a curado running from either installation and only waits. A test fails if the setup's code learns to end a process                                                      |
+| Installs only what it carries   | The package and the certificate are checked against SHA-256 compiled into the setup, and held open until it finishes. The package leaves the setup once its window is open: the antivirus reads it whole |
+| The library is not its business | The package virtualizes no writes, so the library stays in `%APPDATA%\studio.curado.player`, where the earlier installer had it. Uninstalling leaves it there                                            |
+| Asks for nothing more           | The package declares no camera, microphone, file types, background task or start with Windows                                                                                                            |
+| Can be quieted and stopped      | Mute is on every page; motion stops with Windows' animations off; it starts silent with a screen reader                                                                                                  |
 
 ## Files
 
