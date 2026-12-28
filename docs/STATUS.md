@@ -19,8 +19,9 @@ well. Windows lists package 0.2.0.1 as healthy, and curado opened with the libra
 Start. The 0.1.0 was then removed with its own uninstaller and `/S`, with every file of
 the library identical, and the setup now does that by itself, after installing.
 
-**0.2.0.6 is public** as [v0.2.0.6](https://github.com/nu9ve/curado/releases/tag/v0.2.0.6) (2026-12-27, setup SHA-256
-`83533449…`), for people who want to try it. It replaces 0.2.0.5, withdrawn the same
+**0.2.0.7 is public** as [v0.2.0.7](https://github.com/nu9ve/curado/releases/tag/v0.2.0.7) (2026-12-27, setup SHA-256
+`23bb6165…`), for people who want to try it. 0.2.0.6, the same app without the record
+that can be played, stays there too. 0.2.0.5 was withdrawn the same
 day: the maintainer downloaded that one and its window closed by itself after
 **Instalar**, although Windows did install curado. WinUI looks for its resources under
 the name of the `.exe`, and the published file had another name than the one rehearsed.
@@ -30,12 +31,12 @@ another app than the packages signed as `nu9ve dev (local)`, so those are uninst
 first; the library stays. The demonstration runs to the end in both styles, under the
 published name and with the «(1)» of a browser. No PC has trusted that certificate from the setup yet.
 
-**Its record can be played,** built and rehearsed as 0.2.0.7, not published. A click stops
+**Its record can be played.** A click stops
 or starts it, holding it brakes it and dragging it scratches the music, also while
 installing. In silence it stays still, except while installing. Seen with a real
 pointer: a quarter turn of the hand turns the record a quarter. The music was mixed
 without a speaker: untouched it is the same sample by sample, stopped it is silence,
-and a scratch neither jumps nor clips. Nobody has heard it yet.
+and a scratch neither jumps nor clips.
 
 Neither the program nor the
 setup carries the paths of the PC that built them any more: the build maps them and
