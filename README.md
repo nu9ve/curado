@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">curado</h1>
 <p align="center">Your music. Two decks. Room to play.<br>A desktop music player and mixer, made for your keyboard.</p>
-<p align="center"><a href="README.es.md">Español</a> · <a href="https://github.com/nu9ve/curado/releases/latest">Download for Mac</a> · <a href="docs/SETUP.md">Install with your agent</a> · <a href="docs/README.md">Documentation</a> · Made by <a href="https://nu9ve.xyz">nu9ve</a></p>
+<p align="center"><a href="README.es.md">Español</a> · <a href="https://github.com/nu9ve/curado/releases/latest">Download for Mac</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.2.0.5">for Windows</a> · <a href="docs/SETUP.md">Install with your agent</a> · <a href="docs/README.md">Documentation</a> · Made by <a href="https://nu9ve.xyz">nu9ve</a></p>
 
 Listen to your local collection, try a transition, or play a whole set from your keyboard. **curado** is a music library and a two-deck console laid out like an all-in-one DJ system, with its own audio engine. Your music stays where it is; curado never moves or edits your files.
 
@@ -60,9 +60,13 @@ The interface starts in Spanish; English is in Settings and still has some nativ
 
 > **Early development · 0.2.0.** Built and tested automatically on Apple Silicon, and on Windows 11 x64 with [its own installer](docs/INSTALLER.md) built. Listening and hardware on Windows, Linux hardware validation and signing for Windows are still pending. See [current status](docs/STATUS.md) and [what to know first](#before-you-start).
 
-## Download for Mac
+## Download
 
-[Download the latest curado](https://github.com/nu9ve/curado/releases/latest) for Macs with Apple Silicon and macOS 12 or later, signed and notarized by Apple. Open the `.dmg` and drag curado onto the record. There is no Intel, Windows or Linux download yet: there, build it from source.
+[Download the latest curado](https://github.com/nu9ve/curado/releases/latest) for Macs with Apple Silicon and macOS 12 or later, signed and notarized by Apple. Open the `.dmg` and drag curado onto the record.
+
+[Download curado for Windows](https://github.com/nu9ve/curado/releases/tag/v0.2.0.5), for Windows 11 x64. It has no public signature yet: Windows warns (**More info → Run anyway**), and the first time the installer, in Spanish, asks you to trust nu9ve's certificate, which needs an administrator. The release explains each step and how to tell us what happened.
+
+There is no Intel Mac or Linux download yet: there, build it from source.
 
 ## Install with your agent
 

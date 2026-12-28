@@ -58,9 +58,13 @@ La interfaz comienza en español; el inglés está en Configuración y aún tien
 
 > **0.2.0 · en desarrollo.** Compilación y pruebas automatizadas en Apple Silicon, y en Windows 11 x64 con [su propio instalador](docs/INSTALLER.md) generado. Faltan escucharla y probar hardware en Windows, validación de hardware en Linux y la firma para Windows. Revisa el [estado](docs/STATUS.md) y [lo que conviene saber](#antes-de-empezar).
 
-## Descargar para Mac
+## Descargar
 
-[Descarga la última versión de curado](https://github.com/nu9ve/curado/releases/latest) para Mac con Apple Silicon y macOS 12 o posterior, firmada y notarizada por Apple. Abre el `.dmg` y arrastra curado al disco. Aún no hay descarga para Intel, Windows ni Linux: ahí se compila desde el código.
+[Descarga la última versión de curado](https://github.com/nu9ve/curado/releases/latest) para Mac con Apple Silicon y macOS 12 o posterior, firmada y notarizada por Apple. Abre el `.dmg` y arrastra curado al disco.
+
+[Descarga curado para Windows](https://github.com/nu9ve/curado/releases/tag/v0.2.0.5), para Windows 11 de 64 bits. Todavía no tiene una firma pública: Windows avisa (**Más información → Ejecutar de todas formas**) y, la primera vez, el instalador pide confiar en el certificado de nu9ve, con permiso de administrador. La página de la descarga explica cada paso y cómo contarnos qué pasó.
+
+Aún no hay descarga para Mac con Intel ni para Linux: ahí se compila desde el código.
 
 ## Dáselo a tu agente
 
