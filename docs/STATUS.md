@@ -29,7 +29,10 @@ The core's setup now carries them under a fixed name. The app is the same progra
 It is signed as `CN=nu9ve.xyz`, a certificate nu9ve makes itself: for Windows it is
 another app than the packages signed as `nu9ve dev (local)`, so those are uninstalled
 first; the library stays. The demonstration runs to the end in both styles, under the
-published name and with the «(1)» of a browser. No PC has trusted that certificate from the setup yet.
+published name and with the «(1)» of a browser. The maintainer
+downloaded and installed 0.2.0.7: SmartScreen let it go on, Windows refused the unknown
+certificate, the setup trusted it and installed 33 seconds later, and curado opened. The
+record and its sound are approved. No other PC has installed it yet.
 
 **Its record can be played.** A click stops
 or starts it, holding it brakes it and dragging it scratches the music, also while

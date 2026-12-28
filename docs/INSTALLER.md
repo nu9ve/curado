@@ -97,14 +97,15 @@ Before that, without installing:
 - The setup finds the 0.1.0 of the earlier installer. The offer to remove it was seen on the last page with a stand-in for the uninstaller: working, failing and done.
 - The package has curado's identity, its licenses and third-party notices, and `curado.exe` asks for no component that Windows lacks.
 - `scripts/setup.test.ts` passes.
+- By the maintainer, with 0.2.0.7 downloaded: past SmartScreen, trusting the certificate, installing, opening, the record under the hand and its sound. Running it again with the same version installed ends well too.
 
 **Not verified**, all of it for a person at the PC, from Explorer:
 
-- Trusting the certificate on a PC that does not know it yet.
+- Any of it on another PC than the maintainer's.
 - Playing, a MIDI controller and stem separation in the packaged curado, one by one.
 - The setup removing the earlier installation by itself. On that PC the same uninstaller was run by hand with `/S`: only the 0.2.0 stayed, and every file of the library was identical. The setup did only offer it then.
 - The wait with curado open, cancelling a real install, an update over an earlier package, and uninstalling.
-- 150 %, high contrast, keyboard, Narrator, and SmartScreen on a downloaded copy.
+- 150 %, high contrast, keyboard and Narrator.
 
 ## On macOS
 
