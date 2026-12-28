@@ -13,7 +13,7 @@ namespace Curado.Setup;
 /// <summary>
 /// The turntable in one screen of dots three units wide: record, letters, base and dust. Its whole pace comes from
 /// <see cref="StageFrame.Drive"/>: in the welcome the record takes over a minute per turn and its legend can be read; it
-/// gains speed with the install and ends at 33⅓.
+/// gains speed with the install and ends at 33⅓. A hand can stop it and scratch it (<see cref="Record"/>).
 /// </summary>
 sealed class RecordScene(bool sonidero) : StageScene
 {
@@ -40,7 +40,7 @@ sealed class RecordScene(bool sonidero) : StageScene
     readonly byte[] bytes = new byte[Count * 4];
     CanvasBitmap? screen, legend;
     CanvasStrokeStyle? round;
-    double turn, dust, sparkle, arm, sweep;
+    double dust, sparkle, arm, sweep;
 
     static float Hash(double a, double b)
     {
@@ -136,11 +136,12 @@ sealed class RecordScene(bool sonidero) : StageScene
         screen = CanvasBitmap.CreateFromBytes(device, new byte[Count * 4], Wide, High, DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Premultiplied);
     }
 
+    /// <summary>The vinyl around the label. 33⅓ rpm is 0.555 turns per second: only at the end.</summary>
+    public override StageRecord? Record { get; } = new(X, Y, Inner: 170, Outer: Radius, Speed: drive => 0.010 + 0.545 * Math.Pow(drive, 1.7));
+
     public override void Draw(CanvasDrawingSession session, StageFrame frame)
     {
         if (screen is null || legend is null) return;
-        // 33⅓ rpm is 0.555 turns per second: only at the end.
-        turn = (turn + frame.Delta * (0.010 + 0.545 * Math.Pow(frame.Drive, 1.7))) % 1;
         dust += frame.Delta * (0.16 + 0.95 * frame.Drive);
         sparkle += frame.Delta * (1.6 + 7.5 * frame.Drive);
         sweep += frame.Delta * (0.09 + 0.30 * frame.Drive);
@@ -150,7 +151,7 @@ sealed class RecordScene(bool sonidero) : StageScene
         Dots(frame);
         screen.SetPixelBytes(bytes);
         session.DrawImage(screen, new Rect(0, 0, Wide * Cell, High * Cell), screen.Bounds, 1, CanvasImageInterpolation.NearestNeighbor);
-        Legend(session);
+        Legend(session, frame);
         Arm(session, frame);
     }
 
@@ -174,7 +175,7 @@ sealed class RecordScene(bool sonidero) : StageScene
                     var ring = (int)((r - Label) / Cell);
                     var d = Math.Abs(((s - light) * 2 % 1 + 1.5) % 1 - 0.5);
                     var shine = Math.Max(0, 1 - d * 5.5);
-                    var grain = groove[(ring >> 1) % 48 * 256 + ((int)Math.Floor((s - turn) * 256) & 255)];
+                    var grain = groove[(ring >> 1) % 48 * 256 + ((int)Math.Floor((s - frame.Turn) * 256) & 255)];
                     var level = ring % 9 == 0 ? 0.02 : 0.05 + shine * shine * 0.72 + grain * grain * (0.2 + 0.55 * frame.Bands[Math.Min(15, ring * 15 / 36)]) + (frame.Progress > 0 && r > played ? 0.3 : 0) + (r > Radius - 6 ? 0.6 : 0);
                     c = level > th ? level > 0.72 && th < level - 0.62 ? high : accent : back;
                     break;
@@ -208,10 +209,10 @@ sealed class RecordScene(bool sonidero) : StageScene
     }
 
     /// <summary>The legend, on its lane between the label and the page, turns with the record.</summary>
-    void Legend(CanvasDrawingSession session)
+    void Legend(CanvasDrawingSession session, StageFrame frame)
     {
         var before = session.Transform;
-        session.Transform = Matrix3x2.CreateRotation((float)(turn * Math.Tau)) * Matrix3x2.CreateTranslation((float)X, (float)Y) * before;
+        session.Transform = Matrix3x2.CreateRotation((float)(frame.Turn * Math.Tau)) * Matrix3x2.CreateTranslation((float)X, (float)Y) * before;
         using var tint = new ColorMatrixEffect { Source = legend, ColorMatrix = sonidero ? new Matrix5x4 { M11 = 1, M22 = 0.85f, M33 = 0.69f, M44 = 1 } : new Matrix5x4 { M11 = 1, M22 = 0.94f, M33 = 0.96f, M44 = 1 } };
         session.DrawImage(tint, new Rect(-210, -210, 420, 420), legend!.Bounds, 0.9f, CanvasImageInterpolation.HighQualityCubic);
         session.Transform = before;

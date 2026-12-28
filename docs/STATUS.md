@@ -1,6 +1,6 @@
 # curado status
 
-## Windows: the shaped setup carries curado's package, and it has installed it; core `d9e3674` · 2026-12-25
+## Windows: the shaped setup carries curado's package, and it has installed it; core `bf21e62` · 2026-12-25
 
 ADR-060. `bun run windows:release` leaves `target\windows\setup\CuradoSetup.exe`:
 one file, the turntable, with curado's MSIX inside. It keeps the library where it
@@ -9,9 +9,9 @@ Its effects gained an entrance that sounds as curado opens. The build carries th
 third-party notices, which the Windows installer lacked. The NSIS installer stays
 in the repository until this one passes its list.
 
-The pin moves from `95af576` to `d9e3674`, which adds the core's packaging scripts,
+The pin moves from `95af576` to `bf21e62`, which adds the core's packaging scripts,
 what a setup does after installing, and a window that does not wait for the package. The agent in the next macOS bundle goes from
-0.18.0 to 0.22.0; it was not built here.
+0.18.0 to 0.24.0; it was not built here.
 
 **Installed for real** by the maintainer, from Explorer, who reports that it went very
 well. Windows lists package 0.2.0.1 as healthy, and curado opened with the library that
@@ -29,6 +29,14 @@ It is signed as `CN=nu9ve.xyz`, a certificate nu9ve makes itself: for Windows it
 another app than the packages signed as `nu9ve dev (local)`, so those are uninstalled
 first; the library stays. The demonstration runs to the end in both styles, under the
 published name and with the «(1)» of a browser. No PC has trusted that certificate from the setup yet.
+
+**Its record can be played,** built and rehearsed as 0.2.0.7, not published. A click stops
+or starts it, holding it brakes it and dragging it scratches the music, also while
+installing. In silence it stays still, except while installing. Seen with a real
+pointer: a quarter turn of the hand turns the record a quarter. The music was mixed
+without a speaker: untouched it is the same sample by sample, stopped it is silence,
+and a scratch neither jumps nor clips. Nobody has heard it yet.
+
 Neither the program nor the
 setup carries the paths of the PC that built them any more: the build maps them and
 refuses to finish if one is left. A setup whose package was altered refuses in words, and with `--quiet`

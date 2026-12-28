@@ -68,7 +68,8 @@ static class CuradoSetup
         Centered = true,
         Buttons = new Point(614, 58),
         Outline = [new(110, 92), new(330, 36), new(580, 30), new(760, 30), new(760, 756), new(578, 756), .. WindowOutline.Arc(352, 406, 354, 50, 205, 40)],
-        Drag = [new Rect(110, 60, 470, 130), new Rect(40, 240, 100, 330), new Rect(596, 100, 150, 130)],
+        // The letters and the base move the window; the vinyl is for the hand.
+        Drag = [new Rect(140, 108, 426, 78), new Rect(596, 100, 150, 130)],
         What = "Toca y mezcla la música que ya tienes.",
         Facts = [earlier is null ? ("Dónde", "sólo para tu usuario") : ("Reemplaza", $"tu curado {earlier.Version}"), ("Tu música", "no se mueve")],
         Details = isDemo
