@@ -19,8 +19,10 @@ well. Windows lists package 0.2.0.1 as healthy, and curado opened with the libra
 Start. The 0.1.0 was then removed with its own uninstaller and `/S`, with every file of
 the library identical, and the setup now does that by itself, after installing.
 
-**The next one, 0.2.0.4,** is built and not installed. Its first page says that it goes
-over 0.2.0.1. A setup whose package was altered refuses in words, and with `--quiet`
+**The next one, 0.2.0.5,** is built and not installed (2026-12-27, setup SHA-256
+`a278c749…`). Its first page says that it goes over 0.2.0.1. Neither the program nor the
+setup carries the paths of the PC that built them any more: the build maps them and
+refuses to finish if one is left. A setup whose package was altered refuses in words, and with `--quiet`
 returns 1. The demonstration, its entrance and the refusal of a wrong argument were
 seen with 0.2.0.2.
 

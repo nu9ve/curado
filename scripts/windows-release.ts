@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { cpSync, createReadStream, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import base from '../src-tauri/tauri.conf.json';
 
@@ -23,8 +24,25 @@ const dist = join(root, 'target', 'windows');
 const app = join(root, 'target', 'windows-app');
 const icons = join(root, 'target', 'brand-icons');
 const notices = join(root, 'target', 'notices', 'tauri.json');
+// Compilers write the paths they saw into what they build. A download must not name the person who built it: the
+// checkout reads as `curado` and the rest of their folder as `home`. The last prefix that matches wins in Rust, the
+// first in C#. Rust takes its flags from one place only, so the C runtime of .cargo/config.toml goes here too.
+const people = homedir();
+const env = {
+  ...process.env,
+  CARGO_ENCODED_RUSTFLAGS: [
+    '-Ctarget-feature=+crt-static',
+    `--remap-path-prefix=${people}=home`,
+    `--remap-path-prefix=${root}=curado`,
+  ].join('\x1f'),
+  PathMap: `${root}=curado,${people}=home`,
+};
 const run = (command: string[]) => {
-  const result = Bun.spawnSync(command, { cwd: root, stdio: ['inherit', 'inherit', 'inherit'] });
+  const result = Bun.spawnSync(command, {
+    cwd: root,
+    env,
+    stdio: ['inherit', 'inherit', 'inherit'],
+  });
   if (result.exitCode !== 0) process.exit(result.exitCode ?? 1);
 };
 
@@ -62,6 +80,22 @@ if (!existsSync(setup)) {
   console.error(`Expected ${setup}`);
   process.exit(1);
 }
+// The package travels compressed inside the setup, so its files are read before packing. Nothing here may name them.
+const named = [...new Bun.Glob('**/*').scanSync({ cwd: app, absolute: true }), setup];
+for (const path of named) {
+  const bytes = Buffer.from(await Bun.file(path).arrayBuffer())
+    .toString('latin1')
+    .toLowerCase();
+  const wide = (text: string) => [...text].join('\0');
+  const own = [people, people.replaceAll('\\', '/')].map((text) => text.toLowerCase());
+  if (own.some((text) => bytes.includes(text) || bytes.includes(wide(text)))) {
+    console.error(
+      `${path} names the folder of the person who built it (${people}): it is not a download.`,
+    );
+    process.exit(1);
+  }
+}
+
 const hash = createHash('sha256');
 for await (const part of createReadStream(setup)) hash.update(part);
 const sha256 = hash.digest('hex');

@@ -62,6 +62,8 @@ bun run windows:release              # everything, into target\windows\setup\Cur
 bun run windows:release --package    # only the package and the setup, with the last curado.exe
 ```
 
+What it builds names no person: compilers write the paths they saw into a program, so `windows-release.ts` maps the checkout to `curado` and the rest of the home folder to `home`, and stops if either is still inside.
+
 It carries .NET and the Windows App SDK uncompressed, because the suite's rules for Windows do not allow executable packers: 226 MiB, against 4.7 MiB for the NSIS installer.
 
 ## The earlier installer
