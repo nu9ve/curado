@@ -16,7 +16,7 @@
 
   <Properties>
     <DisplayName>curado</DisplayName>
-    <PublisherDisplayName>nu9ve (desarrollo)</PublisherDisplayName>
+    <PublisherDisplayName>nu9ve</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>Toca y mezcla la música que ya tienes.</Description>
     <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>

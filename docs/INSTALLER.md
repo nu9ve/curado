@@ -15,8 +15,9 @@ On Windows, curado installs from **`CuradoSetup.exe`**: one file with a window s
 - **The style** (Moderno or Sonidero) is only the setup's. curado keeps its own theme, and nothing promises otherwise.
 - **curado is open:** the welcome page says so and waits, looking every second, and goes on by itself when you close it. It offers no button to close it, because curado may be playing.
 - **The earlier installer's curado (0.1.0, NSIS).** Only one curado stays. The first page says that it replaces it and, once the new one is installed, the setup removes it, also with `--quiet`. It runs that version's own uninstaller with `/S`: removing the library is a check box of its window, which `/S` never shows. Both versions use the same library.
+- **Its file can have any name.** A browser adds «(1)» and a release adds the version. The setup rehearsed is the one published, with its published name and pressing **Instalar**: 0.2.0.5 was rehearsed as `CuradoSetup.exe` and its window closed by itself under its published name.
 - **WebView2 is missing:** it says so before offering to install. Windows 11 brings it.
-- **The first time on a PC,** Windows does not know the development certificate. The setup offers to trust it, the only step that asks for an administrator, and says so. A public signature removes that step.
+- **The first time on a PC,** Windows does not know the certificate, `CN=nu9ve.xyz`, which nu9ve makes itself: its name is what Windows shows. The setup offers to trust it, the only step that asks for an administrator, and says so. A public signature removes that step.
 
 ## Command line
 

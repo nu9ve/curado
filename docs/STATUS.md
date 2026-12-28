@@ -19,10 +19,17 @@ well. Windows lists package 0.2.0.1 as healthy, and curado opened with the libra
 Start. The 0.1.0 was then removed with its own uninstaller and `/S`, with every file of
 the library identical, and the setup now does that by itself, after installing.
 
-**0.2.0.5 is public** as [v0.2.0.5](https://github.com/nu9ve/curado/releases/tag/v0.2.0.5) (2026-12-27, setup SHA-256
-`a278c749…`), with the development certificate, for people who want to try it. A copy
-downloaded without a session matches. No PC that does not know the certificate has
-installed it yet. Its first page says that it goes over 0.2.0.1. Neither the program nor the
+**0.2.0.6 is public** as [v0.2.0.6](https://github.com/nu9ve/curado/releases/tag/v0.2.0.6) (2026-12-27, setup SHA-256
+`83533449…`), for people who want to try it. It replaces 0.2.0.5, withdrawn the same
+day: the maintainer downloaded that one and its window closed by itself after
+**Instalar**, although Windows did install curado. WinUI looks for its resources under
+the name of the `.exe`, and the published file had another name than the one rehearsed.
+The core's setup now carries them under a fixed name. The app is the same program.
+It is signed as `CN=nu9ve.xyz`, a certificate nu9ve makes itself: for Windows it is
+another app than the packages signed as `nu9ve dev (local)`, so those are uninstalled
+first; the library stays. The demonstration runs to the end in both styles, under the
+published name and with the «(1)» of a browser. No PC has trusted that certificate from the setup yet.
+Neither the program nor the
 setup carries the paths of the PC that built them any more: the build maps them and
 refuses to finish if one is left. A setup whose package was altered refuses in words, and with `--quiet`
 returns 1. The demonstration, its entrance and the refusal of a wrong argument were

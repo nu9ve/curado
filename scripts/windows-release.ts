@@ -5,7 +5,9 @@
  *   bun run windows:release            icons, notices, curado.exe, the package and the setup
  *   bun run windows:release --package  only the package and the setup, with the last curado.exe
  *
- * It signs with the suite's development certificate, which it creates for this person if there is none.
+ * It signs with nu9ve's certificate for downloads, which it creates for this person if there is none. Nobody
+ * vouches for it, but its name is the one Windows shows. Another signer is another app for Windows: this name
+ * changes only on purpose.
  * Run the setup yourself, from Explorer or your own terminal: an agent app packaged as MSIX redirects
  * what its child processes write under AppData (docs/WINDOWS.md).
  */
@@ -68,6 +70,7 @@ run([
   ...'powershell -NoProfile -ExecutionPolicy Bypass -File'.split(' '),
   join(root, 'vendor/nu9ve-core/scripts/windows/package-msix.ps1'),
   ...['-Name', base.productName, '-Executable', 'curado', '-Built', app, '-Dist', dist, '-Sign'],
+  ...['-Subject', 'CN=nu9ve.xyz'],
   ...['-Manifest', 'installer/windows/Package/AppxManifest.template.xml'],
   ...['-Version', base.version, '-Identity', base.identifier],
   ...['-Assets', join(icons, 'curado', 'bender', 'msix')],
@@ -112,7 +115,7 @@ ${name}
   signed   ${signature.stdout.toString().trim() || 'unknown'}
   file     ${setup}
 
-A development certificate is not a public signature: SmartScreen warns, and Windows installs the package
+A certificate that nu9ve makes itself is not a public signature: SmartScreen warns, and Windows installs the package
 only where that certificate is trusted, which the setup offers to do once. A public one is a release gate.
 
 Install by hand from Explorer. Other ways to run it:
