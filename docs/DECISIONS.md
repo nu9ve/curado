@@ -1,5 +1,18 @@
 # Technical decisions
 
+## ADR-061 · On the Mac, curado installs itself from its disk image — accepted (2026-12-30)
+
+The maintainer decided that every app of the suite opens its installer from the disk with a double click, in Spanish and in English. This replaces the drag-only disk image of ADR-058; its notices and its build stamps stay.
+
+- **The disk holds only the app.** Its picture is still the turntable, with curado on the record's label and «Doble clic para instalar / Double click to install». macOS allows no disk image to open anything without that double click. Dragging is an option inside the installer.
+- **Another program of the same bundle.** `Contents/MacOS/curado-installer` is Swift: the core's `Nu9veStage` (window, copy, signature check, music) and the turntable of the Windows setup. curado is Rust and a WebView, so before Tauri starts `src-tauri/src/self_install.rs` looks at whether its volume is read-only and becomes the installer with `exec`. With nothing to install, the installer becomes curado again with `--no-install`. Nothing else to sign apart or to notarize.
+- **macOS 12, as curado.** `scripts/build-installer.ts` compiles the pinned sources with `swiftc` for curado's minimum: the Swift package itself asks for macOS 15.
+- **It never closes curado,** which may be playing: it waits, as on Windows.
+- **The language of the system.** The bundle now declares `es` and `en`. Until the person chooses one in Appearance, curado itself also starts in the system's language, so an installer in English does not open an app in Spanish. Before, it always started in Spanish.
+- **Cost.** 7 MiB more in the bundle: two takes of the music and the effects for each style, and both icons.
+- **What Windows has and this does not:** the record cannot be stopped or scratched; pressing the vinyl only gives it a push.
+- **Reconsider** if the core offers the window without Swift.
+
 ## ADR-060 · On Windows, curado is an MSIX inside its own setup — accepted (2026-12-25)
 
 The maintainer liked the shaped setup and asked for each app of the suite to install with its own, in one file. It takes the place of the NSIS installer of ADR-034, whose reason against a shaped window was that it could only run another installer and show no progress. With a package, Windows gives the progress, the undo and the uninstall.
@@ -30,7 +43,7 @@ The maintainer asked for something on the Mac like the shaped setups of Windows,
 
 - **The window.** `release --window` of the core (`nu9ve_dmg.py`) writes it without Finder or permissions. The app waits on its sleeve and Applications is the record's label. macOS allows only a still picture and the icons there: no motion, music or buttons.
 - **The picture is generated.** `scripts/dmg-art.ts` redraws `RecordScene.cs` in its «Moderno» colors, which match the icon, on the same grid of dots; `desktop:release` stops if the committed PNG is out of date. Finder writes the names in black or white, so both sit on a flat tone that reads with either.
-- **Not an installer app.** Dragging is what a Mac user expects, leaves nothing running and needs no helper. A `.pkg` or an installer with music was rejected.
+- **Not an installer app** (replaced by ADR-061). Dragging is what a Mac user expects, leaves nothing running and needs no helper. A `.pkg` or an installer with music was rejected.
 - **Notices.** `scripts/notices.ts` gathers the license of every crate in the app and in the agent, and of every interface package, and where to get the source of the MPL-2.0 ones. The build fails if one is missing.
 - **The commit.** `Nu9veBuildID` is the commit of a checkout without changes, and a release refuses any other.
 - **Reconsider** if the suite wants several looks: a disk image has one window, so it would mean one download per style.

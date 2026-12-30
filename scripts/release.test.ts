@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { carried } from './build-installer';
 import { complete, notices, visualCpp, type Part } from './notices';
 import { contrast } from '../src/lib/theme';
 import layout from '../installer/macos/window.json';
@@ -62,8 +64,46 @@ describe('the disk image window', () => {
     expect(contrast('#d6336f', '#ffffff')).toBeGreaterThan(4.5);
     expect(contrast('#d6336f', '#000000')).toBeGreaterThan(4.5);
   });
-  test('icons and names stay out of the part Finder’s bars can hide', () => {
-    for (const [, y] of [layout.app, layout.applications])
-      expect(y + layout.icon / 2 + 3 + layout.text * 1.35).toBeLessThan(layout.size[1] - 64);
+  test('the icon and its name stay out of the part Finder’s bars can hide', () => {
+    const y = layout.app[1];
+    expect(y + layout.icon / 2 + 3 + layout.text * 1.35).toBeLessThan(layout.size[1] - 64);
+  });
+  test('only the app is there: a double click opens its installer', () => {
+    expect(layout).not.toHaveProperty('applications');
+  });
+});
+
+describe('the Mac installer', () => {
+  const source = (path: string) => Bun.file(new URL(`../${path}`, import.meta.url)).text();
+  test('it carries only files of this repository and the generated icons', () => {
+    for (const path of Object.values(carried))
+      expect(
+        path.startsWith('target/brand-icons/') ||
+          existsSync(new URL(`../${path}`, import.meta.url)),
+      ).toBe(true);
+    for (const style of ['curado', 'sonidero'])
+      for (const name of ['calma.m4a', 'lleno.m4a', 'efectos.m4a', 'AppIcon.icns'])
+        expect(carried).toHaveProperty([`${style}/${name}`]);
+  });
+  test('it never closes curado, which may be playing', async () => {
+    const words = await source('installer/macos/Installer/CuradoInstaller.swift');
+    expect(words).toContain('install.running() == nil ? nil : open(say)');
+    expect(words).not.toMatch(/terminate|kill\(/);
+  });
+  test('it speaks the languages curado declares, and each text has both', async () => {
+    const plist = await source('src-tauri/Info.plist');
+    expect(plist).toMatch(
+      /CFBundleLocalizations<\/key>\s*<array>\s*<string>es<\/string>\s*<string>en</,
+    );
+    const words = await source('installer/macos/Installer/CuradoInstaller.swift');
+    expect(words).toContain('language: say');
+    expect(words.match(/StageFact\("(?!Internet")/)).toBeNull();
+  });
+  test('curado and its installer agree on how to open without installing', async () => {
+    const rust = await source('src-tauri/src/self_install.rs');
+    const swift = await source('installer/macos/Installer/CuradoInstaller.swift');
+    for (const text of ['--no-install', 'CURADO_INSTALLER'])
+      for (const code of [rust, swift]) expect(code).toContain(`"${text}"`);
+    expect(rust).toContain('"curado-installer"');
   });
 });

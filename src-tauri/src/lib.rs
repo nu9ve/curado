@@ -16,6 +16,8 @@ mod preferences;
 mod rekordbox;
 mod rekordbox_xml;
 mod relink;
+#[cfg(target_os = "macos")]
+pub mod self_install;
 mod session;
 mod stems;
 mod suite;

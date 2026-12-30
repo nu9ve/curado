@@ -1,5 +1,18 @@
 # curado status
 
+## On the Mac, curado installs itself from its disk; core `f0287e1` · 2026-12-30
+
+ADR-061. The disk image holds only curado, and a double click opens the turntable of the
+Windows setup, with its two styles and its music, in Spanish or English. `curado` hands
+over to `Contents/MacOS/curado-installer` when it runs from a read-only volume, before
+Tauri starts. The pin moves from `ad7c467` to `f0287e1` and adds `Nu9veStage`.
+
+curado now starts in the language of the system until the person chooses one; it used to
+start in Spanish always.
+
+**Not published.** The public 0.2.0 for the Mac is still the one that is dragged, and both
+READMEs describe it. They change with the next version.
+
 ## Windows: the shaped setup carries curado's package, and it has installed it; core `ad7c467` · 2026-12-25
 
 ADR-060. `bun run windows:release` leaves `target\windows\setup\CuradoSetup.exe`:

@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>es</string>
+    <string>en</string>
+  </array>
   <key>NSCameraUsageDescription</key>
   <string>curado usa la cámara solo si activas el seguimiento de manos o cara. Las imágenes se procesan en tu Mac y no se guardan ni se envían.</string>
 </dict>

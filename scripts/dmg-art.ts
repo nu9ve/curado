@@ -1,13 +1,13 @@
 /**
  * The picture of the macOS disk image: curado's turntable, the one its Windows setup draws
- * (installer/windows/Curado.Setup/RecordScene.cs), standing still. The app waits on its sleeve,
- * Applications is the record's label, and the dust shows the way.
+ * (installer/windows/Curado.Setup/RecordScene.cs), standing still, with only the app on the record's label.
+ * A double click opens it, and curado installs itself (installer/macos/Installer).
  *
  *   bun scripts/dmg-art.ts           write installer/macos/window@2x.png
  *   bun scripts/dmg-art.ts --check   fail if the committed picture is out of date
  *
- * Where the two icons go is in installer/macos/window.json, which nu9ve_dmg.py reads too. Finder writes
- * their names in black or white, as the person's appearance asks, so both sit on `plate`: a flat tone
+ * Where the icon goes is in installer/macos/window.json, which nu9ve_dmg.py reads too. Finder writes
+ * its name in black or white, as the person's appearance asks, so it sits on `plate`: a flat tone
  * that reads with either. Whoever shows Finder's tab and status bars loses the last 64 points, so only the
  * signature is there. Needs ImageMagick for the words, as the icons do.
  */
@@ -70,14 +70,12 @@ const hash = (a: number, b: number) => {
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
 // In dots from here on.
-const app = { x: layout.app[0] / DOT, y: layout.app[1] / DOT };
 const disc = {
-  x: layout.applications[0] / DOT,
-  y: layout.applications[1] / DOT + 6,
+  x: layout.app[0] / DOT,
+  y: layout.app[1] / DOT + 7,
   r: 101,
   label: 53,
 };
-const sleeve = { x: app.x - 46, y: app.y - 40, w: 92, h: 92 };
 
 function room(canvas: Canvas) {
   for (let y = 0; y < H; y++)
@@ -87,35 +85,17 @@ function room(canvas: Canvas) {
     }
 }
 
-/** The dust leaves the sleeve and gathers toward the record, with three arrows in it. */
+/** The dust leaves the record. */
 function dust(canvas: Canvas) {
-  const from = sleeve.x + sleeve.w;
-  const to = disc.x - disc.r;
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const away = Math.hypot(x - disc.x, y - disc.y) - disc.r;
-      if (away > 0 && away < 26) {
-        const lane = Math.floor((Math.atan2(y - disc.y, x - disc.x) / (Math.PI * 2) + 0.5) * 420);
-        const odd = ((x ^ y) & 1) === 0 ? 1 : 0.35;
-        if (hash(lane, Math.floor(away)) < 0.42 * Math.exp(-away / 7) * odd)
-          canvas.block(x, y, UNIT, hash(x, y) > 0.86 ? color.high : color.accent);
-      }
-      const t = (x - from) / (to - from + 14);
-      const lane = Math.abs(y - app.y) / 34;
-      if (t > 0 && t < 1 && lane < 1 && away > 0 && hash(x, y * 3) < 0.13 * (1 - lane) * (0.3 + t))
-        canvas.block(x, y, UNIT, color.accent);
+      if (away <= 0 || away >= 26) continue;
+      const lane = Math.floor((Math.atan2(y - disc.y, x - disc.x) / (Math.PI * 2) + 0.5) * 420);
+      const odd = ((x ^ y) & 1) === 0 ? 1 : 0.35;
+      if (hash(lane, Math.floor(away)) < 0.42 * Math.exp(-away / 7) * odd)
+        canvas.block(x, y, UNIT, hash(x, y) > 0.86 ? color.high : color.accent);
     }
-  const gap = to - from - 12;
-  for (let k = 0; k < 3; k++) {
-    const tip = Math.round(from + 12 + gap / 2 - 7 + (k - 1) * 9);
-    for (let dy = -9; dy <= 9; dy++)
-      for (let dx = 0; dx < 5; dx++) {
-        const x = tip + 9 - Math.abs(dy) + dx;
-        const y = Math.round(app.y + dy);
-        if ([0.45, 0.72, 1][k] > bayer(x, y))
-          canvas.block(x, y, UNIT, k === 2 ? color.high : color.accent);
-      }
-  }
 }
 
 function record(canvas: Canvas) {
@@ -144,32 +124,7 @@ function record(canvas: Canvas) {
     }
 }
 
-/** The sleeve the app rests on: a flat plate, so its name reads, with its record showing at the right. */
-function cover(canvas: Canvas) {
-  const cx = sleeve.x + sleeve.w - 4;
-  const cy = sleeve.y + sleeve.h / 2;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const inside =
-        x >= sleeve.x && x < sleeve.x + sleeve.w && y >= sleeve.y && y < sleeve.y + sleeve.h;
-      const shade =
-        x >= sleeve.x + 3 &&
-        x < sleeve.x + sleeve.w + 3 &&
-        y >= sleeve.y + 3 &&
-        y < sleeve.y + sleeve.h + 3;
-      const r = Math.hypot(x + 0.5 - (cx - 30), y + 0.5 - cy);
-      if (inside) {
-        const edge = x === sleeve.x || y === sleeve.y;
-        const worn = x > sleeve.x + sleeve.w - 4 && bayer(x, y) < 0.4;
-        canvas.block(x, y, UNIT, edge ? color.plateEdge : worn ? color.base : color.plate);
-      } else if (r < 43 && x >= sleeve.x + sleeve.w) {
-        const lit = Math.floor(r) % 5 !== 0 && 0.2 > bayer(x, y);
-        canvas.block(x, y, UNIT, r > 42 || lit ? color.accent : color.dark);
-      } else if (shade) canvas.block(x, y, UNIT, color.dark);
-    }
-}
-
-/** The arm rests outside: nothing plays until the app is on the record. */
+/** The arm rests outside: nothing plays until curado is installed. */
 function arm(canvas: Canvas) {
   const line = (x0: number, y0: number, x1: number, y1: number, half: number, c: RGB) => {
     const length = Math.hypot(x1 - x0, y1 - y0);
@@ -268,11 +223,12 @@ export function picture(): Canvas {
   room(canvas);
   dust(canvas);
   record(canvas);
-  cover(canvas);
   arm(canvas);
-  name(canvas, 14, 50);
-  words(canvas, 'Arrastra curado al disco', 28, 324, 2, color.high);
-  words(canvas, 'Drag curado onto the record', 28, 350, 2, color.plateEdge);
+  name(canvas, 14, 76);
+  // One picture for everyone, so it says it in both languages.
+  words(canvas, 'Doble clic', 28, 186, 4, color.high);
+  words(canvas, 'para instalar', 28, 230, 4, color.high);
+  words(canvas, 'Double click to install', 28, 288, 2, color.plateEdge);
   const signature = decodeGrayPng(readFileSync(join(root, 'src-tauri/windows/nu9ve.png')));
   stamp(canvas, signature, 130, 838, hex(0x8c4478), 56);
   return canvas;

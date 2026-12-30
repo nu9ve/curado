@@ -1,8 +1,7 @@
 {
   "background": "window@2x.png",
   "size": [768, 460],
-  "icon": 112,
+  "icon": 120,
   "text": 13,
-  "app": [128, 206],
-  "applications": [540, 210]
+  "app": [540, 208]
 }

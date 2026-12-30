@@ -76,7 +76,7 @@ The NSIS installer of [ADR-034](DECISIONS.md) made curado 0.1.0's setup: 4.7 MiB
 
 ## How it talks
 
-The setup speaks Spanish only; the NSIS installer it replaced also had English pages. Its voice:
+On the Mac it speaks Spanish and English. The Windows setup speaks Spanish only for now; the NSIS installer it replaced also had English pages. Its voice:
 
 1. **Facts first.** What, where, which version, your data and permissions are each said once, plainly.
 2. **A button says what it does.** Instalar, Actualizar, Quitarla. Nothing playful on something that removes.
@@ -109,19 +109,32 @@ Before that, without installing:
 
 ## On macOS
 
-The download is a disk image whose window is the turntable: curado waits on its sleeve and Applications is the record's label ([ADR-058](DECISIONS.md)).
+The download is a disk image with only curado on the record's label. A double click opens the turntable, which installs curado in Applications, or wherever it already is, and ejects the disk on leaving ([ADR-061](DECISIONS.md)). Whoever prefers to drag has **Prefiero arrastrar** inside.
 
-| File                               | What it is                                                                                            |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `installer/macos/window.json`      | The window's size and where each icon goes, for the generator and for the core                        |
-| `installer/macos/window@2x.png`    | **Generated** by `scripts/dmg-art.ts`. Do not edit                                                    |
-| `scripts/dmg-art.ts`               | The turntable of the Windows setup, standing still                                                    |
-| `vendor/nu9ve-core/…/nu9ve_dmg.py` | Builds the image and its window. Checks that the names below the icons read in light and in dark mode |
+It speaks Spanish or English, the system's language, and has the two styles and the music of the Windows setup. It asks for no password and never closes curado: it waits until the person does.
+
+| File                                              | What it is                                                                                        |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `installer/macos/Installer/CuradoInstaller.swift` | Words in both languages, colors, and when it has nothing to do                                    |
+| `installer/macos/Installer/RecordScene.swift`     | The turntable of `RecordScene.cs`, with a wider label                                             |
+| `src-tauri/src/self_install.rs`                   | When curado hands over to it: opened from a read-only volume                                      |
+| `scripts/build-installer.ts`                      | Compiles it for macOS 12 and says what it carries; `sign-local.ts` puts it in the bundle          |
+| `installer/macos/window.json`                     | The disk window's size and where the icon goes, for the generator and for the core                |
+| `installer/macos/window@2x.png`                   | **Generated** by `scripts/dmg-art.ts`. Do not edit                                                |
+| `vendor/nu9ve-core/swift/Sources/Nu9veStage`      | The window, the copy, the signature check and the sound. Never edited here                        |
+| `vendor/nu9ve-core/…/nu9ve_dmg.py`                | Builds the image and its window. Checks that the name below the icon reads in light and dark mode |
 
 ```bash
 bun run dmg:art            # after changing the colors, the mark or window.json
 bun run desktop:release    # build, sign, send to Apple, and leave the .dmg in releases/
+bun run installer:mac --pictures /some/folder    # every page, in both languages and styles
+
+# the built app: show it without installing, or install in a folder
+open -n --env CURADO_INSTALLER=demo target/release/bundle/macos/curado.app
+open -n --env CURADO_INSTALLER=/absolute/folder target/release/bundle/macos/curado.app
 ```
+
+`CURADO_INSTALLER_SILENT=1` opens it without sound, and `--no-install` opens curado from the disk.
 
 To look at the window without signing or sending anything: `python3 -I vendor/nu9ve-core/scripts/nu9ve_dmg.py curado.app test.dmg --window installer/macos`.
 

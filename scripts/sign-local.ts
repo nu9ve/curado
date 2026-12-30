@@ -1,6 +1,7 @@
 import { chmod, copyFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { agentBinary } from './build-agent';
+import { carry, program } from './build-installer';
 
 /** HEAD, or null if a tracked file differs from it. */
 function cleanCommit(root: string): string | null {
@@ -17,8 +18,8 @@ function cleanCommit(root: string): string | null {
  * APPLE_SIGNING_IDENTITY or Tauri's signingIdentity, then NU9VE_SIGN_IDENTITY, then the only
  * «Apple Development» identity in the keychain; without one it falls back to ad hoc and says so.
  *
- * Before signing it finishes the bundle: the suite's agent in Contents/Helpers (ADR-057), signed inside
- * out by the same team, and the build date and commit a release needs in Info.plist. A checkout with
+ * Before signing it finishes the bundle: the suite's agent in Contents/Helpers (ADR-057) and the installer
+ * beside curado (ADR-061), signed inside out by the same team, and the build date and commit a release needs in Info.plist. A checkout with
  * changes stamps no commit, and a release refuses it: nobody could build that one again.
  *
  * `--release` (`bun run desktop:release`) then signs that bundle with Developer ID, notarizes it and
@@ -44,6 +45,8 @@ if (process.platform === 'darwin') {
     await mkdir(dirname(resolve(bundle, agent)), { recursive: true });
     await copyFile(agentBinary, resolve(bundle, agent));
     await chmod(resolve(bundle, agent), 0o755);
+    await carry(bundle);
+    await chmod(resolve(bundle, program), 0o755);
     const stamps = [['Nu9veBuildDate', new Date().toISOString()]];
     const commit = cleanCommit(root);
     if (commit) stamps.push(['Nu9veBuildID', commit]);
@@ -77,6 +80,8 @@ if (process.platform === 'darwin') {
     bundle,
     '--inner',
     agent,
+    '--inner',
+    program,
     '--team-requirement',
     agent,
     '--entitlements',
