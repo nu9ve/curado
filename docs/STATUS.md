@@ -19,7 +19,15 @@ well. Windows lists package 0.2.0.1 as healthy, and curado opened with the libra
 Start. The 0.1.0 was then removed with its own uninstaller and `/S`, with every file of
 the library identical, and the setup now does that by itself, after installing.
 
-**0.2.0.7 is public** as [v0.2.0.7](https://github.com/nu9ve/curado/releases/tag/v0.2.0.7) (2026-12-27, setup SHA-256
+**0.2.0.8 is public** as [v0.2.0.8](https://github.com/nu9ve/curado/releases/tag/v0.2.0.8) (2026-12-29, setup SHA-256
+`d1cf5004…`), the same app and scene. It carries the terms of the Visual C++ runtime
+linked into `curado.exe` and the notices of what the setup is made with
+(`licenses/THIRD-PARTY-SETUP.txt`), both missing before, and the setup's details say
+the terms. Its files were inspected: no program asks for a component that Windows
+lacks, and none names the folder of who built it. `bun test` passes (208), audio and
+MIDI 171, and curado 145 with the failure already listed. Nobody has installed it yet.
+
+**0.2.0.7 is public too,** as [v0.2.0.7](https://github.com/nu9ve/curado/releases/tag/v0.2.0.7) (2026-12-27, setup SHA-256
 `23bb6165…`), for people who want to try it. 0.2.0.6, the same app without the record
 that can be played, stays there too. 0.2.0.5 was withdrawn the same
 day: the maintainer downloaded that one and its window closed by itself after
