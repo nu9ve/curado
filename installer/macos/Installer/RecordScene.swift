@@ -12,8 +12,9 @@ final class RecordScene {
     static let page = CGRect(x: 170, y: 258, width: 364, height: 296)
     /// On the base, over the arm.
     static let buttons = CGPoint(x: 646, y: 74)
-    /// The vinyl a hand can push: beside the label and under it.
-    static let pads = [CGRect(x: 44, y: 270, width: 64, height: 272), CGRect(x: 216, y: 654, width: 272, height: 60)]
+    /// The vinyl around the label, for a hand: a touch stops it or starts it, holding it brakes it and dragging it scratches
+    /// the music. 33⅓ rpm is 0.555 turns per second: only at the end.
+    static let record = StageRecord(x: x, y: y, inner: label, outer: radius) { 0.010 + 0.545 * pow($0, 1.7) }
 
     nonisolated private static let cell = 3, wide = 254, high = 257, count = wide * high
     nonisolated private static let x = 352.0, y = 406.0, radius = 318.0, label = 236.0, wax = 264.0
@@ -121,7 +122,7 @@ final class RecordScene {
 
     private let sonidero: Bool, legend: Image
     private var pixels = [UInt32](repeating: 0, count: count)
-    private var turn = 0.0, push = 0.0, dust = 0.0, sparkle = 0.0, arm = 0.0, sweep = 0.0, near = false
+    private var turn = 0.0, dust = 0.0, sparkle = 0.0, arm = 0.0, sweep = 0.0
 
     /// Nil when the legend is missing.
     static func painter(_ folder: URL, sonidero: Bool) -> StagePainter? {
@@ -152,14 +153,8 @@ final class RecordScene {
 
     /// With Reducir movimiento `delta` is 0 and only the arm goes to its place.
     private func advance(_ frame: StageFrame) {
-        if frame.press != nil { push = min(push + 0.9, 2); frame.sound("select") }
-        let over = frame.pointer.map { at in Self.pads.contains { $0.contains(at) } } ?? false
-        if over, !near { frame.sound("hover", gain: 0.6) }
-        near = over
-        push *= exp(-frame.delta * 1.6)
-        // 33⅓ rpm is 0.555 turns per second: only at the end.
-        turn = (turn + frame.delta * (0.010 + 0.545 * pow(frame.drive, 1.7) + push)).truncatingRemainder(dividingBy: 1)
-        dust += frame.delta * (0.16 + 0.95 * frame.drive + push)
+        turn = frame.turn
+        dust += frame.delta * (0.16 + 0.95 * frame.drive)
         sparkle += frame.delta * (1.6 + 7.5 * frame.drive)
         sweep += frame.delta * (0.09 + 0.30 * frame.drive)
         let goal: Double = switch frame.step { case .done: 15; case .installing: 8 + 7 * frame.progress; default: 0 }
@@ -173,7 +168,7 @@ final class RecordScene {
         let dark = p(0x0C030D, 0x0B0605), wood = p(0x3A1440, 0x3A2019), block = p(0x8F6BFF, 0xD66154)
         let light = Float(0.11 + 0.012 * sin(dust * 2.2)), beat = Float(frame.beat * (0.25 + 0.75 * frame.drive))
         let played = Float(Self.radius - 12 - frame.progress * (Self.radius - Self.wax - 16)), drive = Float(frame.drive), advanced = frame.progress > 0
-        let amount = 0.30 + (0.8 * Float(frame.level) + 0.3 * beat) * (0.35 + 0.65 * drive) + 0.35 * drive + 0.3 * Float(min(push, 1))
+        let amount = 0.30 + (0.8 * Float(frame.level) + 0.3 * beat) * (0.35 + 0.65 * drive) + 0.35 * drive
         let spark = Int(sparkle), bands = frame.bands.map(Float.init), turned = Float(turn), swept = Float(sweep), dusted = Float(dust)
         pixels.withUnsafeMutableBufferPointer { pixels in
             for i in 0..<Self.count {

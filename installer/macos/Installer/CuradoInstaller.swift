@@ -41,7 +41,7 @@ enum CuradoInstaller {
         func style(_ id: String, _ label: String, bpm: Double, _ look: StageLook) -> StageStyle {
             let folder = assets.appendingPathComponent(id, isDirectory: true)
             return StageStyle(id: id, label: label, look: look, track: StageTrack(folder: folder, bpm: bpm), open: say("Abrir curado", "Open curado"),
-                              ready: say("ya suena", "is playing"), picture: folder.appendingPathComponent("AppIcon.icns"), pads: RecordScene.pads) {
+                              ready: say("ya suena", "is playing"), picture: folder.appendingPathComponent("AppIcon.icns"), record: RecordScene.record) {
                 RecordScene.painter(assets, sonidero: id == "sonidero")
             }
         }

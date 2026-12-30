@@ -10,7 +10,7 @@ The maintainer decided that every app of the suite opens its installer from the 
 - **It never closes curado,** which may be playing: it waits, as on Windows.
 - **The language of the system.** The bundle now declares `es` and `en`. Until the person chooses one in Appearance, curado itself also starts in the system's language, so an installer in English does not open an app in Spanish. Before, it always started in Spanish.
 - **Cost.** 7 MiB more in the bundle: two takes of the music and the effects for each style, and both icons.
-- **What Windows has and this does not:** the record cannot be stopped or scratched; pressing the vinyl only gives it a push.
+- **The record can be played, as on Windows.** A touch stops it or starts it, holding it brakes it, and dragging it scratches the music at the speed of the hand, also while installing (`StageRecord`, core `3430d27`). Only the vinyl around the label takes the hand: everything else drags the window. With Reduce Motion it stays still.
 - **Reconsider** if the core offers the window without Swift.
 
 ## ADR-060 · On Windows, curado is an MSIX inside its own setup — accepted (2026-12-25)
