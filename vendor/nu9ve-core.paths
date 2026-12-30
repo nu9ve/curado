@@ -72,5 +72,7 @@ windows/Nu9ve.Core.Portable
 windows/Nu9ve.WinUI
 windows/Nu9ve.Stage
 scripts/windows
+# The Mac installer (installer/macos/Installer, compiled by scripts/build-installer.ts).
+swift/Sources/Nu9veStage
 # The notices of what the Windows setup carries from .NET (scripts/notices.ts).
 scripts/nu9ve_notices.py

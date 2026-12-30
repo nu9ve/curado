@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The window a person sees when a .dmg opens: the app's own picture, the app on one side and Applications on the
-other (practices §2.2). macOS shows only a still picture and icons there; the rest of the identity is in the picture.
+"""The window a person sees when a .dmg opens: the app's own picture with the app alone, for one that installs itself, or
+with the app on one side and Applications on the other (practices §2.2). macOS shows only a still picture and icons there; the rest of the identity is in the picture.
 
     nu9ve_dmg.py <built.app> <out.dmg> --window <folder>     an unsigned image, to look at the window
     nu9ve_dmg.py --check <folder>                            the description and its picture, without building
@@ -12,8 +12,9 @@ The folder has a `window.json` and its picture:
 
 - `size` is the picture in points, and the PNG is exactly twice that: the image carries both sizes. The window opens
   with that content, plus its title bar.
-- `app` and `applications` are the centers of the two icons, in points from the top left.
-- Finder writes the names below the icons, in black or white as the person's appearance asks, and nothing here can
+- `app` and `applications` are the centers of the two icons, in points from the top left. Without `applications` the
+  image has no link to that folder: the app alone, to open it and let it install itself (Nu9veStage).
+- Finder writes the name below each icon, in black or white as the person's appearance asks, and nothing here can
   choose. Under each name the picture must be readable with both: `--check` measures it (3:1 at least).
 
 It writes the .DS_Store itself: no Finder window opens, no permission is asked, and nothing is installed. nu9ve_sign.py
@@ -29,6 +30,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import zlib
 from pathlib import Path
 
@@ -63,7 +65,8 @@ def number(value, name, low, high):
 
 
 def load(folder):
-    """The window of a folder, checked: {'picture', 'size', 'icon', 'text', 'app', 'applications'}."""
+    """The window of a folder, checked: {'picture', 'size', 'icon', 'text', 'app', 'applications'}. `applications` is None
+    when the app goes alone."""
     folder = Path(folder)
     try:
         given = json.loads((folder / DESCRIPTION).read_text(encoding='utf-8'))
@@ -71,9 +74,10 @@ def load(folder):
         raise WindowError('no readable %s in %s: %s' % (DESCRIPTION, folder, error))
     if not isinstance(given, dict):
         raise WindowError('%s is an object' % DESCRIPTION)
-    keys = {'background', 'size', 'icon', 'text', 'app', 'applications'}
-    if set(given) != keys:
-        raise WindowError('%s has exactly: %s' % (DESCRIPTION, ', '.join(sorted(keys))))
+    keys = {'background', 'size', 'icon', 'text', 'app'}
+    if set(given) - {'applications'} != keys:
+        raise WindowError('%s has exactly: %s; and applications, for an app that is dragged'
+                          % (DESCRIPTION, ', '.join(sorted(keys))))
     name = given['background']
     if not isinstance(name, str) or Path(name).name != name or not name.endswith('.png'):
         raise WindowError('background is a .png next to %s: %r' % (DESCRIPTION, name))
@@ -82,7 +86,7 @@ def load(folder):
         raise WindowError('size goes from 400x300 to 1200x800 points: %r' % (size,))
     window = {'picture': folder / name, 'size': size, 'icon': number(given['icon'], 'icon', 48, 256),
               'text': number(given['text'], 'text', 10, 16), 'app': point(given['app'], 'app', size),
-              'applications': point(given['applications'], 'applications', size)}
+              'applications': point(given['applications'], 'applications', size) if 'applications' in given else None}
     try:
         with open(window['picture'], 'rb') as handle:
             head = handle.read(24)
@@ -149,6 +153,8 @@ def contrasts(window, app='Application'):
     table = [light(v) for v in range(256)]
     found = {}
     for key, name in (('app', app), ('applications', 'Applications')):
+        if window[key] is None:
+            continue
         left, top, right, bottom = (int(v * 2) for v in label_area(window, window[key], name))
         if left < 0 or right > width or bottom > height:
             raise WindowError('the name under %s does not fit in the picture' % key)
@@ -180,6 +186,7 @@ def check(folder, app='Application'):
 
 def alias(volume, volume_created, name, inode, created):
     """An alias record (version 2) to a file at the top of a volume: how icvp names its picture."""
+    volume = unicodedata.normalize('NFD', volume)  # as HFS+ keeps it, or macOS does not find the volume
     def pascal(text, size):
         data = text.encode('mac_roman', 'replace')[:size - 1]
         return bytes([len(data)]) + data.ljust(size - 1, b'\0')
@@ -243,8 +250,9 @@ def window_records(window, app, picture):
     def at(x, y):
         return struct.pack('>IIII', x, y, 0xffffffff, 0xffff0000)
     records = [('.', b'bwsp', b'blob', frame), ('.', b'icvl', b'type', b'icnv'), ('.', b'icvp', b'blob', icons),
-               ('.', b'vSrn', b'long', 1), (app, b'Iloc', b'blob', at(*window['app'])),
-               ('Applications', b'Iloc', b'blob', at(*window['applications']))]
+               ('.', b'vSrn', b'long', 1), (app, b'Iloc', b'blob', at(*window['app']))]
+    if window['applications']:
+        records.append(('Applications', b'Iloc', b'blob', at(*window['applications'])))
     # Whoever shows hidden files finds these below the picture, not on it.
     for i, name in enumerate((BACKGROUND, '.DS_Store', VOLUME_ICON, '.fseventsd')):
         records.append((name, b'Iloc', b'blob', at(100 + 150 * i, height + 200)))
@@ -253,10 +261,21 @@ def window_records(window, app, picture):
 
 # ---- The image -------------------------------------------------------------------------------------------------------
 
+def bundle_info(app):
+    with open(Path(app) / 'Contents/Info.plist', 'rb') as handle:
+        return plistlib.load(handle)
+
+
+def volume_name(app):
+    """What the window and the sidebar say: the app's own name, which may have accents its file has not."""
+    name = bundle_info(app).get('CFBundleName')
+    fits = isinstance(name, str) and name.strip() and not set(name) & set('/:') and len(name.encode()) <= 27
+    return name if fits else Path(app).stem
+
+
 def app_icon(app):
     """The .icns the app declares, or None."""
-    with open(Path(app) / 'Contents/Info.plist', 'rb') as handle:
-        name = plistlib.load(handle).get('CFBundleIconFile')
+    name = bundle_info(app).get('CFBundleIconFile')
     if not isinstance(name, str) or not name:
         return None
     icon = Path(app) / 'Contents/Resources' / (name if name.endswith('.icns') else name + '.icns')
@@ -264,16 +283,19 @@ def app_icon(app):
 
 
 def build(app, artifact, folder, run=subprocess.run):
-    """A compressed .dmg with the app, the link to Applications and the window of `folder`. It is not signed here."""
+    """A compressed .dmg with the app, the link to Applications if the window has a place for it, and the window of
+    `folder`. It is not signed here."""
     app, artifact = Path(app), Path(artifact)
     window, _ = check(folder, app.stem)
+    called = volume_name(app)
     with tempfile.TemporaryDirectory(prefix='nu9ve-dmg-') as temporary:
         temporary = Path(temporary)
         staging, mount, draft = temporary / app.stem, temporary / 'mount', temporary / 'draft.dmg'
         staging.mkdir()
         mount.mkdir()
         run(['/usr/bin/ditto', str(app), str(staging / app.name)], check=True)
-        os.symlink('/Applications', str(staging / 'Applications'))
+        if window['applications']:
+            os.symlink('/Applications', str(staging / 'Applications'))
         both = [temporary / 'one.png', temporary / 'two.png']
         for path, scale in zip(both, (1, 2)):
             run(['/usr/bin/sips', '-s', 'dpiWidth', str(72 * scale), '-s', 'dpiHeight', str(72 * scale), '-z',
@@ -285,13 +307,13 @@ def build(app, artifact, folder, run=subprocess.run):
         if icon:
             shutil.copyfile(str(icon), str(staging / VOLUME_ICON))
         (staging / '.DS_Store').write_bytes(b'\0' * (4 + 0x2000))  # its room; the real one needs the mounted volume
-        run(['/usr/bin/hdiutil', 'create', '-quiet', '-volname', app.stem, '-srcfolder', str(staging), '-fs', 'HFS+',
+        run(['/usr/bin/hdiutil', 'create', '-quiet', '-volname', called, '-srcfolder', str(staging), '-fs', 'HFS+',
              '-format', 'UDRW', str(draft)], check=True)
         run(['/usr/bin/hdiutil', 'attach', '-quiet', '-readwrite', '-nobrowse', '-noautoopen', '-mountpoint',
              str(mount), str(draft)], check=True)
         try:
             volume, picture = os.stat(str(mount)), os.stat(str(mount / BACKGROUND))
-            name = alias(app.stem, volume.st_birthtime, BACKGROUND, picture.st_ino, picture.st_birthtime)
+            name = alias(called, volume.st_birthtime, BACKGROUND, picture.st_ino, picture.st_birthtime)
             (mount / '.DS_Store').write_bytes(ds_store(window_records(window, app.name, name)))
             if icon:  # kHasCustomIcon, in the Finder flags of the volume
                 run(['/usr/bin/xattr', '-wx', 'com.apple.FinderInfo', '00' * 8 + '0400' + '00' * 22, str(mount)],
