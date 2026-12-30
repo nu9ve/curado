@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { complete, notices, type Part } from './notices';
+import { complete, notices, visualCpp, type Part } from './notices';
 import { contrast } from '../src/lib/theme';
 import layout from '../installer/macos/window.json';
 
@@ -40,6 +40,13 @@ describe('third-party notices', () => {
     expect(text).toContain('https://static.crates.io/crates/m/m-0.5.5.crate');
     expect(text.split('The text of a')).toHaveLength(2);
     expect(text).toContain('a 1.0.0, b 1.0.0');
+  });
+  test('the Visual C++ runtime goes with the terms that Microsoft asks for', async () => {
+    const [runtime] = complete([visualCpp()]);
+    expect(runtime.texts[0]).toStartWith('Microsoft Visual C++ Runtime. Copyright (c) Microsoft');
+    const setup = new URL('../installer/windows/Curado.Setup/CuradoSetup.cs', import.meta.url);
+    const page = runtime.texts[0].match(/https:\/\/(\S+?)\/?$/)![1];
+    expect((await Bun.file(setup).text()).split(page)).toHaveLength(2);
   });
 });
 

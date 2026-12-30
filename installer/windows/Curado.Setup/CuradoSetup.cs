@@ -30,6 +30,10 @@ static class CuradoSetup
     static readonly (string Label, string Text) credits =
         ("Atribuciones", "Windows App SDK, .NET y Win2D (MIT, Microsoft) · Jersey 15 (OFL 1.1) · las bibliotecas de curado, con sus licencias en la carpeta licenses. Dibujos y música: curado.");
 
+    // Microsoft lets an app carry these parts if whoever installs it agrees to terms that protect them.
+    static readonly (string Label, string Text) terms =
+        ("Términos", "Lleva partes del runtime de Visual C++ de Microsoft. Al instalar aceptas sus términos: visualstudio.microsoft.com/license-terms/vs2022-cruntime. También van con curado, en licenses\\THIRD-PARTY.txt.");
+
     /// <param name="isDemo">Without a package: it installs nothing, and says so.</param>
     public static StageSpec Spec(bool isDemo) => Spec(isDemo, isDemo ? null : InstalledCurado.Earlier());
 
@@ -73,7 +77,7 @@ static class CuradoSetup
         What = "Toca y mezcla la música que ya tienes.",
         Facts = [earlier is null ? ("Dónde", "sólo para tu usuario") : ("Reemplaza", $"tu curado {earlier.Version}"), ("Tu música", "no se mueve")],
         Details = isDemo
-            ? [("Demostración", "Esta ventana sólo enseña cómo se instala curado: no escribe nada en tu equipo."), credits]
+            ? [("Demostración", "Esta ventana sólo enseña cómo se instala curado: no escribe nada en tu equipo."), credits, terms]
             :
             [
                 ("Qué cambia", "Se instala como paquete de Windows, sólo para tu usuario y sin administrador. Se quita desde Configuración, Aplicaciones; tu biblioteca y tus ajustes se quedan."),
@@ -81,7 +85,7 @@ static class CuradoSetup
                     [("El curado que ya tienes", $"Está la versión {earlier.Version}, del instalador anterior. Las dos usan la misma biblioteca. Cuando ésta quede instalada, quito la otra con su propio desinstalador: queda una sola.")],
                 ("Si curado está abierto", "Espero a que lo cierres. Puede estar sonando y yo no lo corto."),
                 ("Internet", "Instalar no usa internet y no se instala nada más."),
-                credits,
+                credits, terms,
             ],
         // curado does not read the Setup's style: no Keep, and the question promises nothing.
         Question = "¿Con qué estilo lo instalamos?",

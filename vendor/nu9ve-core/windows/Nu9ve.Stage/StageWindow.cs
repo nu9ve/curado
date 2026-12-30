@@ -30,6 +30,7 @@ public sealed partial class StageWindow : Window
     readonly StageSpec spec;
     readonly InstallerArguments arguments;
     readonly PackageIdentity? package;
+    InstalledPackage[] replaced = [];
     /// <summary>The package this Setup carries inside, when that is the one to install, and taking it out: why it cannot be used, or null.</summary>
     readonly SetupPayload? carried;
     Task<string?> ready = Task.FromResult<string?>(null);
@@ -40,6 +41,7 @@ public sealed partial class StageWindow : Window
     readonly Canvas desk = new();
     readonly Border page = new();
     readonly StageHand platter = new();
+    readonly StagePads pads = new();
     readonly StackPanel buttons = new() { Orientation = Orientation.Horizontal };
     readonly ScaleTransform fit = new();
     readonly TextBlock status = new() { Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false };
@@ -91,6 +93,7 @@ public sealed partial class StageWindow : Window
         desk.Children.Add(buttons);
         root.Children.Add(view.Panel);
         root.Children.Add(platter);
+        root.Children.Add(pads);
         root.Children.Add(desk);
         root.Children.Add(status);
         root.Opacity = 0;
@@ -106,6 +109,10 @@ public sealed partial class StageWindow : Window
         platter.Taken += () => view.Platter.Grab(platter.Angle);
         platter.Moved += () => view.Platter.Drag(platter.Angle);
         platter.Left += () => view.Platter.Release();
+        pads.Pressed += view.Press;
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        view.Pointer = () => shaped > 0 && StagePads.Mouse(handle) is { } at ? (at.X / (Unit * shaped), at.Y / (Unit * shaped)) : null;
+        view.Frame.Sounds = (name, gain) => { if (style.Track is { } track) sound.Effect(track, name, null, gain); };
         VisibilityChanged += (_, e) => Awake(e.Visible);
         AppWindow.Closing += (_, e) => { if (installing is not null) { e.Cancel = true; installing.Cancel(); } };
         view.Lost += () => _ = LoadAsync();
@@ -192,6 +199,7 @@ public sealed partial class StageWindow : Window
         else ShapedWindow.Reshape(this, spec.Width * unit, spec.Height * unit, shaped, outline, drag);
         view.Resize(unit, shaped);
         platter.Place(view.Moves ? view.Record : null, unit);
+        pads.Place(view.Moves ? view.Pads : [], unit);
     }
 
     async Task SceneAsync(StageStyle one)
@@ -214,6 +222,7 @@ public sealed partial class StageWindow : Window
     {
         view.Show(scenes[style.Id]);
         platter.Place(view.Moves ? view.Record : null, Unit);
+        pads.Place(view.Moves ? view.Pads : [], Unit);
     }
 
     void Awake(bool seen)
@@ -546,13 +555,16 @@ public sealed partial class StageWindow : Window
         home = true;
         if (problem is not null) { Refused(); return; }
         if (wait is not null) { Waiting(wait); return; }
-        var installed = package is null ? null : PackageInstaller.InstalledVersion(spec.Identity);
+        var installed = package is null ? null : PackageInstaller.InstalledVersion(spec.Identity, package.Publisher);
+        // Windows takes these for other apps; the person sees one that is replaced.
+        replaced = package is null ? [] : StageSetup.Replaced(package, spec);
         var upgrade = package?.Upgrade(installed) ?? PackageUpgrade.New;
         var version = package is null ? "Demostración: no instala nada" : upgrade switch
         {
-            PackageUpgrade.Newer => $"{package.Version}, sobre la {installed}",
+            PackageUpgrade.Newer => $"{package.Version}, la nueva; tienes la {installed}",
             PackageUpgrade.Same => $"{package.Version}, la que ya tienes: Windows no la repite",
             PackageUpgrade.Older => $"{package.Version}, más vieja que tu {installed}: Windows no la instala",
+            _ when replaced is [var one, ..] => $"{package.Version}, la nueva; quita tu {one.Label} {one.Version}",
             _ => $"{package.Version}, {package.Size}",
         };
         var title = Heading($"Instalar {style.AppName}");
@@ -600,6 +612,7 @@ public sealed partial class StageWindow : Window
         var column = new StackPanel { Spacing = 10, Width = 380 };
         var rows = spec.Details.ToList();
         if (package is not null) rows.Insert(0, ("Paquete", $"{package.Name}, {package.Architecture}, {package.Size}, firmado por {package.Publisher}."));
+        if (replaced.Length > 0) rows.Insert(1, ("Qué quita", $"Al terminar, {string.Join(" y ", replaced.Select(p => $"{p.Label} {p.Version}"))}. Tus datos se quedan. Los permisos y el inicio con Windows que le habías dado se eligen otra vez."));
         foreach (var (label, text) in rows)
         {
             var one = new StackPanel { Spacing = 1 };

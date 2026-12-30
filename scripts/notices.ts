@@ -1,7 +1,8 @@
 /**
  * The third-party notices a public build carries: every crate linked into curado and into the suite's
  * agent, and every package in the interface, with its license text, from the lockfiles and the sources
- * they already downloaded. Fonts and Signalsmith Stretch have theirs in licenses/.
+ * they already downloaded. Fonts and Signalsmith Stretch have theirs in licenses/. On Windows also the
+ * Visual C++ runtime that curado.exe links, and what the setup carries from .NET, in a file of its own.
  *
  *   bun scripts/notices.ts     write target/notices and a Tauri overlay that bundles it
  *
@@ -110,6 +111,34 @@ export function modules(): Part[] {
   return [...found.values()];
 }
 
+/** The runtime of .cargo/config.toml. Microsoft allows carrying it under terms that protect it: the core's. */
+export function visualCpp(): Part {
+  const terms = join(root, 'vendor/nu9ve-core/scripts/windows/visual-cpp-notice.txt');
+  return {
+    name: 'Microsoft Visual C++ Runtime',
+    version: '14',
+    license: 'Microsoft',
+    source: 'https://aka.ms/vs/18/redistribution',
+    authors: ['Microsoft'],
+    texts: [readFileSync(terms, 'utf8').replace(/\r\n/g, '\n').trim()],
+  };
+}
+
+/** Windows App SDK, Win2D and the .NET runtime, with the core's generator: NuGet's cache is its subject. */
+function setupNotices(file: string) {
+  const setup = join(root, 'installer/windows/Curado.Setup');
+  for (const command of [
+    ['dotnet', 'restore', setup, '-r', 'win-x64', '--nologo', '-v', 'quiet'],
+    [
+      ...['py', '-3', '-I', join(root, 'vendor/nu9ve-core/scripts/nu9ve_notices.py'), file],
+      ...['--app', 'CuradoSetup', '--assets', join(setup, 'obj/project.assets.json')],
+    ],
+  ]) {
+    const run = Bun.spawnSync(command, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] });
+    if (run.exitCode !== 0) throw new Error(`${command.slice(0, 2).join(' ')} failed`);
+  }
+}
+
 const mit = (part: Part) =>
   `MIT License
 
@@ -184,13 +213,18 @@ if (import.meta.main) {
   const parts = [...crates('Cargo.toml', 'curado', target), ...modules()];
   // The suite's agent travels only in the macOS bundle.
   if (process.platform === 'darwin') parts.push(...crates('agent/Cargo.toml', 'nu9ve-mcp', target));
+  if (process.platform === 'win32') parts.push(visualCpp());
   await mkdir(out, { recursive: true });
   await Bun.write(join(out, 'THIRD-PARTY.txt'), notices(complete(parts)));
-  const files = {
+  const files: Record<string, string> = {
     '../target/notices/THIRD-PARTY.txt': 'licenses/THIRD-PARTY.txt',
     '../LICENSE-MIT': 'licenses/LICENSE-MIT',
     '../LICENSE-APACHE': 'licenses/LICENSE-APACHE',
   };
+  if (process.platform === 'win32') {
+    setupNotices(join(out, 'THIRD-PARTY-SETUP.txt'));
+    files['../target/notices/THIRD-PARTY-SETUP.txt'] = 'licenses/THIRD-PARTY-SETUP.txt';
+  }
   await Bun.write(
     join(out, 'tauri.json'),
     `${JSON.stringify({ bundle: { resources: files } }, null, 2)}\n`,

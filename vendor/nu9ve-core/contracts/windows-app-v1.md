@@ -14,7 +14,7 @@ La similitud está en las capacidades, los flujos y la calidad de interacción; 
   | --- | --- | --- | --- |
   | nove | Rust | SwiftUI/AppKit por socket Unix | C#/WinUI 3 (.NET 10, Windows App SDK 1.8) por named pipe |
   | curado | Rust (`audio-engine`) + Tauri | Tauri con WebView | El mismo Tauri con WebView2 |
-  | nüün | Python (`media/service.py`) por stdin/stdout | SwiftUI/AppKit | C#/WinUI 3, **maqueta** sin motor (2026-11-09): [`native/windows`](https://github.com/nu9ve/n-creator-utils/blob/master/native/windows/README.md) |
+  | nüün | Python (`media/service.py`) por stdin/stdout | SwiftUI/AppKit | C#/WinUI 3, **maqueta** sin motor (2026-11-09): [`native/windows`](https://github.com/nu9ve/nuun/blob/main/native/windows/README.md) |
   | kyu | Rust (`kyu-core` por FFI) | Swift + Metal | Etapa 3: wgpu/CPU |
 
 - **Debe:** un solo protocolo, independiente del transporte. En nove es JSON enmarcado, igual por socket Unix (`0700`) o por named pipe (ACL del SID del usuario más SYSTEM y Administradores, `FILE_FLAG_FIRST_PIPE_INSTANCE`, clientes remotos rechazados, PID del servidor verificado).
@@ -127,8 +127,9 @@ Para lo que lanzan herramientas externas usa **alias MSIX con un solo rol permit
 - **Debe:** MSIX con versión monotónica por build, para poder instalar encima. Mientras no haya firma real: certificado de desarrollo con un script para confiar en él (una vez, como administrador). Nunca un `.exe` sin firma.
 - **Debe:** un paquete sin firmar (para validar el manifiesto) sale en una carpeta aparte de los firmados, para que el Setup y el armado de la release, que toman el paquete más nuevo, nunca tomen uno sin firma. Los íconos y logos del paquete los genera la máquina que empaqueta, también en Windows ([nu9ve-icon-v1 §4](nu9ve-icon-v1.md#4-archivos)).
 - **Debe:** decidir y documentar dónde viven los datos. Lo que debe sobrevivir a desinstalar (la biblioteca) va en `%LOCALAPPDATA%\<App>` **sin virtualizar** (`unvirtualizedResources`). Lo que no debe heredarse (concesiones, tokens) va en `LocalState` del paquete, que Windows borra.
-- **Debe:** quedar una sola versión instalada. Entre MSIX de la misma identidad lo hace Windows. Si la app tuvo otro instalador, el Setup quita lo que dejó con su propio desinstalador, después de instalar bien, sin tocar los datos y habiéndolo dicho en la primera página.
+- **Debe:** quedar una sola versión instalada. Entre MSIX de la misma identidad y la misma firma lo hace Windows. Para él, otra firma u otra identidad es otra app: el Setup lo dice en la primera página y quita la anterior después de instalar bien, sin cerrarla si está abierta. Por eso los datos de la persona nunca van sólo en el paquete. Si la app tuvo otro instalador, el Setup quita lo que dejó con su propio desinstalador, después de instalar bien, sin tocar los datos y habiéndolo dicho en la primera página. Quitar la anterior **no debe** dejar la página esperando para siempre: Windows puede no avisar que terminó, así que el Setup mira si ya no está y tiene un límite.
 - **Debe:** desinstalar quita tareas, helpers y StartupTask. Borrar la biblioteca es una acción explícita.
+- **Nombres de búsqueda** ([ícono §1](nu9ve-icon-v1.md#1-nombres)): Inicio busca por el `DisplayName` del manifiesto. No hemos comprobado un campo del MSIX para los alias, así que en Windows la app se encuentra sólo por el nombre que muestra hasta que se compruebe uno.
 - Una app de Tauri puede ir en MSIX con su Setup, como las demás, o usar los instaladores de Tauri (NSIS/MSI). Lo que elija se documenta con firma, actualización y desinstalación.
 
 ### Instalador con identidad
@@ -138,8 +139,10 @@ El instalador nativo de MSIX (App Installer) no se puede personalizar. Para que 
 - **Aspecto:** sigue el original de la app o uno de sus skins. Puede tener forma propia (ventana por capas con alfa por pixel, sin el rectángulo de siempre), estética demoscene, keygen o skin de Winamp, animación y música.
 - **Música y sonido:** siguen el §12 del tema. Pueden sonar desde que abre, a volumen moderado y por debajo de lo que la persona tenga puesto en Windows. **Debe** haber un botón de silencio visible en todas las páginas, a un clic, que calla al momento; con un lector de pantalla activo, el Setup arranca en silencio. `--quiet` nunca suena.
 - **Movimiento:** en reposo es lento y deja leer; crece con el progreso y llega a su máximo al terminar. **Debe** quedarse quieto si la persona apagó las animaciones de Windows, y un destello es un velo breve, nunca la ventana entera en blanco.
+- **Juego:** el dibujo **puede** responder al ratón. Es un adorno: nada de lo que se necesita para instalar está sólo ahí, no cambia lo que la página dice (un porcentaje, un estado) y se queda quieto si la persona apagó las animaciones.
 - **Debe seguir siendo un instalador honesto:**
   - Firmado.
+  - El botón que instala dice «Instalar», o «Actualizar» sobre una versión anterior: el tema de la app va en el dibujo, no en esa palabra.
   - Instala con la API de paquetes (`PackageManager`), igual que `Add-AppxPackage`.
   - Muestra qué instala, dónde, la versión y las atribuciones.
   - Progreso real, Cancelar y errores en palabras.

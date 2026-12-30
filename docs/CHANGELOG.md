@@ -1,5 +1,13 @@
 # Change history
 
+## 2026-12-29 · curado for Windows carries the notices it lacked
+
+curado does not change. The Windows download now says that it carries parts of a
+Microsoft component and under which terms, in the installer's details and in its
+`licenses` folder, together with the notices of everything the installer is made
+with. The installer comes from the suite's current core. If curado is installed and
+works, there is no need to install it again.
+
 ## 2026-12-25 · curado on Windows installs from a turntable
 
 curado for Windows has a new installer: a window shaped like a turntable, with

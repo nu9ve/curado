@@ -60,6 +60,8 @@ rust/nu9ve-recording
 rust/nu9ve-volumes
 rust/nu9ve-speech
 rust/nu9ve-transcript
+rust/nu9ve-model-store
+rust/nu9ve-settings
 data/models-catalog-v1.json
 swift/Sources/Nu9veAgentOffer/AgentOfferText.swift
 # The Windows setup (installer/windows/Curado.Setup): Nu9ve.Stage, what it links, and the scripts that build the MSIX,
@@ -70,3 +72,5 @@ windows/Nu9ve.Core.Portable
 windows/Nu9ve.WinUI
 windows/Nu9ve.Stage
 scripts/windows
+# The notices of what the Windows setup carries from .NET (scripts/notices.ts).
+scripts/nu9ve_notices.py

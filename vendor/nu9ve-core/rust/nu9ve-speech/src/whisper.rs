@@ -33,7 +33,7 @@ pub fn input(folder: &Path) -> std::path::PathBuf {
     folder.join(INPUT)
 }
 
-/// `path` as seen from `folder`, when both are in the same disk: the program reads its arguments in the code page of
+/// On Windows, `path` as seen from `folder`, when both are in the same disk: the program reads its arguments in the code page of
 /// Windows, where the name of a person may not fit.
 fn relative(path: &Path, folder: &Path) -> std::path::PathBuf {
     let (path_parts, folder_parts): (Vec<_>, Vec<_>) =
@@ -43,7 +43,8 @@ fn relative(path: &Path, folder: &Path) -> std::path::PathBuf {
         .zip(&folder_parts)
         .take_while(|(a, b)| a == b)
         .count();
-    if same == 0 {
+    // Elsewhere the name fits as it is, and going up from a folder behind a link (`/var` on macOS) ends in another.
+    if same == 0 || !cfg!(windows) {
         return path.to_owned();
     }
     std::iter::repeat_n(std::path::Component::ParentDir, folder_parts.len() - same)
@@ -58,6 +59,18 @@ fn threads() -> usize {
         .clamp(1, 8)
 }
 
+/// What the model listens to at once: 30 s, in steps of 20 ms.
+const WINDOW: f64 = 1500.0;
+
+/// How much of its window whisper computes, for an audio that does not fill one: the cost is that of the window, not of
+/// the audio, so a note of 10 s would take as long as one of 30. A second more than the audio, never under 10 s, where it
+/// would start to make words up. `None` for the whole window.
+fn audio_context(duration: f64) -> Option<u32> {
+    let steps = ((duration + 1.0) * 50.0).max(512.0);
+    let steps = (steps / 64.0).ceil() * 64.0;
+    (steps < WINDOW).then_some(steps as u32)
+}
+
 /// The transcript, in its normal form. `progress` gets from 0 to 100.
 pub fn transcribe(
     request: &Request,
@@ -70,7 +83,11 @@ pub fn transcribe(
         .language
         .and_then(|l| l.split('-').next())
         .unwrap_or("auto");
-    let mut child = quiet(request.program)
+    let mut command = quiet(request.program);
+    if let Some(steps) = audio_context(request.duration) {
+        command.args(["-ac", &steps.to_string()]);
+    }
+    let mut child = command
         .current_dir(request.folder)
         .arg("-m")
         .arg(relative(request.weights, request.folder))
@@ -228,6 +245,22 @@ mod tests {
     }
 
     #[test]
+    fn a_short_note_does_not_pay_for_the_whole_window() {
+        for (duration, steps) in [
+            (0.0, Some(512)),
+            (9.2, Some(512)),
+            (9.6, Some(576)),
+            (15.9, Some(896)),
+            (27.8, Some(1472)),
+            (28.5, None),
+            (30.0, None),
+            (600.0, None),
+        ] {
+            assert_eq!(audio_context(duration), steps, "{duration}");
+        }
+    }
+
+    #[test]
     fn words_sounds_and_language_come_from_its_answer() {
         let v = read(
             r#"{"result":{"language":"es"},"transcription":[
@@ -283,9 +316,12 @@ mod tests {
         assert_eq!(percent("progress = 101%"), None);
         assert_eq!(percent("loading"), None);
         let root = std::env::temp_dir();
-        assert_eq!(
-            relative(&root.join("m").join("a.bin"), &root.join("jobs").join("1")),
+        let weights = root.join("m").join("a.bin");
+        let seen = if cfg!(windows) {
             Path::new("..").join("..").join("m").join("a.bin")
-        );
+        } else {
+            weights.clone()
+        };
+        assert_eq!(relative(&weights, &root.join("jobs").join("1")), seen);
     }
 }

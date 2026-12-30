@@ -10,7 +10,7 @@ The maintainer liked the shaped setup and asked for each app of the suite to ins
 - **Only one curado stays.** The setup says first that it replaces the earlier installation and, once the package is installed, runs that version's own uninstaller with `/S`, which cannot reach the check box that deletes the library. If it cannot, the last page says why and has the button. It was only an offer at first, and the first real install left two in Start. Between packages, Windows keeps one by itself.
 - **The style is the setup's.** curado's theme is in its database and is the person's; the setup does not write there.
 - **The NSIS installer stays in the repository until this one has installed curado for real,** passed its checks and been accepted by the maintainer. `windows:release` no longer builds it; `bun tauri build` still does. Then `src-tauri/windows/` and its scripts go, except what the disk image's art takes from `installer-art.ts`.
-- **Notices.** The Windows build now carries `licenses/THIRD-PARTY.txt` and both of curado's licenses, as the Mac's does.
+- **Notices.** The Windows build now carries `licenses/THIRD-PARTY.txt` and both of curado's licenses, as the Mac's does. What the setup itself carries (.NET, Windows App SDK and Win2D) is in `licenses/THIRD-PARTY-SETUP.txt`, written by the core's `nu9ve_notices.py`.
 - **Cost.** 226 MiB instead of 4.7 MiB; pages only in Spanish; no choice of folder and no desktop shortcut; Windows 11 only; and until there is a public signature, trusting a development certificate once, as administrator.
 - **Reconsider** if the size or the certificate keeps people from installing it.
 
@@ -21,6 +21,7 @@ The maintainer liked the shaped setup and asked for each app of the suite to ins
 - **Static, for the MSVC target only.** `.cargo/config.toml` sets `target-feature=+crt-static` for `x86_64-pc-windows-msvc`. It applies to `cargo`, `bun tauri build` and `windows:release` alike, adds no file to the installer and leaves its size at 4.68 MiB. macOS and Linux do not change.
 - **Not chosen.** Shipping the DLLs beside the app adds three files to keep up to date; running Microsoft's redistributable asks for administrator rights, which the installer promises not to do.
 - **Cost.** A security fix in the runtime reaches users with a new curado build, not through Windows.
+- **Microsoft's terms go with it** (2026-12-29). The runtime is "Distributable Code" of Visual Studio, allowed inside an app when whoever installs it agrees to terms that protect it. They are the core's `scripts/windows/visual-cpp-notice.txt`: `scripts/notices.ts` puts them in `licenses/THIRD-PARTY.txt`, and the setup's details and the download page say that installing accepts them. No lawyer has reviewed them.
 - **Tested.** `dumpbin /dependents` lists neither `MSVCP140.dll` nor `VCRUNTIME140.dll`, the engine and MIDI tests pass with it, and the installed app plays. Not tried on a PC without the redistributable.
 
 ## ADR-058 · The disk image opens as the turntable, and a build carries its notices — accepted (2026-12-23)

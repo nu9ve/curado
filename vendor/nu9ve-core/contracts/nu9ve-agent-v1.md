@@ -80,7 +80,12 @@ Si pasan las siete, `auto` es `update` y se instala exactamente como en §4: cop
 - **Debe:** un agente ad hoc instalado se reemplaza por uno firmado: la confianza sube. Lo contrario no pasa nunca, porque el que llega siempre está firmado por la suite.
 - **Debe:** la app no repite estas reglas: llama al binario que trae y lee su respuesta (§5). La respuesta es un objeto con `auto` y, si se actualizó, lo mismo que `install`. Un motivo distinto de `update` **no** es un error: la app sigue con lo de §5 («Actualizar» en Ajustes si el estado es `outdated`).
 - **Debe:** después de `update`, Ajustes lo dice una vez y sin interrumpir: «Se actualizó el agente a 0.3.2».
-- **En Windows**, `auto` es `unsupported` hasta que la suite tenga certificado de firma: sigue «Actualizar» en Ajustes.
+- **Debe** (versión menor del 2026-12-29): si `--auto` no contesta, falla o responde un motivo de las condiciones 4 a 7, la app lo intenta otra vez a los 10 s, al minuto y a los 5 min, y ahí lo deja hasta el siguiente arranque. No lo muestra, porque nadie lo pidió, pero cada intento fallido queda con su hora y su motivo en un registro de la app, en su carpeta y sólo en esa máquina. En Windows ya es así (`AgentOffer`); en Swift, `Nu9veAgentOffer` todavía lo intenta una vez y no anota nada.
+- **En Windows** (versión menor del 2026-12-29, agente 0.26.0) son las mismas reglas, leídas del paquete MSIX que trae el binario. Las condiciones 4 a 7 quedan así, y dan los mismos motivos:
+  - El binario está dentro de un paquete **instalado** (`not_in_app`) y firmado (`unsigned`): no vale una carpeta suelta ni un paquete registrado por quien desarrolla.
+  - Lo publica la suite (`team_not_suite`). **Editor de la suite:** `8b124fd5admty`, el de `CN=nu9ve.xyz`, que firma lo que se descarga. El certificado de desarrollo no cuenta. Uno nuevo entra sólo por una versión menor de este contrato.
+  - No hay `app_elsewhere` ni `team_mismatch`: Windows comprueba el paquete entero al instalarlo y sólo el sistema escribe en él, así que el agente que va dentro es de quien publicó la app.
+  - Un agente anterior al 0.26.0 responde `unsupported`: la app tiene que traer uno desde ése. En Linux sigue `unsupported`.
 - **El instalador propio** (§8, punto 2) no usa `--auto`: lo corre la persona, que ya eligió.
 
 ### 3.2 Ofrecerlo al primer uso (versión menor del 2026-12-14)
@@ -100,9 +105,9 @@ Decisión del usuario del 2026-12-14 (§8, punto 5): da igual qué app de la sui
 - **Debe:** si otra app ya lo instaló, no hay hoja: `--auto` da `keep` o `update`. Pudo instalarlo después de esa respuesta, así que la app pregunta `nu9ve agent state` justo antes de mostrarla. Una vista que ofrece el agente en contexto también sólo mira: aparecer no lo instala ni lo actualiza.
 - **La cuenta:** una app que trae el módulo `nu9ve-cloud` junto al binario `nu9ve` ofrece la compilación `cloud`: la hoja instala los dos (§4, §5.2). Una que sólo trae `nu9ve` ofrece la `public`, y su sección Cuenta dice que el módulo falta y cómo tenerlo. Basta con que una app de la máquina lo traiga: el agente es uno y su cuenta sirve a todas.
 - **Conviene:** la pieza común, `Nu9veAgentOffer` en [Swift](../swift/README.md#nu9veagentoffer-ofrecer-el-agente) (en Windows, `AgentOffer` y sus vistas, en [`windows/`](../windows/README.md#el-agente-y-la-cuenta)), con la hoja, el texto común en español e inglés, el recuerdo de «Ahora no» y la oferta en contexto. Cada app sólo pasa su nombre y su línea de «qué habilita aquí». Con un agente `public`, la línea de la cuenta dice que su módulo se instala aparte. Así todas se ven y se comportan igual.
-- **En Windows,** lo mismo, con la tarea programada en lugar del LaunchAgent y estas diferencias, mientras `--auto` responda `unsupported` por falta de certificado de firma (§3.1):
-  - La hoja **no se abre sola** al arrancar: nada prueba que esta copia de la app sea la oficial. La app ofrece «Activar» en Ajustes y en contexto, y ahí la hoja sí se abre cuando la persona pide algo que necesita el agente.
-  - Como el agente no se actualiza solo, la oferta en contexto lleva también «Actualizar» (`outdated`) y «Arrancar» (`installed`), según `nu9ve agent state` (§5).
+- **En Windows,** lo mismo, con la tarea programada en lugar del LaunchAgent. Cuando `--auto` responde `unsupported` o un motivo de las condiciones 4 a 7 (§3.1: una build de desarrollo, o un agente anterior al 0.26.0):
+  - La hoja **no se abre sola** al arrancar: nada prueba que esta copia de la app sea la oficial. Con `unsupported`, la app ofrece «Activar» en Ajustes y en contexto, y ahí la hoja sí se abre cuando la persona pide algo que necesita el agente.
+  - Como ahí el agente no se actualiza solo, la oferta en contexto lleva también «Actualizar» (`outdated`) y «Arrancar» (`installed`), según `nu9ve agent state` (§5).
 
 ## 4. Instalar, actualizar, quitar
 
@@ -154,7 +159,9 @@ Reglas:
 - **Debe:** una llamada que llegó a mandarse deja su asiento, bien o mal (`failed` con el código como `error`). Una que se negó antes, o cuya conexión no se abrió, no deja ninguno.
 - Las llamadas no toman el candado del agente: una espera al proveedor no detiene a los demás métodos.
 
-Los modelos **locales** (instalarlos y transcribir una grabación) son `speech_v1`, desde el agente 0.21.0: [voz a texto](nu9ve-speech-v1.md).
+Desde el agente 0.25.0, `model` puede faltar en `model_call`: usa el que la persona prefiere (`models.llm`), con la capa de su `app` y su `profile_id`; si no hay, `invalid_params`.
+
+Los modelos **locales** (instalarlos y transcribir una grabación) son `speech_v1`, desde el agente 0.21.0, y elegir uno, local o de la nube, `model_choice_v1`, desde el 0.25.0: [voz a texto](nu9ve-speech-v1.md).
 
 ### 5.2 La cuenta (`cloud_v1`)
 
@@ -186,7 +193,7 @@ Reglas:
   - Una entrada normal no pide ese permiso, para que no lo vea quien no reclama. Con `missing_scope`, la app ofrece volver a entrar con `cloud_login {claim: true, restart: true}`: la sesión de ahora vale hasta que la nueva termina bien. `restart` hace falta porque un login en curso puede no pedirlo.
 - Una huella (`key_thumbprint`) son 43 caracteres base64url. El agente rechaza otra cosa antes de correr el módulo.
 - En Swift, el cliente de la app es `Nu9veAccount` (`AccountClient`, con `licenses` y `claimLicense`), con `Nu9veAccountTesting` para sus pruebas. Lo que muestra una pantalla «Cuenta» (la fase, los dispositivos, el aviso y, si la app lo pide, el espacio de [§5.3](#53-el-espacio-y-las-fuentes-cloud_v1-012)) lo lleva `SuiteAccountStore`.
-- En Windows, lo mismo en C# ([`windows/`](../windows/README.md#el-agente-y-la-cuenta)): `AccountClient` (con `ClaimLicenseAsync`) y `SuiteAccountStore`, también con §5.3 y §5.4; `FakeAccount` para las pruebas, y `AccountView`, la pantalla «Cuenta» común.
+- En Windows, lo mismo en C# ([`windows/`](../windows/README.md#el-agente-y-la-cuenta)): `AccountClient` (con `LicensesAsync` y `ClaimLicenseAsync`) y `SuiteAccountStore`, también con §5.3 y §5.4; `FakeAccount` para las pruebas, y `AccountView`, la pantalla «Cuenta» común.
 - **Debe:** una corrida de QA sin su propio `NU9VE_ENGINES_DIR` no muestra la cuenta: sus capturas nunca enseñan la de la persona.
 
 ### 5.3 El espacio y las fuentes (`cloud_v1` 0.12)

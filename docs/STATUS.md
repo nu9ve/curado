@@ -1,6 +1,6 @@
 # curado status
 
-## Windows: the shaped setup carries curado's package, and it has installed it; core `bf21e62` · 2026-12-25
+## Windows: the shaped setup carries curado's package, and it has installed it; core `ad7c467` · 2026-12-25
 
 ADR-060. `bun run windows:release` leaves `target\windows\setup\CuradoSetup.exe`:
 one file, the turntable, with curado's MSIX inside. It keeps the library where it
@@ -9,9 +9,9 @@ Its effects gained an entrance that sounds as curado opens. The build carries th
 third-party notices, which the Windows installer lacked. The NSIS installer stays
 in the repository until this one passes its list.
 
-The pin moves from `95af576` to `bf21e62`, which adds the core's packaging scripts,
+The pin moves from `95af576` to `ad7c467`, which adds the core's packaging scripts,
 what a setup does after installing, and a window that does not wait for the package. The agent in the next macOS bundle goes from
-0.18.0 to 0.24.0; it was not built here.
+0.18.0 to 0.26.1; it was not built here.
 
 **Installed for real** by the maintainer, from Explorer, who reports that it went very
 well. Windows lists package 0.2.0.1 as healthy, and curado opened with the library that
