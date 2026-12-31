@@ -1,5 +1,13 @@
 # curado status
 
+## Mac turntable preview · core `9f859f6` · 2026-12-30
+
+The installer uses the separate action area and centered page, live ES/EN controls and a motor driven by installation progress. It also picks up the shared cancel, minimize, contrast and VoiceOver handling. The app does not adopt an installer theme or language.
+
+The opening transition uses the live cursor of each style's existing open effect. Offscreen frames were checked against both decoded takes (2.97 s each). After the transition change, the 31 stage tests, 12 packaging tests, macOS 12 Swift type check with warnings as errors, updated pin and development signature passed. The installer was rebuilt and launched in demo mode. Live timing and the real handoff to the player still need review.
+
+Before the transition change, the 31 stage tests passed. Local checks passed for the pin, Bun (214 tests), Rust (341 passed, 13 ignored), formatting, Clippy, frontend and desktop builds. The agent build still warns that rust-objcopy cannot load libLLVM to strip debug information. The development signature verified and the new bundle launched in demo mode. Temporary version fixtures exercised first install, update, reinstall and opening the newer copy in Spanish and English. A local render checked both styles and languages. A simulated quarter turn moved the legend with the grooves. With the Modern track and a simulated 60 Hz clock the record reached about 14 rpm halfway through and 30 rpm just before completion. Still to check by hand on the M1 are scratch feel, keyboard access and VoiceOver, followed by installation from a signed disk image. No update to the installed player or public download.
+
 ## On the Mac, curado installs itself from its disk; core `3430d27` · 2026-12-30
 
 ADR-061. The disk image holds only curado, and a double click opens the turntable of the

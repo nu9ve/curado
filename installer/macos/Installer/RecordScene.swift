@@ -2,22 +2,26 @@ import AppKit
 import SwiftUI
 
 /// The turntable of the Windows setup (installer/windows/Curado.Setup/RecordScene.cs) in one screen of dots three
-/// points wide: record, letters, base and dust. Its whole pace comes from `StageFrame.drive`: while it waits the record
-/// takes over a minute per turn; it gains speed with the install and ends at 33⅓. What differs from Windows: the label
-/// is wider, because the Mac's page has more buttons, and the legend is engraved in the dead wax around it.
+/// points wide: record, letters, base and dust. The record follows the install directly, while the lights and dust
+/// take their time with the music. Only the page stays still on the label.
 @MainActor
 final class RecordScene {
     static let size = CGSize(width: 760, height: 770)
     /// Inside the label.
-    static let page = CGRect(x: 170, y: 258, width: 364, height: 296)
+    static let page = CGRect(x: 192, y: 252, width: 320, height: 308)
+    /// The lower right console, clear of the grooves even with two lines on the button.
+    static let main = CGRect(x: 606, y: 625, width: 130, height: 106)
+    static let languages = CGPoint(x: 671, y: 602)
     /// On the base, over the arm.
-    static let buttons = CGPoint(x: 646, y: 74)
+    static let buttons = CGPoint(x: 671, y: 74)
     /// The vinyl around the label, for a hand: a touch stops it or starts it, holding it brakes it and dragging it scratches
     /// the music. 33⅓ rpm is 0.555 turns per second: only at the end.
-    static let record = StageRecord(x: x, y: y, inner: label, outer: radius) { 0.010 + 0.545 * pow($0, 1.7) }
+    static let record = StageRecord(x: x, y: y, inner: label, outer: radius, followsProgress: true) { progress in
+        0.012 + (100.0 / 180 - 0.012) * progress
+    }
 
     nonisolated private static let cell = 3, wide = 254, high = 257, count = wide * high
-    nonisolated private static let x = 352.0, y = 406.0, radius = 318.0, label = 236.0, wax = 264.0
+    nonisolated static let x = 352.0, y = 406.0, radius = 318.0, label = 236.0, wax = 264.0
     private enum Zone: UInt8, Sendable { case air, disc, wax, label, base, face, block, edge }
 
     /// Everything that does not change between frames, made once.
@@ -122,7 +126,7 @@ final class RecordScene {
 
     private let sonidero: Bool, legend: Image
     private var pixels = [UInt32](repeating: 0, count: count)
-    private var turn = 0.0, dust = 0.0, sparkle = 0.0, arm = 0.0, sweep = 0.0
+    private var dust = 0.0, sparkle = 0.0, arm = 0.0, sweep = 0.0
 
     /// Nil when the legend is missing.
     static func painter(_ folder: URL, sonidero: Bool) -> StagePainter? {
@@ -142,8 +146,16 @@ final class RecordScene {
                 Image(decorative: screen, scale: 1).resizable().interpolation(.none)
                     .frame(width: Double(Self.wide * Self.cell), height: Double(Self.high * Self.cell))
             }
+            // Capture the angle as a value in this frame. A deferred Canvas must not read a mutable turn.
+            legend.resizable().frame(width: 548, height: 548)
+                .colorMultiply(sonidero ? Color(.sRGB, red: 1, green: 0.85, blue: 0.69) : .white)
+                .opacity(0.9)
+                .rotationEffect(.radians(frame.turn * 2 * .pi))
+                .transaction { $0.animation = nil }
+                .position(x: Self.x, y: Self.y)
+                .frame(width: Self.size.width, height: Self.size.height)
+                .mask(Self.dots.open)
             Canvas { context, _ in
-                self.engrave(context)
                 self.tonearm(context, frame)
             }
             .frame(width: Self.size.width, height: Self.size.height)
@@ -153,7 +165,6 @@ final class RecordScene {
 
     /// With Reducir movimiento `delta` is 0 and only the arm goes to its place.
     private func advance(_ frame: StageFrame) {
-        turn = frame.turn
         dust += frame.delta * (0.16 + 0.95 * frame.drive)
         sparkle += frame.delta * (1.6 + 7.5 * frame.drive)
         sweep += frame.delta * (0.09 + 0.30 * frame.drive)
@@ -169,7 +180,7 @@ final class RecordScene {
         let light = Float(0.11 + 0.012 * sin(dust * 2.2)), beat = Float(frame.beat * (0.25 + 0.75 * frame.drive))
         let played = Float(Self.radius - 12 - frame.progress * (Self.radius - Self.wax - 16)), drive = Float(frame.drive), advanced = frame.progress > 0
         let amount = 0.30 + (0.8 * Float(frame.level) + 0.3 * beat) * (0.35 + 0.65 * drive) + 0.35 * drive
-        let spark = Int(sparkle), bands = frame.bands.map(Float.init), turned = Float(turn), swept = Float(sweep), dusted = Float(dust)
+        let spark = Int(sparkle), bands = frame.bands.map(Float.init), turned = Float(frame.turn), swept = Float(sweep), dusted = Float(dust)
         pixels.withUnsafeMutableBufferPointer { pixels in
             for i in 0..<Self.count {
                 let th = s.threshold[i]
@@ -213,18 +224,6 @@ final class RecordScene {
         let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         return CGImage(width: Self.wide, height: Self.high, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Self.wide * 4, space: space,
                        bitmapInfo: info, provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-    }
-
-    /// The legend, around the label, turns with the record.
-    private func engrave(_ context: GraphicsContext) {
-        var context = context
-        context.clip(to: Self.dots.open)
-        context.translateBy(x: Self.x, y: Self.y)
-        context.rotate(by: .radians(turn * 2 * .pi))
-        context.opacity = 0.9
-        if sonidero { context.addFilter(.colorMultiply(Color(.sRGB, red: 1, green: 0.85, blue: 0.69))) }
-        // Its letters go from 184 to 200 of its 210, and here from 240 to 261.
-        context.draw(legend, in: CGRect(x: -274, y: -274, width: 548, height: 548))
     }
 
     /// The arm: it rests outside, drops on the groove when installing and moves in with the progress.

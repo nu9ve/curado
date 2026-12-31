@@ -111,11 +111,18 @@ Before that, without installing:
 
 The download is a disk image with only curado on the record's label. A double click opens the turntable, which installs curado in Applications, or wherever it already is, and ejects the disk on leaving ([ADR-061](DECISIONS.md)). Whoever prefers to drag has **Prefiero arrastrar** inside.
 
-It speaks Spanish or English, the system's language, and has the two styles and the music of the Windows setup. It asks for no password and never closes curado: it waits until the person does.
+It starts in the system language. ES and EN switch the installer between Spanish and English at any step, keeping the music, chosen style and progress. This choice applies to the installer alone. The two styles and the music come from the Windows setup. Installing asks for no password and waits for the person to quit curado.
+
+The lower right console holds the language switch and the primary action, including Install again, Cancel and Open curado. The page stays centered on the label. The legend and grooves follow the same angle, including when dragged backwards. The record accelerates with progress to 33⅓ rpm. Holding the record changes the music without slowing down the copy. The installer style does not set the app theme.
+
+Open curado starts the player under the window. With sound and motion enabled, the window follows the actual playback position of the selected style's open effect. On the accent around 830 ms the center starts breaking up. A spiral of dots carries the edges away as the sound fades. Closing normally skips this. A failed launch restores the controls.
+
+In demo mode, try switching languages halfway through, cancelling, going back and completing the demo in the other style. Follow one word around the ring while dragging and releasing. Open curado ends the demo without launching the player.
 
 | File                                              | What it is                                                                                        |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `installer/macos/Installer/CuradoInstaller.swift` | Words in both languages, colors, and when it has nothing to do                                    |
+| `installer/macos/Installer/RecordExit.swift`      | The dither and dust that follow the playback cursor of the opening sting                           |
 | `installer/macos/Installer/RecordScene.swift`     | The turntable of `RecordScene.cs`, with a wider label                                             |
 | `src-tauri/src/self_install.rs`                   | When curado hands over to it: opened from a read-only volume                                      |
 | `scripts/build-installer.ts`                      | Compiles it for macOS 12 and says what it carries; `sign-local.ts` puts it in the bundle          |

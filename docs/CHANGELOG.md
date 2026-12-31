@@ -1,5 +1,9 @@
 # Change history
 
+## Unreleased · Mac installer
+
+The turntable now keeps the main button on the lower right console, next to the ES and EN controls. Switch languages without starting over. The text stays in the middle while the letters around the record follow your hand. The record gains speed throughout the installation. When you open curado, the turntable dissolves into pixels in time with the final sound.
+
 ## 2026-12-29 · curado for Windows carries the notices it lacked
 
 curado does not change. The Windows download now says that it carries parts of a

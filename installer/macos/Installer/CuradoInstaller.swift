@@ -17,8 +17,8 @@ enum CuradoInstaller {
         CTFontManagerRegisterFontsForURL(assets.appendingPathComponent("Jersey15-Regular.ttf") as CFURL, .process, nil)
         if #available(macOS 13, *), let folder = environment["CURADO_INSTALLER_PICTURES"] { return pictures(assets, URL(fileURLWithPath: folder, isDirectory: true)) }
         guard let install = SelfInstall.offered(app: "curado", variable: variable) else { return openCurado() }
-        let say = StageLanguage.of(.main)
-        StageInstaller.run(install, spec(assets, say) { install.running() == nil ? nil : open(say) }, silent: environment["\(variable)_SILENT"] != nil)
+        let page = spec(assets, StageLanguage.of(.main), install: install)
+        StageInstaller.run(install, page, silent: environment["\(variable)_SILENT"] != nil)
     }
 
     /// The same process becomes curado again, which then does not ask for the installer.
@@ -37,7 +37,7 @@ enum CuradoInstaller {
                             "It may be playing, so I won’t quit it. Quit it whenever you like and I’ll go on from here."))
     }
 
-    static func spec(_ assets: URL, _ say: StageLanguage, before: (@MainActor () -> StageWait?)? = nil) -> StageSpec {
+    static func spec(_ assets: URL, _ say: StageLanguage, install: SelfInstall? = nil) -> StageSpec {
         func style(_ id: String, _ label: String, bpm: Double, _ look: StageLook) -> StageStyle {
             let folder = assets.appendingPathComponent(id, isDirectory: true)
             return StageStyle(id: id, label: label, look: look, track: StageTrack(folder: folder, bpm: bpm), open: say("Abrir curado", "Open curado"),
@@ -45,7 +45,7 @@ enum CuradoInstaller {
                 RecordScene.painter(assets, sonidero: id == "sonidero")
             }
         }
-        return StageSpec(
+        var page = StageSpec(
             language: say,
             styles: [
                 style("curado", say("Moderno", "Modern"), bpm: 102,
@@ -69,7 +69,16 @@ enum CuradoInstaller {
             // curado does not read this style: nothing promises that it will look like it.
             question: say("¿Con qué estilo lo instalamos?", "Which style do we install it in?"),
             doing: say("La aguja marca cuánto falta.", "The needle shows how much is left."),
-            before: before)
+            before: install.map { install in
+                { @MainActor in install.running() == nil ? nil : open(say) }
+            })
+        page.main = RecordScene.main
+        page.centered = true
+        page.departure = { scene, style, seconds, duration in
+            AnyView(RecordExit(scene: scene, style: style, seconds: seconds, duration: duration))
+        }
+        page.languagePicker = (RecordScene.languages, { spec(assets, $0, install: install) })
+        return page
     }
 
     /// `CURADO_INSTALLER_PICTURES=<folder>` draws every page in both languages there, without opening a window.
