@@ -2,6 +2,8 @@
 
 ## Unreleased · Mac installer
 
+The installer now offers to update an older copy, reinstall the same version or open a newer copy already on the Mac. The final button reads “Open curado” or “Abrir curado”.
+
 The turntable now keeps the main button on the lower right console, next to the ES and EN controls. Switch languages without starting over. The text stays in the middle while the letters around the record follow your hand. The record gains speed throughout the installation. When you open curado, the turntable dissolves into pixels in time with the final sound.
 
 ## 2026-12-29 · curado for Windows carries the notices it lacked

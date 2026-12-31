@@ -1,12 +1,14 @@
 # curado status
 
-## Mac turntable preview · core `9f859f6` · 2026-12-30
+## Mac installer · core `b5c09a7` · 2026-12-31
 
-The installer uses the separate action area and centered page, live ES/EN controls and a motor driven by installation progress. It also picks up the shared cancel, minimize, contrast and VoiceOver handling. The app does not adopt an installer theme or language.
+The main button follows the installed version in both languages. A local build with the same version number offers **Install again**, even when its commit differs. The console keeps the ES/EN switch, centered text and separate action area. Changing languages or styles here does not change the player's preferences.
 
-The opening transition uses the live cursor of each style's existing open effect. Offscreen frames were checked against both decoded takes (2.97 s each). After the transition change, the 31 stage tests, 12 packaging tests, macOS 12 Swift type check with warnings as errors, updated pin and development signature passed. The installer was rebuilt and launched in demo mode. Live timing and the real handoff to the player still need review.
+The record accelerates with progress. Opening curado starts the player while the turntable dissolves to the playback position of the existing sound effect. Muting the installer or enabling Reduce Motion skips the dissolve. The demo stops at the transition. Use the real installer from a read-only disk to check the handoff.
 
-Before the transition change, the 31 stage tests passed. Local checks passed for the pin, Bun (214 tests), Rust (341 passed, 13 ignored), formatting, Clippy, frontend and desktop builds. The agent build still warns that rust-objcopy cannot load libLLVM to strip debug information. The development signature verified and the new bundle launched in demo mode. Temporary version fixtures exercised first install, update, reinstall and opening the newer copy in Spanish and English. A local render checked both styles and languages. A simulated quarter turn moved the legend with the grooves. With the Modern track and a simulated 60 Hz clock the record reached about 14 rpm halfway through and 30 rpm just before completion. Still to check by hand on the M1 are scratch feel, keyboard access and VoiceOver, followed by installation from a signed disk image. No update to the installed player or public download.
+Local checks on Apple Silicon passed for the pin, the frontend build, 214 Bun tests, 341 Rust tests (13 ignored), Rust formatting and Clippy, 32 stage tests, the desktop build and the development signature. The agent build warned about stripping debug information with `rust-objcopy`. No release was published.
+
+**Manual checks still open.** Verify that the installed player takes focus as the last pixels fade in both styles. Check scratch response, keyboard navigation, VoiceOver, contrast, cancellation and Reduce Motion. Repeat on a notarized disk before release. The Windows installer needs a native build and a separate run on Windows.
 
 ## On the Mac, curado installs itself from its disk; core `3430d27` · 2026-12-30
 
