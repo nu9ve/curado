@@ -31,8 +31,8 @@ public final class StageInstaller: NSObject, NSApplicationDelegate {
         let size = model.spec.size, room = (NSScreen.main?.visibleFrame ?? .zero).size
         let scale = room.height > 0 ? min(1, room.height * 0.97 / size.height, room.width * 0.97 / size.width) : 1
         let window = StageWindow(contentRect: NSRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale),
-                                 styleMask: [.borderless], backing: .buffered, defer: false)
-        window.title = model.say("Instalar \(model.install.app)", "Install \(model.install.app)") + (model.install.demo ? model.say(" (demostración)", " (demonstration)") : "")
+                                 styleMask: [.borderless, .miniaturizable], backing: .buffered, defer: false)
+        window.title = model.windowTitle
         (window.isOpaque, window.backgroundColor, window.hasShadow) = (false, .clear, false)
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
@@ -40,6 +40,12 @@ public final class StageInstaller: NSObject, NSApplicationDelegate {
         window.center()
         model.close = { [weak self] in self?.leave(entering: $0) }
         (self.window, model.window) = (window, window)
+        model.tell = { [weak window] text in
+            guard let window else { return }
+            NSAccessibility.post(element: window, notification: .announcementRequested,
+                                 userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
+        follow(window)
         window.alphaValue = model.moves ? 0 : 1
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -47,15 +53,42 @@ public final class StageInstaller: NSObject, NSApplicationDelegate {
         model.start()
     }
 
+    /// What macOS says of the window and of the person's choices, now and when it changes.
+    private func follow(_ window: NSWindow) {
+        let model = model
+        let contrast: @MainActor @Sendable () -> Void = {
+            model.set(contrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast, dark: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+        }
+        contrast()
+        let center = NotificationCenter.default
+        let rest: @MainActor @Sendable () -> Void = {
+            model.rest(drawing: window.isMiniaturized || NSApp.isHidden || !window.occlusionState.contains(.visible), inDock: window.isMiniaturized || NSApp.isHidden)
+        }
+        for (name, object) in [(NSWindow.didChangeOcclusionStateNotification, window as Any?), (NSWindow.didMiniaturizeNotification, window), (NSWindow.didDeminiaturizeNotification, window),
+                               (NSApplication.didHideNotification, nil), (NSApplication.didUnhideNotification, nil)] {
+            center.addObserver(forName: name, object: object, queue: .main) { _ in MainActor.assumeIsolated { rest() } }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { contrast() }
+        }
+        appearance = NSApp.observe(\.effectiveAppearance) { _, _ in Task { @MainActor in contrast() } }
+    }
+    private var appearance: NSKeyValueObservation?
+
     private func leave(entering: Bool) {
         let model = model, window = window
         if !entering { model.sound.turn(false) }
-        if model.moves { NSAnimationContext.runAnimationGroup { $0.duration = 0.45; window?.animator().alphaValue = 0 } }
+        let fade = model.moves && !model.departing
+        if fade { NSAnimationContext.runAnimationGroup { $0.duration = 0.45; window?.animator().alphaValue = 0 } }
         Task {
-            if model.moves { try? await Task.sleep(nanoseconds: 480_000_000) }
-            window?.orderOut(nil)
-            // The entrance ends with the app already open; 4 s at most.
-            for _ in 0..<40 where entering && model.sound.busy { try? await Task.sleep(nanoseconds: 100_000_000) }
+            if fade { try? await Task.sleep(nanoseconds: 480_000_000) }
+            if !model.departing { window?.orderOut(nil) }
+            // A stalled audio device must not keep a window over the app.
+            for _ in 0..<160 {
+                guard entering, model.sound.playing, model.departing ? model.sound.entrance != nil : model.sound.busy else { break }
+                try? await Task.sleep(nanoseconds: 25_000_000)
+            }
+            if model.departing { window?.orderOut(nil) }
             model.sound.stop()
             NSApp.terminate(nil)
         }
@@ -66,23 +99,27 @@ public final class StageInstaller: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        model.page == .installing ? .terminateCancel : .terminateNow
+        // Cancelling an install says so on its page; the next time it closes.
+        if model.page == .installing { model.cancel(); return .terminateCancel }
+        return .terminateNow
     }
 
     // MARK: - Stills
 
-    public enum Still: Sendable { case welcome, drag, installing(Double), done, failed(String) }
+    public enum Still: Sendable { case welcome, drag, installing(Double), done, cancelled, failed(String) }
 
     /// A step as a picture at twice its size, without opening a window: to look at a scene, or to compare it in a test.
     @available(macOS 13, *)
-    public static func picture(_ install: SelfInstall, _ spec: StageSpec, _ still: Still) -> CGImage? {
+    public static func picture(_ install: SelfInstall, _ spec: StageSpec, _ still: Still, contrast: Bool = false) -> CGImage? {
         let model = StageModel(install: install, spec: spec, moves: false, silent: true)
         guard model.painter != nil else { return nil }
+        model.set(contrast: contrast, dark: model.style.look.dark)
         switch still {
         case .welcome: model.pose(.welcome, progress: 0)
         case .drag: model.pose(.welcome, progress: 0, arranging: true)
         case .installing(let progress): model.pose(.installing, progress: progress)
         case .done: model.pose(.done, progress: 1)
+        case .cancelled: model.pose(.cancelled, progress: 0)
         case .failed(let why): model.pose(.failed(why), progress: 0)
         }
         model.frame.advance(to: 0, goal: model.progress, sound: nil, moves: false)
