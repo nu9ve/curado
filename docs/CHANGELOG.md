@@ -1,5 +1,9 @@
 # Change history
 
+## Unreleased · Windows installer
+
+Switch between Spanish and English during setup. The label stays steady while the engraved text spins with the record. Open curado draws the grooves inward and dissolves the window with the closing sound.
+
 ## Unreleased · Mac installer
 
 Choosing “Open curado” now explicitly starts the installed player even if macOS passes along the installer’s destination folder. This prevents a second installation prompt.

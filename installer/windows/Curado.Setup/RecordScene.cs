@@ -11,15 +11,15 @@ using Windows.UI;
 namespace Curado.Setup;
 
 /// <summary>
-/// The turntable in one screen of dots three units wide: record, letters, base and dust. Its whole pace comes from
+/// The turntable in one screen of dots three units wide: record, letters, base and dust. Its lights follow
 /// <see cref="StageFrame.Drive"/>: in the welcome the record takes over a minute per turn and its legend can be read; it
 /// gains speed with the install and ends at 33⅓. A hand can stop it and scratch it (<see cref="Record"/>).
 /// </summary>
-sealed class RecordScene(bool sonidero) : StageScene
+sealed partial class RecordScene(bool sonidero) : StageScene
 {
     const int Cell = 3, Wide = 254, High = 257, Count = Wide * High;
-    const double X = 352, Y = 406, Radius = 318, Label = 212;
-    enum Zone : byte { Air, Disc, Label, Base, Face, Block, Edge }
+    const double X = 352, Y = 406, Radius = 318, Label = 236, Wax = 264;
+    enum Zone : byte { Air, Disc, Wax, Label, Base, Face, Block, Edge }
 
     static readonly Dictionary<char, string[]> glyphs = new()
     {
@@ -40,6 +40,26 @@ sealed class RecordScene(bool sonidero) : StageScene
     readonly byte[] bytes = new byte[Count * 4];
     CanvasBitmap? screen, legend;
     CanvasStrokeStyle? round;
+    CanvasGeometry? engraving;
+
+    // Clip the rotating legend to the exposed wax, keeping the raised logo in front of it.
+    static CanvasGeometry Engraving(CanvasDevice device)
+    {
+        using var path = new CanvasPathBuilder(device);
+        for (int row = 0; row < High; row++)
+            for (int x = 0; x < Wide; x++)
+            {
+                if (zone[row * Wide + x] != Zone.Wax) continue;
+                int start = x * Cell, y = row * Cell;
+                while (x < Wide && zone[row * Wide + x] == Zone.Wax) x++;
+                path.BeginFigure(start, y);
+                path.AddLine(x * Cell, y);
+                path.AddLine(x * Cell, y + Cell);
+                path.AddLine(start, y + Cell);
+                path.EndFigure(CanvasFigureLoop.Closed);
+            }
+        return CanvasGeometry.CreatePath(path);
+    }
     double dust, sparkle, arm, sweep;
 
     static float Hash(double a, double b)
@@ -63,7 +83,7 @@ sealed class RecordScene(bool sonidero) : StageScene
                 radius[i] = (float)r;
                 angle[i] = (float)(Math.Atan2(dy, dx) / Math.Tau + 0.5);
                 threshold[i] = (bayer[(y & 7) * 8 + (x & 7)] + 0.5f) / 64;
-                zone[i] = r < Label ? Zone.Label : r < Radius ? Zone.Disc : Inside(px, py, 590, 44, 162, 206, 24) || Inside(px, py, 590, 566, 162, 178, 24) ? Zone.Base : Zone.Air;
+                zone[i] = r < Label ? Zone.Label : r < Wax ? Zone.Wax : r < Radius ? Zone.Disc : Inside(px, py, 590, 44, 162, 206, 24) || Inside(px, py, 590, 566, 162, 178, 24) ? Zone.Base : Zone.Air;
             }
         int foot = (int)Math.Round((Y - Label - 13) / Cell), left = (int)Math.Round((X - 213) / Cell);
         var letter = new bool[Count];
@@ -131,13 +151,15 @@ sealed class RecordScene(bool sonidero) : StageScene
     public override async Task LoadAsync(CanvasDevice device, double scale)
     {
         Dispose();
+        engraving = Engraving(device);
         legend = await CanvasBitmap.LoadAsync(device, Path.Combine(AppContext.BaseDirectory, "Assets", "leyenda.png"), 96);
         round = new() { StartCap = CanvasCapStyle.Round, EndCap = CanvasCapStyle.Round, LineJoin = CanvasLineJoin.Round };
         screen = CanvasBitmap.CreateFromBytes(device, new byte[Count * 4], Wide, High, DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Premultiplied);
     }
 
     /// <summary>The vinyl around the label. 33⅓ rpm is 0.555 turns per second: only at the end.</summary>
-    public override StageRecord? Record { get; } = new(X, Y, Inner: 170, Outer: Radius, Speed: drive => 0.010 + 0.545 * Math.Pow(drive, 1.7));
+    public override StageRecord? Record { get; } = new(X, Y, Inner: Label, Outer: Radius,
+        Speed: progress => 0.012 + (100 / 180.0 - 0.012) * progress) { FollowsProgress = true };
 
     public override void Draw(CanvasDrawingSession session, StageFrame frame)
     {
@@ -159,7 +181,7 @@ sealed class RecordScene(bool sonidero) : StageScene
     {
         uint P(uint modern, uint old) => 0xFF000000 | (sonidero ? old : modern);
         uint accent = P(0xFF5D93, 0xD66154), high = P(0xFFF0F6, 0xFFD9B0), back = P(0x170817, 0x170D0C), label = P(0x260D26, 0x211514), dark = P(0x0C030D, 0x0B0605), wood = P(0x3A1440, 0x3A2019), block = P(0x8F6BFF, 0xD66154);
-        double light = 0.11 + 0.012 * Math.Sin(dust * 2.2), played = Radius - 12 - frame.Progress * (Radius - Label - 24), beat = frame.Beat * (0.25 + 0.75 * frame.Drive);
+        double light = 0.11 + 0.012 * Math.Sin(dust * 2.2), played = Radius - 12 - frame.Progress * (Radius - Wax - 16), beat = frame.Beat * (0.25 + 0.75 * frame.Drive);
         var spark = (int)sparkle;
         var pixels = MemoryMarshal.Cast<byte, uint>(bytes.AsSpan());
         var amount = 0.30 + (0.8 * frame.Level + 0.3 * beat) * (0.35 + 0.65 * frame.Drive) + 0.35 * frame.Drive;
@@ -172,18 +194,19 @@ sealed class RecordScene(bool sonidero) : StageScene
                 case Zone.Disc:
                 {
                     double r = radius[i], s = angle[i];
-                    var ring = (int)((r - Label) / Cell);
+                    var ring = (int)((r - Wax) / Cell);
                     var d = Math.Abs(((s - light) * 2 % 1 + 1.5) % 1 - 0.5);
                     var shine = Math.Max(0, 1 - d * 5.5);
                     var grain = groove[(ring >> 1) % 48 * 256 + ((int)Math.Floor((s - frame.Turn) * 256) & 255)];
-                    var level = ring % 9 == 0 ? 0.02 : 0.05 + shine * shine * 0.72 + grain * grain * (0.2 + 0.55 * frame.Bands[Math.Min(15, ring * 15 / 36)]) + (frame.Progress > 0 && r > played ? 0.3 : 0) + (r > Radius - 6 ? 0.6 : 0);
+                    var level = ring % 9 == 0 ? 0.02 : 0.05 + shine * shine * 0.72 + grain * grain * (0.2 + 0.55 * frame.Bands[Math.Min(15, ring * 15 / 18)]) + (frame.Progress > 0 && r > played ? 0.3 : 0) + (r > Radius - 6 ? 0.6 : 0);
                     c = level > th ? level > 0.72 && th < level - 0.62 ? high : accent : back;
                     break;
                 }
+                case Zone.Wax: c = back; break;
                 case Zone.Label:
                 {
                     double r = radius[i];
-                    c = (r > Label - 5 ? 0.8 : (r - 172) / 210 * (0.55 + 0.5 * beat)) > th ? accent : label;
+                    c = (r > Label - 5 ? 0.8 : (r - 214) / 120 * (0.55 + 0.5 * beat)) > th ? accent : label;
                     break;
                 }
                 case Zone.Base:
@@ -208,13 +231,14 @@ sealed class RecordScene(bool sonidero) : StageScene
         }
     }
 
-    /// <summary>The legend, on its lane between the label and the page, turns with the record.</summary>
+    /// <summary>The engraving, on the dead wax outside the label, turns with the record.</summary>
     void Legend(CanvasDrawingSession session, StageFrame frame)
     {
+        using var clip = session.CreateLayer(1, engraving!);
         var before = session.Transform;
         session.Transform = Matrix3x2.CreateRotation((float)(frame.Turn * Math.Tau)) * Matrix3x2.CreateTranslation((float)X, (float)Y) * before;
         using var tint = new ColorMatrixEffect { Source = legend, ColorMatrix = sonidero ? new Matrix5x4 { M11 = 1, M22 = 0.85f, M33 = 0.69f, M44 = 1 } : new Matrix5x4 { M11 = 1, M22 = 0.94f, M33 = 0.96f, M44 = 1 } };
-        session.DrawImage(tint, new Rect(-210, -210, 420, 420), legend!.Bounds, 0.9f, CanvasImageInterpolation.HighQualityCubic);
+        session.DrawImage(tint, new Rect(-274, -274, 548, 548), legend!.Bounds, 0.9f, CanvasImageInterpolation.HighQualityCubic);
         session.Transform = before;
     }
 
@@ -260,6 +284,7 @@ sealed class RecordScene(bool sonidero) : StageScene
     public override void Dispose()
     {
         screen?.Dispose();
+        engraving?.Dispose();
         legend?.Dispose();
         round?.Dispose();
         screen = null;

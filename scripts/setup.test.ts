@@ -31,7 +31,7 @@ test('the package asks for nothing beyond running as a desktop app', () => {
 
 test('the setup never ends a running curado', () => {
   expect(all).not.toMatch(/\.Kill\(|CloseMainWindow|taskkill|PostMessage|SendMessage|WM_CLOSE/i);
-  expect(sources.get('CuradoSetup.cs')).toContain('Before = InstalledCurado.Wait');
+  expect(sources.get('CuradoSetup.cs')).toContain('Before = _ => InstalledCurado.Wait(language)');
 });
 
 test('the earlier installation is removed only by its own uninstaller, which keeps the library', () => {
@@ -44,10 +44,10 @@ test('the earlier installation is removed only by its own uninstaller, which kee
 
 test('only one curado stays: replacing the earlier one is part of installing, and is said before', () => {
   expect(sources.get('InstalledCurado.cs')).toMatch(
-    /StageWaitAct remove = .*\{ Unattended = true \};/,
+    /Act = new StageWaitAct\([\s\S]*?\(\) => Remove\(language\)\) \{ Unattended = true \}/,
   );
-  expect(sources.get('CuradoSetup.cs')).toContain('After = InstalledCurado.Left');
-  expect(sources.get('CuradoSetup.cs')).toContain('("Reemplaza", $"tu curado {earlier.Version}")');
+  expect(sources.get('CuradoSetup.cs')).toContain('After = () => InstalledCurado.Left(language)');
+  expect(sources.get('CuradoSetup.cs')).toContain('Say("Reemplaza", "Replaces"), Say($"tu curado {earlier.Version}"');
 });
 
 test('each style carries its sound, with the entrance to the app at the end of its effects', () => {

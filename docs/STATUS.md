@@ -1,5 +1,9 @@
 # curado status
 
+## Windows installer · local source
+
+The turntable uses the Mac layout, bilingual controls and the same pixel dissolve on Open. The record tracks the install and the engraved text tracks the hand. This does not change the public 0.2.0.8. Next, verify both styles, language switching during progress and during a wait, the scratch angle and focus on a real launch. Check keyboard navigation, Narrator, high contrast and animations off before packaging.
+
 ## Mac installer · core `88638ed` · 2026-12-31
 
 The main button follows the installed version in both languages. A local build with the same version number offers **Install again**, even when its commit differs. The console keeps the ES/EN switch, centered text and separate action area. Changing languages or styles here does not change the player's preferences.
