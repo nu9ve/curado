@@ -1,14 +1,14 @@
 # curado status
 
-## Mac installer · core `b5c09a7` · 2026-12-31
+## Mac installer · core `88638ed` · 2026-12-31
 
 The main button follows the installed version in both languages. A local build with the same version number offers **Install again**, even when its commit differs. The console keeps the ES/EN switch, centered text and separate action area. Changing languages or styles here does not change the player's preferences.
 
-The record accelerates with progress. Opening curado starts the player while the turntable dissolves to the playback position of the existing sound effect. Muting the installer or enabling Reduce Motion skips the dissolve. The demo stops at the transition. Use the real installer from a read-only disk to check the handoff.
+The record accelerates with progress. Opening curado starts the player while the turntable dissolves to the playback position of the existing sound effect. Muting the installer or enabling Reduce Motion skips the dissolve. The demo stops at the transition. When opening the installed player, the installer now passes `--no-install`. The player and the Swift installer both honor it even when macOS forwards the `CURADO_INSTALLER` destination. An explicit demo still works on the first launch.
 
-Local checks on Apple Silicon passed for the pin, the frontend build, 214 Bun tests, 341 Rust tests (13 ignored), Rust formatting and Clippy, 32 stage tests, the desktop build and the development signature. The agent build warned about stripping debug information with `rust-objcopy`. No release was published.
+Apple Silicon checks passed for the pinned sources, the frontend build, Rust formatting and Clippy, 341 Rust tests (13 ignored) and 32 shared installer tests, including the inherited destination case. The theme contrast test exceeded five seconds on the first run. All 214 Bun tests passed on a full rerun with the same timeout. The agent build warned that `rust-objcopy` could not strip debug information. The signed desktop build installed locally. The installed player and installer matched the built executables. No release was published.
 
-**Manual checks still open.** Verify that the installed player takes focus as the last pixels fade in both styles. Check scratch response, keyboard navigation, VoiceOver, contrast, cancellation and Reduce Motion. Repeat on a notarized disk before release. The Windows installer needs a native build and a separate run on Windows.
+**Manual checks still open.** The previous transition was approved. This update was installed without launching the player. From a notarized disk, verify that the player takes focus as the last pixels fade in both styles and languages. Check scratch response, keyboard navigation, VoiceOver, contrast, cancellation and Reduce Motion. The Windows installer needs a native build and a separate run on Windows.
 
 ## On the Mac, curado installs itself from its disk; core `3430d27` · 2026-12-30
 
