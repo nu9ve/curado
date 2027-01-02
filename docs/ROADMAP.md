@@ -31,7 +31,7 @@ Start with the [first listening pass](RELEASE-CANDIDATE.md#first-listening-pass)
 
 ### Release decision
 
-Test RC3 locally before widening distribution. Check audible transitions, restart and independent routing first. Resolve any reproducible playback, data loss or installation regression before cutting a public build. Follow the [quality gates](QUALITY.md#gates) and record which platforms have actually passed. Verify the signed, notarized Mac package on a clean account. Keep Windows on its own validation track. Use a clean versioned source revision for distribution.
+Mac 0.3.0 is [public](STATUS.md#030-for-mac) with its listening and hardware checks still open. Do them on the published build: audible transitions, restart and independent routing first. Answer any reproducible playback, data loss or installation regression with a new version, never by moving a tag. Follow the [quality gates](QUALITY.md#gates) and record which platforms have actually passed. Verify the signed, notarized Mac package on a clean account. Keep Windows on its own validation track. Use a clean versioned source revision for distribution.
 
 The next engineering priority is output diagnostics in Settings. Show the requested and observed period, device rate, channels, and a readable reason if automatic recovery selected another output. Keep timing and reporting off the real-time thread. Follow with a way to export a local diagnostic summary without track names or paths.
 

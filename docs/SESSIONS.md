@@ -14,7 +14,7 @@ Session 2 · S9 and S10. The [shared focus fix](SUITE.md#suggested-delivery-orde
 
 ## Output and session recovery
 
-Session 3 · S1, S2 and S3. [Implemented and tested locally](STATUS.md#latest-local-checks) with an injected output factory, an offline renderer and silent CoreAudio streams. Preserve the regression where rejecting a replacement used to disable the queue. Confirm the index, repeat mode and prefetched clip survive, then verify an accepted switch restores acknowledged loads paused.
+Session 3 · S1, S2 and S3. [Implemented and tested locally](STATUS.md#checks-of-the-candidates) with an injected output factory, an offline renderer and silent CoreAudio streams. Preserve the regression where rejecting a replacement used to disable the queue. Confirm the index, repeat mode and prefetched clip survive, then verify an accepted switch restores acknowledged loads paused.
 
 - On hardware, repeat [the recovery sequence](QUALITY.md#output-recovery) during playback and queue transitions. Verify disconnection, default changes, reconnect and sleep. Capture driver timing and whether the old worker completes its shutdown.
 - Run the [physical Komplete probe](QUALITY.md#physical-komplete-periods) with recorded device and callback sizes. Compare RC2 with the [staged handoff](AUDIO-TIMING.md#key-lock-at-128-frames) in RC3. Use two active decks with 48 kHz originals, matched and 44.1 kHz parts, and the integrated viewer moving between layouts. Measure actual driver periods. Listen for comb filtering during engagement, attack shifts and bass transposition errors.
@@ -127,6 +127,6 @@ The [integrated viewer](ARCHITECTURE.md#integrated-viewer) landed after RC2. Run
 
 ## S10 · Distribution and executed CI (P0)
 
-- The Mac 0.2.0 disk was signed and notarized. Windows 0.2.0.8 uses a self-signed certificate. [Licensing](LICENSING.md) records the applied MIT OR Apache-2.0 license, bundled notices and remaining review.
+- The Mac 0.2.0 and 0.3.0 disks were signed and notarized. Windows 0.2.0.8 uses a self-signed certificate. [Licensing](LICENSING.md) records the applied MIT OR Apache-2.0 license, bundled notices and remaining review.
 - Verify actual packages, signatures, helper coverage, notices and operating system behavior on each target. Check the latest [Windows limitations](WINDOWS.md#3-install-dependencies-and-run-the-checks).
 - The [workflow](../.github/workflows/check.yml) covers macOS, Windows and Ubuntu by manual dispatch only. Record a run only when explicitly requested and executed. Physical checks and the [release gates](QUALITY.md) remain separate.

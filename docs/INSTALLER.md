@@ -86,7 +86,7 @@ Both installers now start in the system language and offer ES and EN. The publis
 
 ## What is verified
 
-**2027-01-01, development revision on Apple Silicon.** The [pinned StageContext](SUITE.md#suggested-delivery-order) is wired into the Windows entry point. Portable tests cover package extraction and refusal, waits and cancellation. The [latest results](STATUS.md#latest-local-checks) distinguish these from Windows execution. Retain NSIS until the checks below pass.
+**2027-01-01, development revision on Apple Silicon.** The [pinned StageContext](SUITE.md#suggested-delivery-order) is wired into the Windows entry point. Portable tests cover package extraction and refusal, waits and cancellation. The [latest results](STATUS.md#checks-of-the-candidates) distinguish these from Windows execution. Retain NSIS until the checks below pass.
 
 On Windows 11 Pro 21H2 (22000) at 100 % (2026-12-25):
 
@@ -113,7 +113,7 @@ Before that, without installing:
 
 ## On macOS
 
-The [public 0.2.0 disk](https://github.com/nu9ve/curado/releases/tag/v0.2.0) uses drag and drop. The following describes the **unreleased installer**. The development disk image has only curado on the record's label. A double click opens the turntable, which installs curado in Applications, or wherever it already is, and ejects the disk on leaving ([ADR-061](DECISIONS.md)). Whoever prefers to drag has **Prefiero arrastrar** inside.
+This is the installer of the [public 0.3.0 disk](https://github.com/nu9ve/curado/releases/tag/v0.3.0). Up to 0.2.0 the app was dragged. The disk image has only curado on the record's label. A double click opens the turntable, which installs curado in Applications, or wherever it already is, and ejects the disk on leaving ([ADR-061](DECISIONS.md)). Whoever prefers to drag has **Prefiero arrastrar** inside.
 
 It starts in the system language. ES and EN switch the installer between Spanish and English at any step, keeping the music, chosen style and progress. This choice applies to the installer alone. The two styles and the music come from the Windows setup. Installing asks for no password and waits for the person to quit curado.
 

@@ -1,5 +1,9 @@
 # Change history
 
+## 0.3.0 · 2027-01-02 · Mac
+
+[Published for Apple Silicon](https://github.com/nu9ve/curado/releases/tag/v0.3.0), signed and notarized, from `ff4e739`. It gathers everything below down to 0.2.0 that is not for Windows. [What was checked and what was not](STATUS.md#030-for-mac).
+
 ## 2027-01-02 · curado says when there is a newer version
 
 - Once a day at most, curado checks its public releases and shows a notice with «Descargar…», «Después» and «Omitir esta versión». It never downloads or installs by itself. [Details](DECISIONS.md#adr-079--say-when-there-is-a-newer-version-and-nothing-else--accepted-2027-01-02).

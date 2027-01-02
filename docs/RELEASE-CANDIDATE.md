@@ -1,6 +1,6 @@
 # curado 0.3.0-rc.3
 
-**2027-01-02 · Local Apple Silicon QA only.** RC3 adds the [integrated viewer](CONTROLS.md#integrated-viewer) and [staged key-lock start](AUDIO-TIMING.md#key-lock-at-128-frames). Test everyday listening, output recovery and the live mixer before a public build. The [public downloads](STATUS.md#what-people-can-download) remain Mac 0.2.0 and Windows 0.2.0.8. There is no corresponding Windows or Linux candidate.
+**2027-01-02 · Published as [0.3.0](https://github.com/nu9ve/curado/releases/tag/v0.3.0) for Apple Silicon.** The public build adds the library recovery and the notice of newer versions to RC3, and its notes say what nobody has tried by hand. This page keeps the identity of the local candidates and the checklist, which stays open. Windows remains at [0.2.0.8](https://github.com/nu9ve/curado/releases/tag/v0.2.0.8).
 
 ## Identify the build
 
@@ -32,7 +32,7 @@ RC1 remains in `target/installer/curado-0.3.0-rc.1-macos-arm64.dmg` with disk SH
 
 ## Seven-session review
 
-The rows combine session evidence with the [current reruns](STATUS.md#latest-local-checks). Evidence from an earlier build stays scoped to that build.
+The rows combine session evidence with the [current reruns](STATUS.md#checks-of-the-candidates). Evidence from an earlier build stays scoped to that build.
 
 | Delivery                          | What the checks established                                                                                                                                                                                                                                                                                                                                                                                                                  | Remaining checks                                                                                                               |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -60,7 +60,7 @@ Use a disposable library, copies of test media and a backed-up separate rekordbo
 - [ ] **A1 · Interface and removable drive.** Follow [output recovery](QUALITY.md#output-recovery) with a duplicate queue entry. Reject a buffer or device, then unplug at a track boundary, switch defaults, reconnect and sleep/wake. A rejected open must preserve playback and advance. After loss, verify silence, position, loop, queue occurrence, levels and routing before explicit Play. Repeat at another rate.
 - [ ] **A2 · Master, headphones and loopback.** Check master 1–2, closed-fader cue 3–4 and unused 5–6 in isolation. Measure physical keyboard and MIDI input to DAC with a common clock. Test paired key-lock starts, cue attacks and stem switches at each driver-supported size. Capture the actual frame count. Recheck 128 and 256 frames with 44.1 kHz parts and matched 48 kHz material. Compare bass transposition, stereo and dry bypass. Investigate every overrun, missing event or leak into master.
 - [ ] **A3 · Two real hours.** Run six sources with effects, simultaneous changes on both decks, full-length material, imports and live visuals. Sample app, WebKit and GPU memory throughout. Record driver errors, callback percentiles and maximum, missed deadlines, clipping, dropouts and endpoint memory after unload. Investigate growth, audible glitches and crashes before approval. Offline audio duration and digital silence cannot close this check.
-- [ ] **M1 · Mac distribution.** Validate a fresh Developer ID signed and notarized disk on a clean account and an upgrade. Run [installer validation](SESSIONS.md#installer-validation) in ES/EN and both styles. Check search aliases, cancel, focus transfer exactly once, an already playing instance, VoiceOver, keyboard, contrast and Reduce Motion.
+- [ ] **M1 · Mac distribution.** Validate a fresh Developer ID signed and notarized disk on a clean account and an upgrade. Run [installer validation](SESSIONS.md#installer-validation) in ES/EN and both styles. Check search aliases, cancel, focus transfer exactly once, an already playing instance, VoiceOver, keyboard, contrast and Reduce Motion. _Done on 0.3.0: signature, notarization, stapling, anonymous download, checksum, Gatekeeper, and an upgrade over RC3 with the library intact. Open: the clean account and everything done by hand in the installer._
 - [ ] **W1 · Windows 11 x64 and second PC.** Run [native checks](WINDOWS.md#3-install-dependencies-and-run-the-checks) with MSVC, then build the real setup and MSIX. Test final and browser-renamed files, focus with music, trust, upgrade while playing, cancel, silent codes, NSIS migration and uninstall. Compare library state before and after. Check Narrator, contrast and scaling. Retain NSIS pending the [installer checklist](INSTALLER.md#what-is-verified).
 
 ### P1 · Installed player and controllers
@@ -78,8 +78,8 @@ Use a disposable library, copies of test media and a backed-up separate rekordbo
 
 ### Cross-platform gates
 
-- [ ] **D1 · Data and accessibility.** On disposable data exercise the [format and persistence matrix](QUALITY.md#gates), database migration, backup/restore, corrupt input, slow media and disk full. Run the [manual checks](QUALITY.md#manual-local-test-plan) for camera, touch, display scaling, focus and styles when authorized.
-- [ ] **D2 · Release inputs.** Retest a clean locked build per target, including Linux trayless exit. Review [licenses and notices](LICENSING.md) and signed final packages, then record remaining failures and the release decision. CI and publication require separate instructions.
+- [ ] **D1 · Data and accessibility.** On disposable data exercise the [format and persistence matrix](QUALITY.md#gates), database migration, backup/restore, corrupt input, slow media and disk full. Run the [manual checks](QUALITY.md#manual-local-test-plan) for camera, touch, display scaling, focus and styles when authorized. _Closed by tests on 0.3.0: a damaged database, its backup and restoration, a full disk, opening a 0.2.0 library and damaged audio files. Open: slow media and every manual check._
+- [ ] **D2 · Release inputs.** Retest a clean locked build per target, including Linux trayless exit. Review [licenses and notices](LICENSING.md) and signed final packages, then record remaining failures and the release decision. CI and publication require separate instructions. _Done for Mac 0.3.0: clean locked build, licenses and the signed final package. Open: Windows and Linux._
 
 ## Run record
 
