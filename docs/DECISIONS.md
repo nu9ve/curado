@@ -1,5 +1,13 @@
 # Technical decisions
 
+## ADR-078 · Set a damaged library aside and restore the last daily copy — accepted (2027-01-02)
+
+Until 0.3.0, a library SQLite could not read returned an error from Tauri's setup and curado ended as a crash on every launch, with nothing on screen. [store.rs](../src-tauri/src/store.rs) now runs `PRAGMA quick_check` before opening. Only what SQLite reports as corrupt or as another kind of file counts as damage. The file and its journal move to `damaged-<time>/`, never deleted, and the newest copy that passes the same check takes their place. Without one, the library starts empty. The window says which of the two happened.
+
+One compact copy per day used goes to `backups/` with `VACUUM INTO`, on a worker, after launch. Three days are kept. An empty library is not copied, so clearing one cannot rotate the good copies out. An older schema is copied once before its migration. Every other failure (a newer schema, permissions, no space) leaves the files alone and shows a native dialog before exiting. SQLite needs room for its journal to open even a current library, so a completely full disk ends in that dialog.
+
+Rejected: salvaging rows from a damaged file, which can bring back wrong references, and a restore command, since the copies are plain SQLite files. The daily copies hold paths and settings, like the library, and stay on the machine.
+
 ## ADR-077 · Split key-lock pre-roll across the dry handoff — accepted (2027-01-02)
 
 Keep the window, hop, tuning and simultaneous transport changes of ADR-074. Spread the three initial spectral updates across two 128-frame renders when the outgoing voice already has the requested pitch. Retain the previous dry audio for 128 more frames before fading. Bound the extra displacement to 1 ms. Keep the complete pre-roll on explicit jumps. Reuse the existing voices, stack scratch and worker-primed FFT. No new allocation, lock, thread or driver setting is needed. Limiting, denormal handling and bypass rules stay in place.

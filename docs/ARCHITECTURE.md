@@ -174,6 +174,8 @@ Native file/folder pickers. Recursive import does not follow symlinks, caps batc
 
 SQLite schema v4 includes `tracks`, `playlists`, `playlist_tracks`, `settings`, `tags` and `collections`. Foreign keys and cascades remove relationships only. The v1→v2 migration preserves IDs, playlists and favorites, checks relationships and adds AUTOINCREMENT to prevent ID reuse. The v2→v3 migration adds `tracks.waveform BLOB`. The v3→v4 migration rebuilds tracks for [pieces and file identity](#pieces-and-files) and checks foreign keys. [Database::open](../src-tauri/src/library.rs) rejects newer schema versions before writing. Future migrations must preserve references and test rollback and backup.
 
+[store.rs](../src-tauri/src/store.rs) owns the file around it: the damage check at launch, the daily copies in `backups/` and the copy before a migration (ADR-078). To restore one by hand, quit curado, move `curado.sqlite`, `curado.sqlite-wal` and `curado.sqlite-shm` out of the data folder, and copy `backups/curado-<day>.sqlite` there as `curado.sqlite`.
+
 Trusted frontend has local CSP, no remote scripts or generic shell/file API. Fonts are bundled; client-generated dither `data:` PNGs are allowed by `img-src`. Window permissions cover drag/theme/background and mini `set-size`, `set-min-size`, `set-always-on-top`; no generic window/WebView creation permission. Rust validates app commands. Decode checks cancellation and a 180 s deadline between packets and allows up to 500 consecutive decode errors. A blocked read can still delay cancellation. Expand the [existing mutation tests](../crates/audio-engine/src/decode.rs) and audit dependencies.
 
 ## MIDI and visuals

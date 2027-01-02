@@ -132,7 +132,7 @@ pub enum LibraryEdit {
         tracks: Vec<Option<u64>>,
     },
 }
-const SCHEMA: u32 = 4;
+pub const SCHEMA: u32 = 4;
 const TRACK_COLUMNS: &str = "id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, duration REAL NOT NULL, sample_rate INTEGER NOT NULL, peaks TEXT NOT NULL, favorite INTEGER NOT NULL DEFAULT 0, waveform BLOB, kind TEXT NOT NULL DEFAULT 'track' CHECK(kind IN ('track','loop','stem')), parent INTEGER REFERENCES tracks(id) ON DELETE SET NULL, clip_start REAL, clip_end REAL, stem TEXT, stem_model TEXT, owned INTEGER NOT NULL DEFAULT 0, used_at INTEGER NOT NULL DEFAULT 0, file_size INTEGER, fingerprint TEXT, volume TEXT, relative TEXT";
 pub struct PieceInfo {
     pub title: String,
@@ -224,7 +224,12 @@ impl Database {
             }
             tx.commit().map_err(|e| e.to_string())?;
         }
-        connection.execute_batch(&format!("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;
+        // A current library gets no write here: opening it must work with the disk full.
+        let stamp = match version {
+            SCHEMA => String::new(),
+            _ => format!("PRAGMA user_version={SCHEMA};"),
+        };
+        connection.execute_batch(&format!("PRAGMA foreign_keys=ON; BEGIN;
         CREATE TABLE IF NOT EXISTS tracks ({TRACK_COLUMNS});
         CREATE UNIQUE INDEX IF NOT EXISTS tracks_file ON tracks(path) WHERE kind<>'loop';
         CREATE UNIQUE INDEX IF NOT EXISTS tracks_loop ON tracks(parent,clip_start,clip_end) WHERE kind='loop';
@@ -235,7 +240,7 @@ impl Database {
         CREATE TABLE IF NOT EXISTS collections (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, filter TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS playlist_tracks (playlist INTEGER REFERENCES playlists(id) ON DELETE CASCADE, track INTEGER REFERENCES tracks(id) ON DELETE CASCADE, position INTEGER NOT NULL, PRIMARY KEY(playlist, track));
-        CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version={SCHEMA}; COMMIT;")).map_err(|e| e.to_string())?;
+        CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); {stamp} COMMIT;")).map_err(|e| e.to_string())?;
         Ok(Self { connection })
     }
     /// Every playlist's id and name, by id.

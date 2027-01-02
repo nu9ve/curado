@@ -30,6 +30,7 @@ mod resume;
 pub mod self_install;
 mod session;
 mod stems;
+mod store;
 mod suite;
 #[cfg(test)]
 mod test_player;
@@ -73,6 +74,7 @@ pub struct AppState {
     queue: Mutex<playback::Queue>,
     resume: Mutex<resume::Store>,
     resume_notice: Mutex<Option<String>>,
+    recovered: Option<store::Recovered>,
     theme: Mutex<preferences::Theme>,
     mode: Mutex<session::Mode>,
     tempo_ranges: session::TempoRanges,
@@ -322,6 +324,7 @@ impl AppState {
             queue,
             persistence_error,
             resume_notice: self.resume_notice.lock().unwrap().clone(),
+            recovered: self.recovered.clone(),
             tempo_ranges: [self.tempo_ranges.get(0), self.tempo_ranges.get(1)],
             mode,
             devices,
@@ -339,6 +342,7 @@ struct AppSnapshot {
     persistence_error: Option<String>,
     #[serde(rename = "resumeNotice")]
     resume_notice: Option<String>,
+    recovered: Option<store::Recovered>,
     mode: session::Mode,
     #[serde(rename = "tempoRanges")]
     tempo_ranges: [f64; 2],
@@ -2024,8 +2028,18 @@ pub fn run() {
             let cache_dir = app.path().app_cache_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             std::fs::create_dir_all(&cache_dir)?;
-            let db =
-                Database::open(&data_dir.join("curado.sqlite")).map_err(std::io::Error::other)?;
+            let (db, recovered) = store::open(&data_dir).unwrap_or_else(|error| {
+                eprintln!("curado could not open its library: {error}");
+                // Returning the error would end curado as a crash, with no window to explain it.
+                rfd::MessageDialog::new()
+                    .set_level(rfd::MessageLevel::Error)
+                    .set_title("curado")
+                    .set_description(format!(
+                        "No se pudo abrir la biblioteca. No se modificó.\nCould not open the library. It was not changed.\n\n{error}"
+                    ))
+                    .show();
+                std::process::exit(1)
+            });
             let bindings = midi::load_bindings(&db);
             let remembered = db.setting::<String>("midi-device");
             let grid_enabled = db.setting::<bool>("midi-grid").unwrap_or(true);
@@ -2088,6 +2102,7 @@ pub fn run() {
             let state = Arc::new(AppState {
                 resume: Mutex::new(resume),
                 resume_notice: Mutex::default(),
+                recovered,
                 db: Mutex::new(db),
                 output: Mutex::new(output),
                 audio_error: Mutex::new(error),
@@ -2126,6 +2141,10 @@ pub fn run() {
                 // Housekeeping that can wait, away from startup and from the audio.
                 let state = state.clone();
                 std::thread::spawn(move || {
+                    if let Err(error) = store::back_up(&state.data_dir, &nu9ve_progress::now_utc())
+                    {
+                        eprintln!("curado could not back up its library: {error}");
+                    }
                     let store = stems::folder(&state.db.lock().unwrap(), &state.data_dir);
                     stems::tidy(&state.db, &store);
                     relink::backfill_identities(&state.db, || {

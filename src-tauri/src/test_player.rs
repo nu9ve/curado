@@ -50,6 +50,7 @@ pub fn open(dir: &Path, rate: u32) -> (AppState, Renderer) {
                 Box::new(|| false),
             ),
             resume_notice: Default::default(),
+            recovered: None,
             audio_error: Default::default(),
             decode_gate: Default::default(),
             tracking: Default::default(),

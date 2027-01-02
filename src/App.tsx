@@ -1217,6 +1217,7 @@ export default function App() {
         >
           <PersistenceNotice />
           <ResumeNotice />
+          <RecoveredNotice />
           {!native && (
             <div className="notice">
               {tr(
@@ -1930,6 +1931,32 @@ function ResumeNotice() {
     <div className="notice" role="status">
       {tr('Sesión', 'Session')} · {resumeNotice}{' '}
       <button onClick={() => setDismissed(resumeNotice)}>{tr('Cerrar', 'Dismiss')}</button>
+    </div>
+  );
+}
+
+/** The library file was damaged at launch: says what is in use now and where the damaged one is. */
+function RecoveredNotice() {
+  const { recovered } = useSnapshot();
+  const [dismissed, setDismissed] = useState(false);
+  if (!recovered || dismissed) return null;
+  const { copy, kept } = recovered;
+  return (
+    <div className="notice" role="alert">
+      {copy
+        ? tr(
+            `La biblioteca estaba dañada. Se restauró el respaldo del ${copy}; faltan los cambios posteriores.`,
+            `The library was damaged. The backup from ${copy} is in use; later changes are missing.`,
+          )
+        : tr(
+            'La biblioteca estaba dañada y no había respaldo, así que empieza vacía. Tu música sigue en su lugar: vuelve a importarla.',
+            'The library was damaged and had no backup, so it starts empty. Your music is where it was: import it again.',
+          )}{' '}
+      {tr(
+        `El archivo dañado se guardó en la carpeta «${kept}», junto a la biblioteca.`,
+        `The damaged file is kept in the “${kept}” folder, next to the library.`,
+      )}{' '}
+      <button onClick={() => setDismissed(true)}>{tr('Cerrar', 'Dismiss')}</button>
     </div>
   );
 }

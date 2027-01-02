@@ -1,5 +1,10 @@
 # Change history
 
+## 2027-01-02 · The library survives damage and a full disk
+
+- A damaged library no longer stops curado from opening. curado restores the last daily copy, keeps the damaged file and says so. It now keeps a copy for each of the last three days used. [Details](DECISIONS.md#adr-078--set-a-damaged-library-aside-and-restore-the-last-daily-copy--accepted-2027-01-02).
+- When the library cannot be opened for another reason, such as a full disk, a message explains it instead of a crash.
+
 ## 2027-01-02 · 0.3.0-rc.3 on Apple Silicon
 
 - Package the integrated viewer and staged key-lock handoff for [local listening and hardware tests](RELEASE-CANDIDATE.md). Verify the local disk, installation and Apple Development signature. Keep the previous candidates and public downloads unchanged.

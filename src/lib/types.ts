@@ -460,6 +460,7 @@ export interface AppSnapshot {
   tempoRanges?: [number, number];
   persistenceError: string | null;
   resumeNotice?: string | null;
+  recovered?: { copy: string | null; kept: string } | null;
   queue: QueueStatus;
   audio: Audio | null;
   output: Output | null;
