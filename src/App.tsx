@@ -85,6 +85,7 @@ import { Mixer, SampleBank } from './components/Mixer';
 import { DeckTools, HardwareConsole, KeyboardGuide } from './components/HardwareConsole';
 import type { ScreenKey } from './components/HardwareConsole';
 import { Library } from './components/Library';
+import { LiveStems } from './components/LiveStems';
 import { DeviceBrowser } from './components/DeviceBrowser';
 import { Visual } from './components/Visual';
 import { AgentOfferSheet } from './components/AgentOffer';
@@ -333,8 +334,10 @@ export default function App() {
     [notify, onError],
   );
   const load = useCallback(
-    (slot: number, id: number) =>
-      loadWith(slot, async () => ((await call<boolean>('load_track', { slot, id })) ? id : null)),
+    (slot: number, id: number, stemModel?: string) =>
+      loadWith(slot, async () =>
+        (await call<boolean>('load_track', { slot, id, stemModel })) ? id : null,
+      ),
     [loadWith],
   );
   const devices = useDevices();
@@ -552,6 +555,33 @@ export default function App() {
     },
     [notify, onError],
   );
+  const importRekordbox = useCallback(async () => {
+    setBusy(tr('Leyendo XML de rekordbox…', 'Reading rekordbox XML…'));
+    try {
+      const result = await call<{
+        tracks: number;
+        matched: number;
+        cues: number;
+        grids: number;
+        playlists: number;
+        skipped: number;
+      } | null>('import_rekordbox_xml');
+      if (!result) return;
+      setLibrary(await call<LibraryData>('get_library'));
+      const { tracks, matched, cues, grids, playlists, skipped } = result;
+      notify(
+        tr(
+          `rekordbox · ${matched}/${tracks} pistas encontradas · ${cues} cues · ${grids} rejillas · ${playlists} playlists · ${skipped} datos omitidos`,
+          `rekordbox · ${matched}/${tracks} tracks matched · ${cues} cues · ${grids} grids · ${playlists} playlists · ${skipped} items skipped`,
+        ),
+        matched < tracks || skipped > 0,
+      );
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(null);
+    }
+  }, [notify, onError]);
   const exportRekordbox = useCallback(async () => {
     setBusy(tr('Exportando a rekordbox…', 'Exporting to rekordbox…'));
     try {
@@ -862,6 +892,7 @@ export default function App() {
           onLoad={load}
           onEdit={edit}
           onImport={importMedia}
+          onXmlImport={() => void importRekordbox()}
           onExport={() => void exportRekordbox()}
           onQueue={(ids, repeat) =>
             call('play_queue', { ids, repeat })
@@ -1533,6 +1564,7 @@ function MixView({
             {workspace.panelOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
           </button>
         </div>
+        <LiveStems slots={slots} onError={onError} />
         <div className="mix-stage">
           <DeckKeyNotation.Provider value={workspace.deckKeyNotation}>
             {layout === 'console' ? (

@@ -4611,3 +4611,27 @@ input[type='color'] {
   color: var(--text-secondary);
   padding-inline: 6px;
 }
+.live-stems,
+.live-stems > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.live-stems {
+  flex-wrap: wrap;
+  justify-content: space-around;
+  padding: 4px 8px;
+}
+.live-stems button {
+  font-size: 11px;
+  padding: 4px 8px;
+  min-height: 28px;
+}
+.live-stems button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.live-stems button[aria-pressed='false'] {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}

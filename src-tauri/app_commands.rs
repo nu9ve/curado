@@ -6,6 +6,8 @@ pub const COMMANDS: &[&str] = &[
     "track_waveform",
     "edit_library",
     "import_media",
+    "set_stem_mask",
+    "import_rekordbox_xml",
     "export_rekordbox_xml",
     "track_beats",
     "library_health",

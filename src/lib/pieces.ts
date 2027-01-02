@@ -78,3 +78,14 @@ export function nextEmptyPad(ids: number[]) {
   const empty = ids.findIndex((id) => !id);
   return empty < 0 ? 0 : empty;
 }
+
+/** The audio engine uses drums, bass, other, vocals in this order. */
+export function hasLiveStems(tracks: Track[], source: Track | undefined, model: string) {
+  if (source?.kind !== 'track' || !['htdemucs', 'htdemucs_ft'].includes(model)) return false;
+  const parts = new Set(
+    tracks
+      .filter((t) => t.kind === 'stem' && t.parent === source.id && t.stemModel === model)
+      .map((t) => t.stem),
+  );
+  return ['drums', 'bass', 'other', 'vocals'].every((name) => parts.has(name));
+}

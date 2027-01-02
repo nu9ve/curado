@@ -405,7 +405,7 @@ fn render_playlist(out: &mut String, name: &str, tracks: &[usize]) {
 }
 
 /// Numbers are written with a period in any locale, and track ids are local to the file.
-fn render(plan: &Plan, report: &mut ExportReport) -> String {
+pub(super) fn render(plan: &Plan, report: &mut ExportReport) -> String {
     let ids: HashMap<u64, usize> = plan
         .items
         .iter()

@@ -1,5 +1,12 @@
 import { tr, useLanguage } from '../lib/language';
-import { isSample, matchesPiece, NO_FILTER, SAMPLE_TAG, tagCounts } from '../lib/pieces';
+import {
+  hasLiveStems,
+  isSample,
+  matchesPiece,
+  NO_FILTER,
+  SAMPLE_TAG,
+  tagCounts,
+} from '../lib/pieces';
 import type { PieceFilter, PieceView } from '../lib/pieces';
 import { libraryValue, sortTracks } from '../lib/sorting';
 import type { SortColumn, TrackSort } from '../lib/sorting';
@@ -23,6 +30,7 @@ import type {
   StemsProgress,
   Track,
 } from '../lib/types';
+import { native } from '../lib/bridge';
 import { PlaylistOrder } from './PlaylistOrder';
 import { TrackArt } from './Player';
 import { time } from '../lib/types';
@@ -45,6 +53,7 @@ export const Library = memo(function Library({
   onEdit,
   onImport,
   onExport,
+  onXmlImport,
   onQueue,
   busy,
   mode,
@@ -63,10 +72,11 @@ export const Library = memo(function Library({
   onStems: (id: number, model: string) => void;
   onStemsCancel: () => void;
   onSelect: (id: number) => void;
-  onLoad: (slot: number, id: number) => void;
+  onLoad: (slot: number, id: number, stemModel?: string) => void;
   onEdit: (edit: LibraryEdit) => Promise<boolean>;
   onImport: (folder: boolean) => void;
   onExport: () => void;
+  onXmlImport: () => void;
   onQueue: (ids: number[], repeat: 'off' | 'one' | 'all') => void;
   busy: string | null;
   mode: 'player' | 'mix';
@@ -124,6 +134,11 @@ export const Library = memo(function Library({
     [listOrder],
   );
   const selection = data.tracks.find((t) => t.id === selected);
+  const prepared = useMemo(
+    () => mode === 'mix' && hasLiveStems(data.tracks, selection, model),
+    [mode, data.tracks, selection, model],
+  );
+
   const subtitle = active
     ? tr('Tu selección, en el orden que elegiste.', 'Your selection, in the order you chose.')
     : view === 'favorites'
@@ -168,6 +183,19 @@ export const Library = memo(function Library({
             >
               <Play size={12} />
               {tr('Escuchar selección', 'Play selection')}{' '}
+            </button>
+          )}
+          {native && (
+            <button
+              disabled={!!busy}
+              onClick={onXmlImport}
+              title={tr(
+                'Importar cues, rejillas y playlists para pistas de la biblioteca',
+                'Import cues, grids and playlists for library tracks',
+              )}
+            >
+              <FolderOpen size={14} />
+              {tr('De rekordbox', 'From rekordbox')}
             </button>
           )}
           <button
@@ -458,6 +486,21 @@ export const Library = memo(function Library({
                 <option value="htdemucs_ft">{tr('4 stems, más lento', '4 stems, slower')}</option>
                 <option value="htdemucs_6s">{tr('6 stems', '6 stems')}</option>
               </select>
+              {prepared
+                ? [0, 1].map((slot) => (
+                    <button
+                      key={slot}
+                      disabled={!!busy}
+                      title={tr(
+                        'Cargar con control en vivo de las cuatro partes',
+                        'Load with live control of all four parts',
+                      )}
+                      onClick={() => onLoad(slot, selection.id, model)}
+                    >
+                      Stems → {slot ? 'B' : 'A'}
+                    </button>
+                  ))
+                : null}
               <button onClick={() => onStems(selection.id, model)}>
                 {tr('Separar', 'Separate')}
               </button>
@@ -643,7 +686,7 @@ function TrackRow({
   selected: boolean;
   lost: 'missing' | 'offline' | null;
   onSelect: (id: number) => void;
-  onLoad: (slot: number, id: number) => void;
+  onLoad: (slot: number, id: number, stemModel?: string) => void;
   onEdit: (edit: LibraryEdit) => void;
   activeId?: number;
   mix: boolean;

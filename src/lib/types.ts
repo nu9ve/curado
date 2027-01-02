@@ -13,6 +13,7 @@ export interface Track {
   /** The track a loop or a stem came from. */
   parent: number | null;
   stem: string | null;
+  stemModel?: string | null;
   /** Played from a connected drive: known for its cues, not listed in the library. */
   device: boolean;
 }
@@ -383,6 +384,7 @@ export interface Slot {
   loopIn: number;
   loopOut: number;
   loadTicket: number;
+  stemMask?: number | null;
   music: MusicAnalysis;
   tuning: Tuning;
   quantize: boolean;

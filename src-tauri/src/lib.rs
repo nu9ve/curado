@@ -21,6 +21,7 @@ mod notify;
 mod playback;
 mod preferences;
 mod rekordbox;
+mod rekordbox_import;
 mod rekordbox_xml;
 mod relink;
 mod resume;
@@ -100,6 +101,14 @@ impl AppState {
         id: u64,
         replaced: &dyn Fn() -> bool,
     ) -> Result<Arc<curado_audio::decode::Clip>, String> {
+        self.decode_for_deck(id, replaced, None)
+    }
+    fn decode_for_deck(
+        &self,
+        id: u64,
+        replaced: &dyn Fn() -> bool,
+        stem_model: Option<&str>,
+    ) -> Result<Arc<curado_audio::decode::Clip>, String> {
         let (path, (cues, ends), stored, range) = {
             let db = self.db.lock().unwrap();
             (
@@ -148,6 +157,11 @@ impl AppState {
             }
             db.mark_used(id);
             clip.beats = db.beats(id).map(Into::into);
+        }
+        if let Some(model) = stem_model {
+            stems::load_live(&self.db, &mut clip, &path, model, room, &|| {
+                replaced() || !self.running.load(Ordering::Relaxed)
+            })?;
         }
         clip.cues = self.annotations.lock().unwrap().state(id, cues, ends);
         {
@@ -1251,6 +1265,15 @@ fn load_into_slot(
     request: u64,
     resolve: impl FnOnce() -> Result<u64, String>,
 ) -> Result<Option<u64>, String> {
+    load_model_into_slot(s, slot, request, None, resolve)
+}
+fn load_model_into_slot(
+    s: &AppState,
+    slot: usize,
+    request: u64,
+    model: Option<&str>,
+    resolve: impl FnOnce() -> Result<u64, String>,
+) -> Result<Option<u64>, String> {
     let replaced = || s.load_requests[slot].load(Ordering::SeqCst) != request;
     let _guard = s.decode_gate.lock().unwrap();
     if replaced() {
@@ -1260,10 +1283,14 @@ fn load_into_slot(
     s.require_output()?;
     let generation = s.generation.load(Ordering::Acquire);
     let id = resolve()?;
-    let clip = match s.decode_track_unless(id, &replaced) {
+    let clip = match s.decode_for_deck(id, &replaced, model) {
         Err(error) if error == curado_audio::decode::CANCELLED => return Ok(None),
         other => other?,
     };
+    let mode = model.map(|_| s.mode.lock().unwrap());
+    if mode.as_deref().is_some_and(|m| *m != session::Mode::Mix) {
+        return Ok(None);
+    }
     let mut queue = s.queue.lock().unwrap();
     let mut output = s.output.lock().unwrap();
     if s.generation.load(Ordering::Acquire) != generation {
@@ -1279,6 +1306,7 @@ fn load_into_slot(
     }
     drop(output);
     drop(queue);
+    drop(mode);
     let started = std::time::Instant::now();
     while !handle.is_loaded(slot, ticket) {
         if handle.failed() || started.elapsed() > Duration::from_secs(2) {
@@ -1297,14 +1325,40 @@ fn start_load(s: &AppState, slot: usize) -> Result<u64, String> {
 /// Returns false when a newer load for this slot replaced this one.
 #[tauri::command]
 async fn load_track(
+    stem_model: Option<String>,
     slot: usize,
     id: u64,
     state: tauri::State<'_, Arc<AppState>>,
 ) -> Result<bool, String> {
     let s = state.inner().clone();
     let request = start_load(&s, slot)?;
-    work(move || Ok(load_into_slot(&s, slot, request, || Ok(id))?.is_some())).await
+    if stem_model.is_some() && (slot >= 2 || *s.mode.lock().unwrap() != session::Mode::Mix) {
+        return Err("Usa los stems en los decks de Mezcla".into());
+    }
+    work(move || {
+        Ok(load_model_into_slot(&s, slot, request, stem_model.as_deref(), || Ok(id))?.is_some())
+    })
+    .await
 }
+#[tauri::command]
+fn set_stem_mask(
+    slot: usize,
+    ticket: u64,
+    part: Option<u8>,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    let mode = state.mode.lock().unwrap();
+    if *mode != session::Mode::Mix {
+        return Err("Activa Mezcla para controlar stems".into());
+    }
+    let output = state.output.lock().unwrap();
+    let handle = &output.as_ref().ok_or(NO_ENGINE)?.handle;
+    match part {
+        Some(index) => handle.toggle_stem(slot, ticket, index),
+        None => handle.stem_mask(slot, ticket, curado_audio::stems::ALL),
+    }
+}
+
 #[tauri::command]
 async fn device_library(
     device: String,
@@ -1487,6 +1541,38 @@ async fn track_cue_info(
             cues,
             cue_ends,
         })
+    })
+    .await
+}
+#[tauri::command]
+async fn import_rekordbox_xml(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<Option<rekordbox_import::Report>, String> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Importar XML de rekordbox")
+        .add_filter("rekordbox XML", &["xml"])
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let document = work(move || rekordbox_import::read(file.path())).await?;
+    let confirmed = rfd::AsyncMessageDialog::new()
+        .set_title("Importar desde rekordbox")
+        .set_description(document.description())
+        .set_buttons(rfd::MessageButtons::OkCancel)
+        .show()
+        .await;
+    if !matches!(confirmed, rfd::MessageDialogResult::Ok) {
+        return Ok(None);
+    }
+    let app = state.inner().clone();
+    work(move || {
+        let _guard = app.decode_gate.lock().unwrap();
+        let mut cues = app.annotations.lock().unwrap();
+        let db = app.db.lock().unwrap();
+        cues.flush(&db)?;
+        rekordbox_import::apply(document, &db, &mut cues).map(Some)
     })
     .await
 }
@@ -2174,6 +2260,8 @@ pub fn run() {
                 track_waveform,
                 edit_library,
                 import_media,
+                set_stem_mask,
+                import_rekordbox_xml,
                 export_rekordbox_xml,
                 track_beats,
                 library_health,

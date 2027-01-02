@@ -692,6 +692,92 @@ pub fn commit(db: &Database, request: &Request, stored: &[Stored]) -> Result<Vec
     tx.commit().map_err(|e| e.to_string())?;
     Ok(ids)
 }
+/// Resolve only the selected parent's registered, generated set. Validate the manifest
+/// and all four audio files before the deck can see any part of the new load.
+pub fn load_live(
+    db: &Mutex<Database>,
+    source: &mut Clip,
+    path: &Path,
+    model: &str,
+    room: usize,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(), String> {
+    use curado_audio::{
+        decode,
+        stems::{Bank, PARTS},
+    };
+    const INVALID: &str =
+        "Faltan stems o cambiaron los archivos. Comprueba la separación de cuatro partes.";
+    if model_stems(model) != Some(4) {
+        return Err(INVALID.into());
+    }
+    let paths = || -> Result<Vec<PathBuf>, String> {
+        let db = db.lock().unwrap();
+        if db.path(source.id)? != path || db.piece_info(source.id)?.kind != "track" {
+            return Err(INVALID.into());
+        }
+        PARTS.iter().map(|part| {
+            db.connection.query_row(
+                "SELECT path FROM tracks WHERE parent=? AND stem_model=? AND stem=? AND kind='stem' AND owned=1",
+                params![source.id, model, part],
+                |row| row.get::<_, String>(0),
+            ).map(PathBuf::from).map_err(|_| INVALID.into())
+        }).collect()
+    };
+    let files = paths()?;
+    let folder = files[0].parent().ok_or(INVALID)?;
+    let file = File::open(folder.join(MANIFEST)).map_err(|_| INVALID)?;
+    let manifest: Manifest = serde_json::from_reader(file.take(64 * 1024)).map_err(|_| INVALID)?;
+    if manifest.version != 1
+        || manifest.model != model
+        || manifest.stems.len() != 4
+        || manifest.parent_fingerprint != Some(identity::fingerprint(path)?.1)
+    {
+        return Err(INVALID.into());
+    }
+    let mut remaining = room.saturating_sub(source.samples.capacity() * 8);
+    let mut parts = std::array::from_fn(|_| Vec::new());
+    let rate = manifest.stems[0].rate;
+    for (index, part) in PARTS.iter().enumerate() {
+        if cancelled() {
+            return Err(decode::CANCELLED.into());
+        }
+        let path = &files[index];
+        let entry = manifest
+            .stems
+            .iter()
+            .find(|s| s.name == *part)
+            .ok_or(INVALID)?;
+        if path.parent() != Some(folder)
+            || path.file_name() != Some(entry.file.as_ref())
+            || !path.symlink_metadata().is_ok_and(|m| m.is_file())
+            || entry.rate != rate
+            || identity::sha256(path)? != entry.sha256
+        {
+            return Err(INVALID.into());
+        }
+        let clip = decode::decode_bounded(
+            path,
+            0,
+            Some(Default::default()),
+            remaining.min(decode::MAX_CLIP_BYTES),
+            cancelled,
+        )
+        .map_err(|e| crate::memory::explain(e, remaining))?;
+        if clip.sample_rate != rate {
+            return Err(INVALID.into());
+        }
+        remaining = remaining
+            .checked_sub(clip.samples.capacity() * 8)
+            .ok_or(decode::TOO_LARGE)?;
+        parts[index] = clip.samples;
+    }
+    if paths()? != files {
+        return Err(INVALID.into());
+    }
+    source.stems = Some(Bank::new(source, parts, rate)?);
+    Ok(())
+}
 /// Takes a stem's file away, only if it is one curado wrote: its manifest must list it.
 pub fn remove_owned_file(path: &Path) -> Result<(), String> {
     let Some(directory) = path.parent() else {
@@ -1374,6 +1460,10 @@ mod tests {
         let found = probe(&python, &worker).expect("an engine");
         println!("{found:?}");
         let seconds = 8.;
+        let original = cache.join("source.wav");
+        write_float_wav(&original, &sine(seconds, 0.3), 44100).unwrap();
+        let mut request = request(seconds);
+        request.parent_fingerprint = Some(identity::fingerprint(&original).unwrap().1);
         let stems = Stems::default();
         let started = Instant::now();
         let mut seen = Vec::new();
@@ -1382,8 +1472,12 @@ mod tests {
             &found,
             &cache,
             &store,
-            &request(seconds),
-            &|input| write_float_wav(input, &sine(seconds, 0.3), 44100),
+            &request,
+            &|input| {
+                fs::copy(&original, input)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            },
             &decode,
             &mut |stage, _| seen.push(stage.to_string()),
         )
@@ -1401,6 +1495,72 @@ mod tests {
             1,
             "only the source's folder stays"
         );
+        check_live_set(&cache, &original, &request, &stored);
+    }
+    fn check_live_set(dir: &Path, original: &Path, request: &Request, stored: &[Stored]) {
+        let (app, mut renderer) = crate::test_player::open(dir, 48000);
+        {
+            let db = app.db.lock().unwrap();
+            assert_eq!(
+                db.register_reference(original, "track", "", request.duration)
+                    .unwrap(),
+                1
+            );
+            commit(&db, request, stored).unwrap();
+        }
+        let initial = app.pcm.available();
+        let mut dry = decode(original).unwrap();
+        dry.id = 1;
+        assert!(load_live(&app.db, &mut dry, original, request.model, 1024, &|| false).is_err());
+        assert!(dry.stems.is_none());
+        let loaded = app
+            .decode_for_deck(1, &|| false, Some(request.model))
+            .unwrap();
+        let bytes = initial - app.pcm.available();
+        assert_eq!(
+            bytes,
+            loaded.samples.capacity() * 8 + loaded.stems.as_ref().unwrap().bytes()
+        );
+        println!("PCM for source and four parts: {bytes} bytes");
+        let mut output = app.output.lock().unwrap();
+        let out = output.as_mut().unwrap();
+        let ticket = out.load(0, loaded, true).unwrap();
+        renderer.render(&mut [0_f32; 512], 2);
+        out.handle.toggle_stem(0, ticket, 0).unwrap();
+        out.handle.toggle_stem(0, ticket, 1).unwrap();
+        out.handle
+            .control(0, curado_audio::Control::Seek(0.5))
+            .unwrap();
+        renderer.render(&mut [0_f32; 2048], 2);
+        let state = out.handle.snapshot();
+        assert_eq!(state.slots[0].stem_mask, Some(12));
+        assert!(state.slots[0].playing && state.slots[0].position >= 0.5);
+        let (recovered, mut next) =
+            curado_audio::output::Output::offline(44100, Some(out.recovery())).unwrap();
+        next.render(&mut [0_f32; 512], 2);
+        assert_eq!(recovered.handle.snapshot().slots[0].stem_mask, Some(12));
+        assert!(!recovered.handle.snapshot().slots[0].playing);
+        drop(output);
+        std::fs::write(&stored[1].path, b"changed test data").unwrap();
+        assert!(app
+            .decode_for_deck(1, &|| false, Some(request.model))
+            .is_err());
+        assert_eq!(initial - app.pcm.available(), bytes);
+    }
+    #[test]
+    fn prepared_stems_load_and_recover_as_one_clip() {
+        let (job, store, dir) = (
+            folder("live-job"),
+            folder("live-store"),
+            folder("live-source"),
+        );
+        let path = dir.join("original.wav");
+        write_float_wav(&path, &sine(2., 0.4), 44100).unwrap();
+        let mut request = request(2.);
+        request.parent_fingerprint = Some(identity::fingerprint(&path).unwrap().1);
+        let ran = fake_result(&job, 2., 0.1, &FOUR);
+        let stored = store_results(&ran, &store, &request, &decode, &mut |_, _| {}).unwrap();
+        check_live_set(&dir, &path, &request, &stored);
     }
     /// The real engine, cancelled while it separates. On Windows a venv's `python.exe` is a
     /// launcher with the interpreter as its child; ending the launcher has to end both, or the

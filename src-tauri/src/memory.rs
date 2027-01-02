@@ -15,7 +15,8 @@ pub struct PcmBudget {
 }
 impl PcmBudget {
     pub fn track(&self, clip: &Arc<Clip>) {
-        let bytes = clip.samples.capacity() * std::mem::size_of::<[f32; 2]>();
+        let bytes = clip.samples.capacity() * std::mem::size_of::<[f32; 2]>()
+            + clip.stems.as_ref().map_or(0, |b| b.bytes());
         self.clips
             .lock()
             .unwrap()

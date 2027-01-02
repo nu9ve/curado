@@ -825,6 +825,7 @@ dependencies = [
  "nu9ve-stems",
  "nu9ve-surface",
  "objc2",
+ "quick-xml 0.42.0",
  "rfd",
  "rusqlite",
  "serde",

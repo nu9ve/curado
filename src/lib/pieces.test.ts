@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { isSample, matchesPiece, nextEmptyPad, NO_FILTER, quickSamples, tagCounts } from './pieces';
+import {
+  hasLiveStems,
+  isSample,
+  matchesPiece,
+  nextEmptyPad,
+  NO_FILTER,
+  quickSamples,
+  tagCounts,
+} from './pieces';
 import type { Track } from './types';
 
 const piece = (id: number, over: Partial<Track> = {}) =>
@@ -92,4 +100,19 @@ test('in key leaves out what clashes and what has no key', () => {
 test('the next pad is the first empty one', () => {
   expect(nextEmptyPad([5, 0, 0])).toBe(1);
   expect(nextEmptyPad([5, 6])).toBe(0);
+});
+
+test('live controls require one complete four-part model on the selected source', () => {
+  const source = piece(1);
+  const set = ['vocals', 'bass', 'other', 'drums'].map((stem, index) =>
+    piece(index + 10, { stem, kind: 'stem', parent: 1, stemModel: 'htdemucs' }),
+  );
+  expect(hasLiveStems(set, source, 'htdemucs')).toBe(true);
+  expect(hasLiveStems(set, source, 'htdemucs_6s')).toBe(false);
+  expect(hasLiveStems(set, piece(2), 'htdemucs')).toBe(false);
+  expect(hasLiveStems(set, piece(1, { kind: 'loop' }), 'htdemucs')).toBe(false);
+  expect(hasLiveStems([...set.slice(1), set[1]], source, 'htdemucs')).toBe(false);
+  expect(
+    hasLiveStems([{ ...set[0], stemModel: 'htdemucs_ft' }, ...set.slice(1)], source, 'htdemucs'),
+  ).toBe(false);
 });

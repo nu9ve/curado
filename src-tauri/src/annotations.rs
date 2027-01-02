@@ -32,6 +32,11 @@ impl Annotations {
             record.saved = record.state.revision();
         }
     }
+    pub fn in_use(&self, id: u64) -> bool {
+        self.tracks.get(&id).is_some_and(|item| {
+            Arc::strong_count(&item.state) > 1 || item.state.revision() != item.saved
+        })
+    }
     pub fn flush(&mut self, db: &crate::library::Database) -> Result<(), String> {
         for (id, record) in &mut self.tracks {
             if record.state.revision() != record.saved {

@@ -543,6 +543,7 @@ pub fn current_cue_info(db: &Database, id: u64) -> CueInfo {
     let mut info: CueInfo = db.setting(&format!("cue-info:{id}")).unwrap_or_default();
     let record: DeviceRecord = db
         .setting(&format!("device-track:{id}"))
+        .or_else(|| db.setting(&format!("xml-cues:{id}")))
         .unwrap_or_default();
     let (cues, ends) = db.saved_cues(id);
     for (i, style) in info.hot.iter_mut().enumerate().take(HOT_CUES) {

@@ -145,3 +145,18 @@ test('the interface never handles paths on a device', () => {
     read('src-tauri/src/devices.rs').split('#[cfg(all(test, unix))]')[0];
   expect(source).not.toMatch(/fs::write|File::create|OpenOptions|create_dir|remove_file|rename\(/);
 });
+
+test('rekordbox XML selection and confirmation stay native and precede any changes', () => {
+  const app = readFileSync('src-tauri/src/lib.rs', 'utf8');
+  const command = app.slice(
+    app.indexOf('async fn import_rekordbox_xml'),
+    app.indexOf('async fn export_rekordbox_xml'),
+  );
+  expect(command.slice(0, command.indexOf('->'))).not.toContain('path');
+  expect(command).toContain('.pick_file()');
+  expect(command).toContain('MessageDialogResult::Ok');
+  expect(command.indexOf('rekordbox_import::apply')).toBeGreaterThan(
+    command.indexOf('MessageDialogResult::Ok'),
+  );
+  expect(readFileSync('src/App.tsx', 'utf8')).toContain("'import_rekordbox_xml'");
+});

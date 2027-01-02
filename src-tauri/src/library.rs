@@ -26,6 +26,7 @@ pub struct Track {
     /// The track a loop or a stem came from.
     pub parent: Option<u64>,
     pub stem: Option<String>,
+    pub stem_model: Option<String>,
 }
 #[derive(Serialize)]
 pub struct Playlist {
@@ -265,7 +266,7 @@ impl Database {
 
     pub fn library(&self) -> Result<Library, String> {
         // Waveforms are fetched per track on demand; the listing stays small for large libraries.
-        let mut stmt = self.connection.prepare("SELECT id,path,title,artist,duration,sample_rate,favorite,(SELECT value FROM settings WHERE key='music:'||tracks.id),EXISTS(SELECT 1 FROM settings WHERE key='device-only:'||tracks.id),kind,parent,stem FROM tracks ORDER BY title COLLATE NOCASE").map_err(|e| e.to_string())?;
+        let mut stmt = self.connection.prepare("SELECT id,path,title,artist,duration,sample_rate,favorite,(SELECT value FROM settings WHERE key='music:'||tracks.id),EXISTS(SELECT 1 FROM settings WHERE key='device-only:'||tracks.id),kind,parent,stem,stem_model FROM tracks ORDER BY title COLLATE NOCASE").map_err(|e| e.to_string())?;
         let mut tracks = stmt
             .query_map([], |r| {
                 Ok(Track {
@@ -287,6 +288,7 @@ impl Database {
                     tags: Vec::new(),
                     parent: r.get(10)?,
                     stem: r.get(11)?,
+                    stem_model: r.get(12)?,
                 })
             })
             .map_err(|e| e.to_string())?
