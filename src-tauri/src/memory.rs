@@ -48,6 +48,7 @@ mod tests {
     use super::*;
     fn clip(frames: usize) -> Arc<Clip> {
         Arc::new(Clip {
+            stems: None,
             loudness: None,
             beats: None,
             id: 1,

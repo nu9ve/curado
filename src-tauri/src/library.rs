@@ -977,6 +977,7 @@ mod tests {
             "legacy rows wait for backfill"
         );
         let clip = Clip {
+            stems: None,
             loudness: None,
             beats: None,
             id: 10,

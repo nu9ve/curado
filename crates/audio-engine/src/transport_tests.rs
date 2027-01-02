@@ -11,6 +11,7 @@ const GAIN: f32 = 0.8 * 0.75;
 
 fn clip_of(id: u64, samples: Vec<[f32; 2]>, grid: bool) -> Arc<Clip> {
     Arc::new(Clip {
+        stems: None,
         loudness: None,
         beats: None,
         id,
@@ -935,6 +936,7 @@ fn auto_gain_brings_tracks_to_the_same_level_and_is_off_by_default() {
         let (h, mut r) = settled();
         let samples = sine(4, 997., amplitude);
         let clip = Clip {
+            stems: None,
             loudness: crate::loudness::integrated(&samples, SR),
             beats: None,
             id: 1,
@@ -1043,6 +1045,7 @@ fn mapped(id: u64, seconds: usize, beats: Vec<f64>) -> Arc<Clip> {
     let clip = clip_of(id, sine(seconds, 110., 0.5), true);
     let clip = Arc::try_unwrap(clip).unwrap_or_else(|_| unreachable!());
     Arc::new(Clip {
+        stems: None,
         beats: Some(beats.into()),
         music: MusicAnalysis {
             manual: false,
@@ -1746,4 +1749,71 @@ fn slot_and_touch_actions_are_checked() {
     assert!(h.control(0, Control::FxSlotOn(3, true)).is_err());
     assert!(h.control(2, Control::FxSlotsDepth(0.5)).is_err());
     assert!(h.control(3, Control::TouchEnd(None)).is_err());
+}
+
+#[test]
+fn master_and_pre_fader_cue_keep_stereo_order_with_two_decks_and_extra_channels() {
+    for channels in [4, 6] {
+        let (h, mut r) = settled();
+        // Independent signals. A feeds master, B feeds PFL with its fader shut.
+        for (slot, hz) in [(0, 220.), (1, 440.)] {
+            let mut pcm = sine(3, hz, 0.3);
+            for frame in &mut pcm {
+                frame[1] = frame[0] * if slot == 0 { 0.5 } else { -0.75 };
+            }
+            h.load_and_play(slot, clip_of(slot as u64 + 1, pcm, true))
+                .unwrap();
+        }
+        h.control(1, Control::Gain(0.)).unwrap();
+        h.control(1, Control::Cue2(true)).unwrap();
+        h.control(0, Control::CueLevel(1.)).unwrap();
+        render_channels(&mut r, 9600, channels);
+        let out = render_channels(&mut r, 4800, channels);
+        let level = |out: &[f32], c: usize| {
+            out.chunks_exact(channels)
+                .map(|f| f[c].abs())
+                .fold(0f32, f32::max)
+        };
+        assert!(level(&out, 0) > 0.1 && level(&out, 2) > 0.1);
+        for f in out.chunks_exact(channels) {
+            assert!((f[1] - f[0] * 0.5).abs() < 1e-4);
+            assert!((f[3] + f[2] * 0.75).abs() < 1e-4);
+            assert!(f[4..].iter().all(|x| *x == 0.));
+        }
+        h.control(0, Control::CueMix(0.5)).unwrap();
+        let blended = render_channels(&mut r, 4800, channels);
+        for (before, now) in out
+            .chunks_exact(channels)
+            .zip(blended.chunks_exact(channels))
+        {
+            for c in 0..2 {
+                assert!((now[c] - before[c]).abs() < 1e-4);
+                assert!((now[c + 2] - (before[c] + before[c + 2]) * 0.5).abs() < 1e-4);
+            }
+        }
+        h.control(0, Control::CueMaster(true)).unwrap();
+        let mirror = render_channels(&mut r, 4800, channels);
+        for f in mirror.chunks_exact(channels) {
+            assert_eq!(&f[..2], &f[2..4]);
+        }
+        h.control(0, Control::CueLevel(0.)).unwrap();
+        let off = render_channels(&mut r, 4800, channels);
+        assert!(level(&off, 0) > 0.1 && level(&off, 2) == 0. && level(&off, 3) == 0.);
+    }
+}
+
+#[test]
+fn leaving_mix_ends_held_build_up_and_ducking_on_the_playing_deck() {
+    let (h, mut r) = playing_deck(10);
+    for kind in [5, 7] {
+        h.control(0, Control::SetMode(true)).unwrap();
+        h.control(0, Control::Release(kind)).unwrap();
+        render(&mut r, 4800);
+        assert!(r.decks[0].building || r.decks[0].ducking);
+        h.control(0, Control::SetMode(false)).unwrap();
+        render(&mut r, 4800);
+        assert!(!r.decks[0].building && !r.decks[0].ducking);
+        assert_eq!(r.decks[0].params.pump, 1.);
+        assert!(h.snapshot().slots[0].playing);
+    }
 }

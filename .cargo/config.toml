@@ -2,3 +2,8 @@
 # this the app needs MSVCP140.dll, which Windows does not include and the installer does not carry.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# signalsmith-stretch 0.1.3 builds its C++ wrapper through cc. Select the
+# bundled vDSP FFT implementation only for Apple Silicon macOS (ADR-063).
+[env]
+CXXFLAGS_aarch64_apple_darwin = "-DSIGNALSMITH_USE_ACCELERATE"

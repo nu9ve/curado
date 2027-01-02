@@ -10,8 +10,11 @@ pub mod loudness;
 pub use nu9ve_music::music;
 pub mod output;
 mod pitch;
+mod recovery;
 pub mod resample;
+pub mod stems;
 pub mod tuning;
+pub mod visual;
 use annotations::CUE_AT_START;
 use annotations::HOT_CUES;
 use crossbeam_queue::ArrayQueue;
@@ -377,8 +380,42 @@ fn fx_slot_index(kind: &str) -> usize {
         _ => 0,
     }
 }
+/// Transport changes travel with the PCM in one bounded command.
+#[derive(Clone, Copy)]
+pub enum LoadStart {
+    Paused,
+    Play,
+    /// Manual queue navigation respects a pause during decode.
+    Follow,
+    /// Source seconds at submission, validated and converted to frames before enqueue.
+    Resume {
+        position: f64,
+        region: Option<(f64, f64, bool)>,
+    },
+}
+
+impl LoadStart {
+    fn frames(self, clip: &Clip) -> Result<Self, String> {
+        let Self::Resume { position, region } = self else {
+            return Ok(self);
+        };
+        let rate = clip.sample_rate as f64;
+        let len = clip.samples.len() as f64;
+        if !position.is_finite() || position < 0. || len == 0. || rate == 0. {
+            return Err("Posición de pista inválida".into());
+        }
+        let position = (position * rate).min(len);
+        let region = region.and_then(|(a, b, on)| {
+            let (start, end) = (a * rate, (b * rate).min(len));
+            (a.is_finite() && b.is_finite() && start >= 0. && end - start >= 1.)
+                .then_some((start, end, on))
+        });
+        Ok(Self::Resume { position, region })
+    }
+}
 pub enum Command {
-    Load(usize, Arc<Clip>, u64, bool),
+    StemMask(usize, u64, u8, bool),
+    Load(usize, Arc<Clip>, u64, LoadStart),
     Control(usize, Control),
     Music(u64, MusicAnalysis),
 }
@@ -386,6 +423,7 @@ pub enum Command {
 struct Meter {
     id: AtomicU64,
     load_ticket: AtomicU64,
+    stem_mask: AtomicU32,
     position: AtomicU64,
     duration: AtomicU64,
     playing: AtomicBool,
@@ -467,6 +505,10 @@ pub struct Shared {
     next_load: AtomicU64,
     pub stream_error: AtomicBool,
     pub callbacks: AtomicU64,
+    // Odd while one block's transport and mixer meters are being published.
+    publication: AtomicU64,
+    submitted: AtomicU64,
+    processed: AtomicU64,
     pub clipped: AtomicU64,
     limited: AtomicU64,
     limiter_db: AtomicU32,
@@ -477,6 +519,7 @@ pub struct Shared {
     visual_next: AtomicUsize,
     visual_samples: [AtomicU32; VISUAL_SAMPLES],
     visual_rate: u32,
+    visual_frames: AtomicUsize,
     crossfader: AtomicU32,
     master: AtomicU32,
     master_deck: AtomicUsize,
@@ -519,6 +562,7 @@ pub struct SlotSnapshot {
     pub loop_in: f64,
     pub loop_out: f64,
     pub load_ticket: u64,
+    pub stem_mask: Option<u8>,
     pub music: MusicAnalysis,
     pub tuning: Tuning,
     pub quantize: bool,
@@ -595,7 +639,36 @@ pub struct Snapshot {
     pub cue_mix: f32,
     pub cue_level: f32,
 }
+/// Approximate display telemetry. Reading this avoids constructing a full
+/// transport snapshot (and allocating its slot and waveform vectors).
+pub struct VisualMeters {
+    pub rms: f32,
+    pub peak: f32,
+    pub waveform: [f32; 64],
+    pub conserve: bool,
+}
+
 impl EngineHandle {
+    pub fn visual_meters(&self) -> VisualMeters {
+        let f = |value: &AtomicU32| f32::from_bits(value.load(Relaxed));
+        let frames = self.0.visual_frames.load(Relaxed);
+        // Target shorter periods and expensive pitch paths proactively,
+        // without timing the callback or changing its DSP.
+        let short = frames > 0 && frames as f64 * 48000. <= self.0.visual_rate as f64 * 256.;
+        let pitched = self.0.meters[..2].iter().any(|m| {
+            let tuning = m.tuning.read();
+            m.playing.load(Relaxed)
+                && (tuning.semitones != 0
+                    || tuning.key_lock && (f(&m.rate) - 1.).abs() >= KEY_LOCK_MIN_RATE_CHANGE)
+        });
+        VisualMeters {
+            rms: f(&self.0.rms),
+            peak: f(&self.0.peak),
+            waveform: std::array::from_fn(|i| f(&self.0.waveform[i])),
+            conserve: short || pitched,
+        }
+    }
+
     /// Called by the visual worker only. Returns one complete mono master window and
     /// requests the next one; the callback never waits for the consumer.
     pub fn visual_samples(&self) -> Option<([f32; VISUAL_SAMPLES], u32)> {
@@ -706,15 +779,23 @@ impl EngineHandle {
         self.control(action.slot, control)
     }
     pub fn set_music(&self, id: u64, music: MusicAnalysis) -> Result<(), String> {
+        if self.failed() {
+            return Err("Recupera la salida de audio antes de continuar".into());
+        }
         if !music.valid() {
             return Err("Análisis musical inválido".into());
         }
         self.0
             .commands
             .push(Command::Music(id, music))
-            .map_err(|_| "Cola de audio llena".into())
+            .map_err(|_| "Cola de audio llena")?;
+        self.0.submitted.fetch_add(1, Relaxed);
+        Ok(())
     }
     pub fn control(&self, slot: usize, control: Control) -> Result<(), String> {
+        if self.failed() {
+            return Err("Recupera la salida de audio antes de continuar".into());
+        }
         if slot >= SLOTS
             || matches!(control, Control::Cue(i)|Control::SetCue(i)|Control::ClearCue(i)|Control::SetLoopCue(i)|Control::CueBoth(i) if i>=HOT_CUES)
             || (slot >= 2
@@ -773,16 +854,51 @@ impl EngineHandle {
         self.0
             .commands
             .push(Command::Control(slot, control))
-            .map_err(|_| "Cola de audio llena; vuelve a intentar".into())
+            .map_err(|_| "Cola de audio llena; vuelve a intentar")?;
+        self.0.submitted.fetch_add(1, Relaxed);
+        Ok(())
+    }
+    pub fn stem_mask(&self, slot: usize, ticket: u64, mask: u8) -> Result<(), String> {
+        self.queue_stem_mask(slot, ticket, mask, false)
+    }
+    /// Resolve successive presses against the audio thread's current mask, even within a single block.
+    pub fn toggle_stem(&self, slot: usize, ticket: u64, part: u8) -> Result<(), String> {
+        if part >= 4 {
+            return Err("Stem inválido".into());
+        }
+        self.queue_stem_mask(slot, ticket, 1 << part, true)
+    }
+    fn queue_stem_mask(
+        &self,
+        slot: usize,
+        ticket: u64,
+        mask: u8,
+        toggle: bool,
+    ) -> Result<(), String> {
+        if slot >= 2
+            || mask > stems::ALL
+            || ticket == 0
+            || !self.is_loaded(slot, ticket)
+            || self.0.meters[slot].stem_mask.load(Relaxed) == 0
+        {
+            return Err("Carga la pista con sus cuatro stems.".into());
+        }
+        self.0
+            .commands
+            .push(Command::StemMask(slot, ticket, mask, toggle))
+            .map_err(|_| "Cola de audio llena")?;
+        self.0.submitted.fetch_add(1, Relaxed);
+        Ok(())
     }
     pub fn load(&self, slot: usize, clip: Arc<Clip>) -> Result<u64, String> {
-        self.queue_load(slot, clip, false)
+        self.queue_load(slot, clip, LoadStart::Paused)
     }
     /// Load and start in one queue entry: no partially accepted Load + Play pair.
     pub fn load_and_play(&self, slot: usize, clip: Arc<Clip>) -> Result<u64, String> {
-        self.queue_load(slot, clip, true)
+        self.queue_load(slot, clip, LoadStart::Play)
     }
-    fn queue_load(&self, slot: usize, clip: Arc<Clip>, play: bool) -> Result<u64, String> {
+    fn queue_load(&self, slot: usize, clip: Arc<Clip>, start: LoadStart) -> Result<u64, String> {
+        let start = start.frames(&clip)?;
         if slot >= SLOTS {
             return Err("Deck inválido".into());
         }
@@ -808,13 +924,26 @@ impl EngineHandle {
         if self
             .0
             .commands
-            .push(Command::Load(slot, clip, ticket, play))
+            .push(Command::Load(slot, clip, ticket, start))
             .is_err()
         {
             self.0.pending_loads.fetch_sub(1, Relaxed);
             return Err("Cola de audio llena".into());
         }
+        self.0.submitted.fetch_add(1, Relaxed);
         Ok(ticket)
+    }
+    /// Only persist a block after every submitted command has reached its meters.
+    pub fn settled_block(&self) -> Option<Snapshot> {
+        let revision = self.command_revision();
+        if self.0.processed.load(Relaxed) != revision {
+            return None;
+        }
+        self.complete_block()
+            .filter(|_| self.command_revision() == revision)
+    }
+    pub fn command_revision(&self) -> u64 {
+        self.0.submitted.load(Relaxed)
     }
     pub fn is_loaded(&self, slot: usize, ticket: u64) -> bool {
         self.0
@@ -826,7 +955,27 @@ impl EngineHandle {
     pub fn collect(&self) {
         while self.0.retired.pop().is_some() {}
     }
+    pub fn failed(&self) -> bool {
+        self.0.stream_error.load(Relaxed)
+    }
+    pub fn callbacks(&self) -> u64 {
+        self.0.callbacks.load(Relaxed)
+    }
+    /// The queue must never combine a new load ticket with the previous block's EOF.
+    /// A busy publisher simply delays the tick until the next poll.
+    pub fn complete_block(&self) -> Option<Snapshot> {
+        use std::sync::atomic::{fence, Ordering};
+        let epoch = &self.0.publication;
+        let before = epoch.load(Ordering::Acquire);
+        if !before.is_multiple_of(2) {
+            return None;
+        }
+        let state = self.snapshot();
+        fence(Ordering::Acquire);
+        (before == epoch.load(Relaxed)).then_some(state)
+    }
     pub fn snapshot(&self) -> Snapshot {
+        let failed = self.failed();
         let f = |v: &AtomicU32| f32::from_bits(v.load(Relaxed));
         Snapshot {
             slots: self
@@ -837,9 +986,9 @@ impl EngineHandle {
                     id: m.id.load(Relaxed),
                     position: f64::from_bits(m.position.load(Relaxed)),
                     duration: f64::from_bits(m.duration.load(Relaxed)),
-                    playing: m.playing.load(Relaxed),
+                    playing: !failed && m.playing.load(Relaxed),
                     looping: m.looping.load(Relaxed),
-                    peak: f(&m.peak),
+                    peak: if failed { 0. } else { f(&m.peak) },
                     gain: f(&m.gain),
                     rate: f(&m.rate),
                     output_bpm: {
@@ -857,13 +1006,14 @@ impl EngineHandle {
                     cue_ends: std::array::from_fn(|i| f64::from_bits(m.cue_ends[i].load(Relaxed))),
                     loop_in: f64::from_bits(m.loop_in.load(Relaxed)),
                     loop_out: f64::from_bits(m.loop_out.load(Relaxed)),
+                    stem_mask: u8::try_from(m.stem_mask.load(Relaxed).wrapping_sub(1)).ok(),
                     load_ticket: m.load_ticket.load(std::sync::atomic::Ordering::Acquire),
                     music: m.music.read(),
                     tuning: m.tuning.read(),
                     quantize: m.quantize.load(Relaxed),
                     sync: m.sync.load(Relaxed),
                     loop_beats: f64::from_bits(m.loop_beats.load(Relaxed)),
-                    queued: m.queued.load(Relaxed),
+                    queued: !failed && m.queued.load(Relaxed),
                     trim: f(&m.trim),
                     color: f(&m.color),
                     color_param: f(&m.color_param),
@@ -877,12 +1027,12 @@ impl EngineHandle {
                     cue: m.cue.load(Relaxed),
                 })
                 .collect(),
-            peak: f(&self.0.peak),
-            rms: f(&self.0.rms),
+            peak: if failed { 0. } else { f(&self.0.peak) },
+            rms: if failed { 0. } else { f(&self.0.rms) },
             waveform: self.0.waveform.iter().map(f).collect(),
             crossfader: f(&self.0.crossfader),
             master: f(&self.0.master),
-            stream_error: self.0.stream_error.load(Relaxed),
+            stream_error: failed,
             callbacks: self.0.callbacks.load(Relaxed),
             clipped: self.0.clipped.load(Relaxed),
             limited: self.0.limited.load(Relaxed),
@@ -915,6 +1065,9 @@ impl EngineHandle {
     /// Just the music decks' positions, or nothing while neither moves. Cheap enough to read far
     /// more often than a full snapshot.
     pub fn live_positions(&self) -> Option<[f64; 2]> {
+        if self.failed() {
+            return None;
+        }
         let decks = &self.0.meters[..2];
         decks
             .iter()
@@ -926,6 +1079,8 @@ impl EngineHandle {
     }
 }
 struct Deck {
+    stems: stems::Mix,
+    tail_stems: stems::Mix,
     clip: Option<Arc<Clip>>,
     load_ticket: u64,
     tempo_revision: u64,
@@ -943,6 +1098,8 @@ struct Deck {
     tail_gain: f32,
     tail_clip: Option<Arc<Clip>>,
     tail_reads_clip: bool,
+    /// A count above fade_total holds the dry voice at full gain for the
+    /// staged key-lock start. Any other release replaces both counts together.
     fade_left: u32,
     fade_total: u32,
     /// False when the main voice must sound at full level, like the first sample of a file.
@@ -1175,12 +1332,35 @@ impl Deck {
             self.restart_pitch = true;
         }
     }
+    fn select_stems(&mut self, mask: u8, sr: u32) {
+        if self.stems.mask == mask {
+            return;
+        }
+        // The pitch voice has already consumed future samples. Fade its old output
+        // while starting the new sum at the identical position on the spare voice.
+        // Multiple presses in a block need only one restart, on the next frame.
+        if self.main_pitched && self.playing {
+            if !self.restart_pitch {
+                self.release_voice((sr / 100).max(1), true, self.step(sr));
+            }
+            self.stems.select(mask, 0);
+        } else {
+            self.stems.select(
+                mask,
+                if self.playing || self.jog_touch {
+                    sr
+                } else {
+                    0
+                },
+            );
+        }
+    }
     /// Raised cosine: the gains sum to one, so a fade never adds level to correlated audio.
     fn fade_gain(&self) -> f32 {
         if self.fade_left == 0 {
             return 1.;
         }
-        let progress = 1. - self.fade_left as f32 / self.fade_total as f32;
+        let progress = 1. - self.fade_left.min(self.fade_total) as f32 / self.fade_total as f32;
         0.5 - 0.5 * (std::f32::consts::PI * progress).cos()
     }
     /// Hands the read head to the fading voice. Only one outgoing voice exists: a retrigger
@@ -1194,6 +1374,7 @@ impl Deck {
             (true, false) => 1.,
         };
         if main > 0. && main >= tail {
+            self.tail_stems = self.stems;
             self.tail_position = self.position;
             self.tail_step = step;
             self.tail_gain = main;
@@ -1260,6 +1441,7 @@ impl Deck {
             self.release_voice(self.jump_frames, true, step);
         }
         let tail_reads_old = self.fade_left > 0 && !self.tail_reads_clip;
+        self.stems = Default::default();
         let Some(old) = self.clip.replace(clip) else {
             return;
         };
@@ -1316,12 +1498,25 @@ impl Deck {
         }
         let outgoing_step = self.step(sr);
         let was_pitched = self.main_pitched;
+        // Only a settled, unbent dry voice at 1× can stand in for key lock.
+        // Limit the extra source displacement during the handoff to one ms.
+        let stage = self.playing
+            && !was_pitched
+            && self.fade_left == 0
+            && self.params.rate == 1.
+            && self.bend == 0.
+            && tuning.semitones == 0
+            && (tuning.rate - 1.).abs() * pitch::LEAD as f32 <= sr as f32 * 0.001;
+
         self.tuning = tuning;
         self.params.rate = tuning.rate;
         let pitched = self.wants_pitch();
-        if pitched != was_pitched {
+        if pitched != was_pitched || self.fade_left > self.fade_total {
             if self.playing {
                 self.release_voice(self.jump_frames, true, outgoing_step);
+                if pitched && stage {
+                    self.fade_left += pitch::LEAD;
+                }
             }
             self.main_pitched = pitched;
             self.restart_pitch = true;
@@ -1389,6 +1584,8 @@ impl Deck {
         Self {
             clip: None,
             load_ticket: 0,
+            stems: Default::default(),
+            tail_stems: Default::default(),
             tempo_revision: 0,
             position: 0.,
             playing: false,
@@ -1457,7 +1654,9 @@ impl Deck {
         let Some(clip) = &self.clip else {
             return [0.; 2];
         };
-        resample::read(&clip.samples, self.position, self.jog_speed.abs().max(1.))
+        self.stems
+            .source(clip)
+            .read(self.position, self.jog_speed.abs().max(1.))
             .map(|v| v * level)
     }
     fn frame(&mut self, sr: u32) -> [f32; 2] {
@@ -1466,6 +1665,7 @@ impl Deck {
         let Some(len) = self.clip.as_ref().map(|clip| clip.samples.len() as f64) else {
             return [0.; 2];
         };
+        self.stems.tick();
         let mut input = [0.; 2];
         if self.spin_left > 0 && self.playing {
             // A backspin throws the record backward and lets it die out.
@@ -1474,8 +1674,11 @@ impl Deck {
             self.position = (self.position - speed).max(0.);
             let level = (left * 12.).min(1.) as f32;
             if let Some(clip) = &self.clip {
-                input =
-                    resample::read(&clip.samples, self.position, speed.max(1.)).map(|v| v * level);
+                input = self
+                    .stems
+                    .source(clip)
+                    .read(self.position, speed.max(1.))
+                    .map(|v| v * level);
             }
             self.spin_left -= 1;
             if self.spin_left == 0 {
@@ -1500,16 +1703,22 @@ impl Deck {
                         let voice = &mut voices[self.main_pitch];
                         if std::mem::take(&mut self.restart_pitch) {
                             voice.start(
-                                &clip.samples,
+                                self.stems.source(clip),
                                 self.position,
                                 step,
                                 clip.sample_rate as f64 / sr as f64,
                                 self.tuning.pitch_ratio(),
+                                self.fade_left > self.fade_total,
                             );
                         }
-                        voice.next(&clip.samples, self.position, step)
+                        if self.fade_left > self.fade_total {
+                            // Only the outgoing dry voice is audible during pre-roll.
+                            [0.; 2]
+                        } else {
+                            voice.next(self.stems.source(clip), self.position, step)
+                        }
                     }
-                    _ => resample::read(&clip.samples, self.position, step.abs()),
+                    _ => self.stems.source(clip).read(self.position, step.abs()),
                 };
                 self.position += step;
                 self.wrap_loop(step);
@@ -1546,13 +1755,13 @@ impl Deck {
                 &self.clip
             };
             if let (true, Some(source)) = (tail > 0., source) {
+                let audio = self.tail_stems.source(source);
+
                 let old = match &mut self.pitch {
-                    Some(voices) if self.tail_pitched => voices[1 - self.main_pitch].next(
-                        &source.samples,
-                        self.tail_position,
-                        self.tail_step,
-                    ),
-                    _ => resample::read(&source.samples, self.tail_position, self.tail_step.abs()),
+                    Some(voices) if self.tail_pitched => {
+                        voices[1 - self.main_pitch].next(audio, self.tail_position, self.tail_step)
+                    }
+                    _ => audio.read(self.tail_position, self.tail_step.abs()),
                 };
                 input = [input[0] + old[0] * tail, input[1] + old[1] * tail];
             }
@@ -1909,7 +2118,6 @@ pub struct Renderer {
     limiter_hold: usize,
     scope: [f32; 64],
     scope_head: usize,
-    visual_capture: [f32; VISUAL_SAMPLES],
     visual_head: usize,
     visual_request: usize,
     master_deck: usize,
@@ -1942,6 +2150,9 @@ pub fn engine(sample_rate: u32) -> (EngineHandle, Renderer) {
         next_load: AtomicU64::new(0),
         stream_error: AtomicBool::new(false),
         callbacks: AtomicU64::new(0),
+        publication: AtomicU64::new(0),
+        submitted: AtomicU64::new(0),
+        processed: AtomicU64::new(0),
         clipped: AtomicU64::new(0),
         limited: AtomicU64::new(0),
         limiter_db: AtomicU32::new(0),
@@ -1949,6 +2160,7 @@ pub fn engine(sample_rate: u32) -> (EngineHandle, Renderer) {
         rms: AtomicU32::new(0),
         waveform: std::array::from_fn(|_| AtomicU32::new(0)),
         visual_state: AtomicUsize::new(0),
+        visual_frames: AtomicUsize::new(0),
         visual_next: AtomicUsize::new(1),
         visual_samples: std::array::from_fn(|_| AtomicU32::new(0)),
         visual_rate: sample_rate,
@@ -1986,7 +2198,6 @@ pub fn engine(sample_rate: u32) -> (EngineHandle, Renderer) {
             limiter_hold: 0,
             scope: [0.; 64],
             scope_head: 0,
-            visual_capture: [0.; VISUAL_SAMPLES],
             visual_head: 0,
             visual_request: 0,
             master_deck: 0,
@@ -2072,7 +2283,13 @@ impl Renderer {
         output: &mut [T],
         channels: usize,
     ) {
+        // A device that comes back after an error must never replay queued commands.
+        if self.shared.stream_error.load(Relaxed) {
+            output.fill(T::EQUILIBRIUM);
+            return;
+        }
         // Bounded work: at most 64 control events per callback. Do not pop a Load if reclamation is full.
+        let mut processed = 0;
         let mut align = false;
         for _ in 0..64 {
             if self.shared.retired.capacity() - self.shared.retired.len() < 2 {
@@ -2081,8 +2298,9 @@ impl Renderer {
             let Some(command) = self.shared.commands.pop() else {
                 break;
             };
+            processed += 1;
             match command {
-                Command::Load(slot, clip, ticket, play) => {
+                Command::Load(slot, clip, ticket, start) => {
                     if slot < 2 && slot == self.master_deck {
                         self.decks[1 - slot].sync = false;
                         self.decks[1 - slot].scheduled = None;
@@ -2101,12 +2319,18 @@ impl Renderer {
                     d.main_pitched = false;
                     d.sync = false;
                     d.scheduled = None;
-                    d.position = 0.;
-                    d.playing = play;
+                    d.playing = match start {
+                        LoadStart::Play => true,
+                        LoadStart::Follow => d.playing,
+                        _ => false,
+                    };
+                    let (position, region) = match start {
+                        LoadStart::Resume { position, region } => (position, region),
+                        _ => (0., None),
+                    };
+                    d.position = position;
+                    (d.loop_in, d.loop_out, d.looping) = region.unwrap_or_default();
                     d.fade_main = false;
-                    d.looping = false;
-                    d.loop_in = 0.;
-                    d.loop_out = 0.;
                     d.reverse = false;
                     d.rolling = false;
                     d.excursion = false;
@@ -2124,6 +2348,15 @@ impl Renderer {
                     d.ducking = false;
                     d.params.pump = 1.;
                     d.effects.set_highpass(d.params.high_pass);
+                }
+                Command::StemMask(slot, ticket, mask, toggle) => {
+                    let deck = &mut self.decks[slot];
+                    if deck.load_ticket == ticket
+                        && deck.clip.as_ref().is_some_and(|c| c.stems.is_some())
+                    {
+                        let next = if toggle { deck.stems.mask ^ mask } else { mask };
+                        deck.select_stems(next, self.sample_rate);
+                    }
                 }
                 Command::Music(id, music) => {
                     align = true;
@@ -2330,7 +2563,9 @@ impl Renderer {
                         }
                         // The player has no controls for these, so nothing may stay engaged.
                         for deck in &mut self.decks[..2] {
+                            deck.select_stems(stems::ALL, self.sample_rate);
                             deck.end_roll(self.sample_rate);
+                            deck.control(Control::ReleaseEnd, self.sample_rate);
                             deck.jog_touch = false;
                             deck.reverse = false;
                             deck.slip = false;
@@ -2560,11 +2795,13 @@ impl Renderer {
                 peak = peak.max(x.abs());
                 squares += (*x as f64).powi(2);
             }
-            self.scope[self.scope_head % 64] = (stereo[0] + stereo[1]) * 0.5;
-            self.scope_head = (self.scope_head + 1) % 64;
             let mono = (stereo[0] + stereo[1]) * 0.5;
+            self.scope[self.scope_head % 64] = mono;
+            self.scope_head = (self.scope_head + 1) % 64;
             if capturing && self.visual_head < VISUAL_SAMPLES {
-                self.visual_capture[self.visual_head] = mono;
+                // Spread the writes across the capture. The consumer can read
+                // only after this request's final Release, never a partial block.
+                self.shared.visual_samples[self.visual_head].store(mono.to_bits(), Relaxed);
                 self.visual_head += 1;
             }
             // With no cue selected the headphones still hear the mix, as on a mixer.
@@ -2586,9 +2823,9 @@ impl Renderer {
             }
         }
         if capturing && self.visual_head == VISUAL_SAMPLES {
-            for (dst, sample) in self.shared.visual_samples.iter().zip(self.visual_capture) {
-                dst.store(sample.to_bits(), Relaxed);
-            }
+            self.shared
+                .visual_frames
+                .store(output.len() / channels.max(1), Relaxed);
             let _ = self.shared.visual_state.compare_exchange(
                 request,
                 request + 1,
@@ -2597,6 +2834,9 @@ impl Renderer {
             );
             self.visual_head = 0;
         }
+        self.shared
+            .publication
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         for (i, d) in self.decks.iter().enumerate() {
             let m = &self.shared.meters[i];
             let sr = d.clip.as_ref().map_or(1, |c| c.sample_rate) as f64;
@@ -2633,6 +2873,12 @@ impl Renderer {
                 m.cues[j].store(cues.map_or(0., |c| c.get(j)).to_bits(), Relaxed);
                 m.cue_ends[j].store(cues.map_or(0., |c| c.end(j)).to_bits(), Relaxed);
             }
+            let mask = if d.clip.as_ref().is_some_and(|c| c.stems.is_some()) {
+                1 + u32::from(d.stems.mask)
+            } else {
+                0
+            };
+            m.stem_mask.store(mask, Relaxed);
             m.load_ticket
                 .store(d.load_ticket, std::sync::atomic::Ordering::Release);
             m.loop_in.store((d.loop_in / sr).to_bits(), Relaxed);
@@ -2700,6 +2946,9 @@ impl Renderer {
             self.shared.waveform[i]
                 .store(self.scope[(self.scope_head + i) % 64].to_bits(), Relaxed);
         }
+        if processed != 0 {
+            self.shared.processed.fetch_add(processed, Relaxed);
+        }
         self.shared.callbacks.fetch_add(1, Relaxed);
         self.shared.master_deck.store(self.master_deck, Relaxed);
         self.shared.clipped.fetch_add(clipped, Relaxed);
@@ -2723,6 +2972,9 @@ impl Renderer {
         self.shared
             .limiter_db
             .store(self.limiter_db.to_bits(), Relaxed);
+        self.shared
+            .publication
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
     }
     fn beat_unit(&mut self, slot: usize) -> Option<&mut BeatFx> {
         if slot == MASTER_UNIT {
@@ -2756,6 +3008,45 @@ impl Renderer {
 mod tests {
     use super::*;
     #[test]
+    fn viewer_matches_pcm_without_changing_render_or_transport() {
+        let (handle, mut renderer) = engine(48000);
+        let (control, mut reference) = engine(48000);
+        for h in [&handle, &control] {
+            h.load_and_play(0, clip(7)).unwrap();
+        }
+        for frames in [128, 256, 512] {
+            assert!(handle.visual_samples().is_none());
+            let mut expected = Vec::new();
+            for _ in 0..VISUAL_SAMPLES / frames {
+                let out = render(&mut renderer, frames);
+                assert_eq!(out, render(&mut reference, frames));
+                expected.extend(out.as_chunks::<2>().0.iter().map(|s| (s[0] + s[1]) * 0.5));
+                if expected.len() < VISUAL_SAMPLES {
+                    assert!(handle.visual_samples().is_none());
+                }
+            }
+            assert_eq!(handle.visual_samples().unwrap().0.as_slice(), expected);
+            let meters = handle.visual_meters();
+            assert_eq!(meters.conserve, frames <= 256);
+            let snapshot = handle.snapshot();
+            assert_eq!(meters.rms, snapshot.rms);
+            assert_eq!(meters.waveform.as_slice(), snapshot.waveform);
+            assert_eq!(
+                snapshot.slots[0].position,
+                control.snapshot().slots[0].position
+            );
+            handle.stop_visual_capture();
+        }
+        handle.load_and_play(0, clip(8)).unwrap();
+        handle.control(0, Control::Rate(1.06)).unwrap();
+        render(&mut renderer, 512);
+        assert!(handle.visual_meters().conserve);
+        handle.control(0, Control::KeyLock(false)).unwrap();
+        render(&mut renderer, 512);
+        assert!(!handle.visual_meters().conserve);
+    }
+
+    #[test]
     fn visual_capture_is_complete_bounded_and_cancelled_on_restart() {
         let (handle, mut renderer) = engine(48000);
         assert!(handle.visual_samples().is_none());
@@ -2783,8 +3074,68 @@ mod tests {
         }
         handle.stop_visual_capture();
     }
+    #[test]
+    fn recovery_keeps_pcm_source_time_loops_and_levels_without_retriggering() {
+        let (mut old, mut renderer) = output::Output::offline(48000, None).unwrap();
+        let track = clip(10);
+        for slot in [0, 1, 2, PREVIEW_SLOT - 1, PREVIEW_SLOT] {
+            old.load(slot, track.clone(), true).unwrap();
+            render(&mut renderer, 128);
+        }
+        for action in [
+            Control::Master(0.42),
+            Control::Crossfader(0.7),
+            Control::Seek(0.2),
+            Control::LoopIn,
+            Control::Seek(0.4),
+            Control::LoopOut,
+            Control::Rate(1.06),
+            Control::Gain(0.6),
+        ] {
+            old.handle.control(0, action).unwrap();
+        }
+        render(&mut renderer, 256);
+        let before = old.handle.complete_block().unwrap();
+        assert!(before.slots[0].looping && before.slots[0].playing);
+        // Same library ID but different PCM and a ticket the renderer never saw.
+        let missed = old.load(0, clip(10), true).unwrap();
+        old.handle.fail();
+        assert!(old.handle.live_positions().is_none());
+        assert!(render(&mut renderer, 128).iter().all(|v| *v == 0.));
+        assert_eq!(old.handle.callbacks(), before.callbacks);
+        drop(renderer);
+        let source = old.recovery();
+        assert!(old.close());
+        let (mut new, mut renderer) = output::Output::offline(44100, Some(source)).unwrap();
+        assert!(render(&mut renderer, 256).iter().all(|v| *v == 0.));
+        let after = new.handle.snapshot();
+        assert_eq!(after.master, before.master);
+        assert_eq!(after.crossfader, before.crossfader);
+        assert!(after.slots[0].looping);
+        assert_eq!(after.slots[PREVIEW_SLOT].load_ticket, 0);
+        for slot in [0, 1, 2, PREVIEW_SLOT - 1] {
+            let a = &before.slots[slot];
+            let b = &after.slots[slot];
+            assert!(Arc::ptr_eq(
+                renderer.decks[slot].clip.as_ref().unwrap(),
+                &track
+            ));
+            assert_eq!((b.id, b.load_ticket), (a.id, a.load_ticket));
+            assert_eq!(
+                (b.gain, b.rate, b.loop_in, b.loop_out),
+                (a.gain, a.rate, a.loop_in, a.loop_out)
+            );
+            assert!((b.position - a.position).abs() < 1e-9);
+            assert!(!b.playing && !b.queued);
+        }
+        new.handle.control(0, Control::Play).unwrap();
+        render(&mut renderer, 256);
+        assert!(new.handle.snapshot().slots[0].playing);
+        assert!(new.load(1, track, false).unwrap() > missed);
+    }
     fn clip(id: u64) -> Arc<Clip> {
         Arc::new(Clip {
+            stems: None,
             loudness: None,
             beats: None,
             id,
@@ -2802,6 +3153,46 @@ mod tests {
         r.render(&mut out, 2);
         out
     }
+    #[test]
+    fn resume_is_atomic_clamped_and_navigation_observes_late_pause() {
+        let (mut out, mut renderer) = output::Output::offline(48000, None).unwrap();
+        assert!(out
+            .load_with(
+                0,
+                clip(1),
+                LoadStart::Resume {
+                    position: f64::NAN,
+                    region: None
+                }
+            )
+            .is_err());
+        let ticket = out
+            .load_with(
+                0,
+                clip(1),
+                LoadStart::Resume {
+                    position: 12.,
+                    region: Some((2., 5., true)),
+                },
+            )
+            .unwrap();
+        assert!(out.handle.settled_block().is_none());
+        assert!(render(&mut renderer, 128).iter().all(|&x| x == 0.));
+        let state = out.handle.settled_block().unwrap();
+        let slot = &state.slots[0];
+        assert_eq!(slot.load_ticket, ticket);
+        assert_eq!(slot.position, 1.);
+        assert!(!slot.playing && !slot.looping);
+        out.handle.control(0, Control::Play).unwrap();
+        out.load_with(0, clip(2), LoadStart::Follow).unwrap();
+        render(&mut renderer, 128);
+        assert!(out.handle.snapshot().slots[0].playing);
+        out.handle.control(0, Control::Pause).unwrap();
+        out.load_with(0, clip(3), LoadStart::Follow).unwrap();
+        render(&mut renderer, 128);
+        assert!(!out.handle.snapshot().slots[0].playing);
+    }
+
     #[test]
     fn playback_seek_eof_and_reload() {
         let (h, mut r) = engine(48000);

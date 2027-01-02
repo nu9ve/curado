@@ -31,6 +31,7 @@ fn synced_quantized_cue_waits_for_the_master_beat_and_panic_cancels_it() {
 }
 fn clip(id: u64, bpm: f64) -> Arc<Clip> {
     Arc::new(Clip {
+        stems: None,
         loudness: None,
         beats: None,
         id,
@@ -151,5 +152,39 @@ fn harmonic_sync_uses_relative_keys_and_validates_missing_metadata() {
                 value
             })
             .is_err());
+    }
+}
+
+#[test]
+fn ddj_loop_lengths_follow_sync_across_wraps_at_both_output_rates() {
+    for sr in [44100, 48000] {
+        let (h, mut r) = engine(sr);
+        h.load_and_play(0, clip(1, 120.)).unwrap();
+        h.load_and_play(1, clip(2, 125.)).unwrap();
+        h.control(0, Control::Seek(0.375)).unwrap();
+        h.control(1, Control::Seek(0.365)).unwrap();
+        h.control(1, Control::Sync(true)).unwrap();
+        render(&mut r, 128);
+        for beats in [1., 2., 4., 8.] {
+            h.control(1, Control::ToggleLoopBeats(beats)).unwrap();
+            // The master plays one full loop plus an eighth of a second.
+            let mut remaining = sr as usize * beats as usize / 2 + sr as usize / 8;
+            while remaining > 0 {
+                let frames = remaining.min(256);
+                render(&mut r, frames);
+                remaining -= frames;
+            }
+            let s = h.snapshot();
+            let follower = &s.slots[1];
+            assert!(follower.sync && follower.looping);
+            assert!((follower.loop_out - follower.loop_in - beats * 60. / 125.).abs() < 1e-6);
+            let delta =
+                (s.slots[0].position - 0.125) * 2. - (follower.position - 0.125) * 125. / 60.;
+            let phase_error_frames = (delta - delta.round()).abs() * sr as f64 / 2.;
+            assert!(
+                phase_error_frames < 1.,
+                "{sr} Hz, {beats} beats: {phase_error_frames} frames"
+            );
+        }
     }
 }

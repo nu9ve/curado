@@ -27,6 +27,7 @@ const MAX_BAD_PACKETS: u32 = 500;
 const SAMPLE_RATES: std::ops::RangeInclusive<u32> = 8000..=384_000;
 #[derive(Debug)]
 pub struct Clip {
+    pub stems: Option<Box<crate::stems::Bank>>,
     pub id: u64,
     pub cues: Arc<CueState>,
     pub samples: Vec<[f32; 2]>,
@@ -297,6 +298,7 @@ fn decode_inner(
     }
     let loudness = crate::loudness::integrated(&samples, sample_rate);
     Ok(Clip {
+        stems: None,
         id,
         cues: Arc::new(CueState::default()),
         loudness,

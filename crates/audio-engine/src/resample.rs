@@ -3,7 +3,7 @@
 //! Tables are built once, before the first callback; reading them takes no lock.
 use std::sync::LazyLock;
 
-const TAPS: usize = 24;
+pub(crate) const TAPS: usize = 24;
 const PHASES: usize = 128;
 /// Read speeds each table covers, and the cutoff that keeps audio above the new Nyquist out.
 const SPEEDS: [f64; 6] = [1.02, 1.1, 1.25, 1.5, 2., 3.];
@@ -105,11 +105,96 @@ pub fn read(samples: &[[f32; 2]], position: f64, speed: f64) -> [f32; 2] {
     out
 }
 
+/// Pitch input advances one source frame at a time when source and output rates
+/// match. Copy aligned spans directly, or share one sinc kernel across a run.
+/// Return false for fractional edges or a phase change due to rounding so the
+/// caller retains the exact scalar boundary and pre-roll behavior.
+pub(crate) fn read_unity(samples: &[[f32; 2]], start: f64, out: &mut [[f32; 2]]) -> bool {
+    let frac = start.fract();
+    if frac == 0. {
+        let pad = ((-start) as usize).min(out.len());
+        let first = (start as usize).min(samples.len());
+        let count = (samples.len() - first).min(out.len() - pad);
+        out[..pad].fill([0.; 2]);
+        out[pad..pad + count].copy_from_slice(&samples[first..first + count]);
+        out[pad + count..].fill([0.; 2]);
+        return true;
+    }
+    if start < (TAPS / 2 - 1) as f64 || (start + out.len() as f64).fract() != frac {
+        return false;
+    }
+    let first = start as usize - (TAPS / 2 - 1);
+    let Some(window) = samples
+        .get(first..)
+        .and_then(|s| s.get(..out.len() + TAPS - 1))
+    else {
+        return false;
+    };
+    let scaled = frac * PHASES as f64;
+    let phase = scaled as usize;
+    let blend = (scaled - phase as f64) as f32;
+    let table = &TABLES[0];
+    let weights: [f32; TAPS] = std::array::from_fn(|i| {
+        let near = table[phase][i];
+        near + (table[phase + 1][i] - near) * blend
+    });
+    // Parallelize across frames, keeping the same accumulation order per sample.
+    let (groups, tail) = out.as_chunks_mut::<8>();
+    for (group, frames) in groups.iter_mut().enumerate() {
+        let mut acc = [[0.; 2]; 8];
+        for (tap, &weight) in weights.iter().enumerate() {
+            let pos = group * 8 + tap;
+            for (sum, frame) in acc.iter_mut().zip(&window[pos..pos + 8]) {
+                sum[0] += frame[0] * weight;
+                sum[1] += frame[1] * weight;
+            }
+        }
+        *frames = acc;
+    }
+    for (i, v) in tail.iter_mut().enumerate() {
+        *v = read(samples, start + (groups.len() * 8 + i) as f64, 1.);
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::f64::consts::TAU;
 
+    #[test]
+    fn unity_spans_preserve_scalar_samples_and_padding() {
+        prepare();
+        let pcm: Vec<_> = (0..9000)
+            .map(|i| [(i as f32 * 0.03).sin(), (i as f32 * 0.017).cos()])
+            .collect();
+        for n in [0, 1, 7, 8, 9, 60, 64, 68, 512, 4608] {
+            for start in [
+                -5000., -7., 0., 11.25, 150.001, 511.99999, 3000.125, 8930., 8999., 9200.,
+            ] {
+                let mut actual = vec![[f32::NAN; 2]; n];
+                let fast = read_unity(&pcm, start, &mut actual);
+                if start == 11.25 || start == 3000.125 {
+                    assert!(fast);
+                }
+                if fast {
+                    for (i, frame) in actual.iter().enumerate() {
+                        assert_eq!(
+                            *frame,
+                            read(&pcm, start + i as f64, 1.),
+                            "start {start} frame {i}"
+                        );
+                    }
+                } else {
+                    assert!(start.fract() != 0.);
+                    assert!(actual.iter().flatten().all(|s| s.is_nan()));
+                }
+            }
+        }
+        for start in [-1.5, 0.1, 8999.5] {
+            assert!(!read_unity(&pcm, start, &mut [[0.; 2]; 64]));
+        }
+    }
     fn tone(hz: f64, sr: f64, seconds: f64) -> Vec<[f32; 2]> {
         (0..(sr * seconds) as usize)
             .map(|i| {

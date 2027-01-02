@@ -861,6 +861,7 @@ mod tests {
         write_analysis(&root, &[(1, 1218)]);
         let db = Database::open(Path::new(":memory:")).unwrap();
         let clip = curado_audio::decode::Clip {
+            stems: None,
             loudness: None,
             beats: None,
             id: 0,

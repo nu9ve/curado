@@ -13,6 +13,7 @@ fn clip(id: u64, seconds: usize) -> Arc<Clip> {
         })
         .collect();
     Arc::new(Clip {
+        stems: None,
         loudness: Some(-12.),
         beats: None,
         id,

@@ -2,12 +2,17 @@
 //!
 //! Runs in the audio callback, which is safe here because everything Signalsmith Stretch needs
 //! is allocated when the voice is created: `process`, `seek`, `reset` and the transpose setters
-//! allocate nothing (`allocation_tests` audits this, including C++, on macOS). Its cost is about
-//! 1.3 % of a core per voice, with peaks of about 0.25 ms per chunk and 0.5 ms per start.
+//! allocate nothing (`allocation_tests` audits this, including C++, on macOS). Measure starts
+//! separately from steady playback with `render_probe --key-lock --restarts`.
 //!
 //! The processor needs audio from about 85 ms ahead of what it outputs. PCM is already in memory,
 //! so the voice simply reads that far ahead of the deck's position and nothing is delayed.
 use signalsmith_stretch::Stretch;
+
+// .cargo/config.toml selects Signalsmith's native FFT for this target.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[link(name = "Accelerate", kind = "framework")]
+unsafe extern "C" {}
 
 /// Output frames rendered at once. Small enough that a start lands within about 1 ms.
 const CHUNK: usize = 64;
@@ -16,9 +21,23 @@ const MAX_INPUT: usize = 512;
 /// Window at 48 kHz. Measured on kicks and tones, 2048 kept no more of the attack and made
 /// transposition errors twice as wide, and windows above this softened kicks again.
 const BLOCK_SECONDS: f64 = 4096. / 48000.;
-const HOPS_PER_BLOCK: usize = 8;
+/// One analysis every 19 ms. Keep the window and pre-roll independent of
+/// the device buffer. At 48 kHz the first 256 frames need three spectral updates instead of five.
+const HOP_SECONDS: f64 = 0.019;
+
+/// On a tempo change from 1×, the dry voice can still carry the original
+/// pitch while the new voice catches up. Both clocks advance from frame zero.
+pub(crate) const LEAD: u32 = 128;
+
+struct Warmup {
+    position: f64,
+    step: f64,
+    levels: [f32; 5],
+}
 
 pub(crate) struct PitchVoice {
+    warmup: Option<Warmup>,
+    first_chunks: usize,
     stretch: Stretch,
     input: Box<[f32]>,
     output: Box<[f32]>,
@@ -38,13 +57,15 @@ pub(crate) struct PitchVoice {
 }
 impl PitchVoice {
     pub fn new(sample_rate: u32) -> Self {
-        let block = ((sample_rate as f64 * BLOCK_SECONDS).round() as usize).max(HOPS_PER_BLOCK);
-        let interval = block / HOPS_PER_BLOCK;
+        let block = ((sample_rate as f64 * BLOCK_SECONDS).round() as usize).max(8);
+        let interval = ((sample_rate as f64 * HOP_SECONDS).round() as usize).max(1);
         let stretch = Stretch::new(2, block, interval);
         let input_latency = stretch.input_latency() as f64;
         let output_latency = stretch.output_latency() as f64;
-        Self {
+        let mut voice = Self {
             stretch,
+            warmup: None,
+            first_chunks: interval / CHUNK * CHUNK,
             input: vec![0.; MAX_INPUT * 2].into_boxed_slice(),
             output: vec![0.; CHUNK * 2].into_boxed_slice(),
             history: vec![0.; (block + interval) * 2].into_boxed_slice(),
@@ -54,7 +75,15 @@ impl PitchVoice {
             input_latency,
             output_latency,
             warm_frames: block / 2,
-        }
+        };
+        // Exercise the first FFT and its scratch storage on the device worker.
+        // A fresh seek still primes real source audio on every start.
+        voice.stretch.seek(&voice.history, 1.);
+        voice
+            .stretch
+            .process(&voice.input[..CHUNK * 2], &mut voice.output[..]);
+        voice.stretch.reset();
+        voice
     }
     pub fn set_transpose(&mut self, factor: f32) {
         self.stretch.set_transpose_factor(factor, None);
@@ -63,37 +92,64 @@ impl PitchVoice {
     /// deck's source frames per output frame and `source_step` the part that is sample rate.
     pub fn start(
         &mut self,
-        samples: &[[f32; 2]],
+        samples: crate::stems::Source<'_>,
         position: f64,
         step: f64,
         source_step: f64,
         transpose: f32,
+        staged: bool,
     ) {
         self.stretch.reset();
         self.set_transpose(transpose);
         self.source_step = source_step;
         let early = position - self.warm_frames as f64 * step;
         self.read = early + self.lead(step);
-        let frames = self.history.len() / 2;
-        for (frame, value) in self.history.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-            *value = frame_at(
-                samples,
-                self.read - (frames - frame) as f64 * source_step,
-                source_step,
-            );
-        }
+        let history = self.history.as_chunks_mut::<2>().0;
+        samples.pitch_input(self.read, -(history.len() as isize), source_step, history);
+
         self.stretch.seek(&self.history, step / source_step);
-        let mut done = 0;
-        while done < self.warm_frames {
-            self.render(samples, early + done as f64 * step, step);
-            done += CHUNK;
-        }
         self.cursor = CHUNK;
+        self.warmup = staged.then_some(Warmup {
+            position,
+            step,
+            levels: samples.levels,
+        });
+        let end = if staged {
+            self.first_chunks
+        } else {
+            self.warm_frames
+        };
+        for done in (0..end).step_by(CHUNK) {
+            self.render(samples, early + done as f64 * step, step);
+        }
     }
+
+    // Finish the original pre-roll on the same chunk grid and with the same
+    // stem mix. Discard exactly the frames already played by the dry voice.
+    fn catch_up(&mut self, mut samples: crate::stems::Source<'_>, w: Warmup) {
+        let early = w.position - self.warm_frames as f64 * w.step;
+        samples.levels = w.levels;
+        for done in (self.first_chunks..self.warm_frames).step_by(CHUNK) {
+            self.render(samples, early + done as f64 * w.step, w.step);
+        }
+        for i in (0..LEAD).step_by(CHUNK) {
+            self.render(samples, w.position + i as f64 * w.step, w.step);
+        }
+    }
+
     /// The output frame that sounds at `position`.
     #[inline]
-    pub fn next(&mut self, samples: &[[f32; 2]], position: f64, step: f64) -> [f32; 2] {
+    pub fn next(
+        &mut self,
+        samples: crate::stems::Source<'_>,
+        position: f64,
+        step: f64,
+    ) -> [f32; 2] {
         if self.cursor == CHUNK {
+            if let Some(warmup) = self.warmup.take() {
+                self.catch_up(samples, warmup);
+            }
+
             self.render(samples, position, step);
             self.cursor = 0;
         }
@@ -105,33 +161,17 @@ impl PitchVoice {
     fn lead(&self, step: f64) -> f64 {
         self.input_latency * self.source_step + self.output_latency * step
     }
-    fn render(&mut self, samples: &[[f32; 2]], position: f64, step: f64) {
+    fn render(&mut self, samples: crate::stems::Source<'_>, position: f64, step: f64) {
         let target = position + CHUNK as f64 * step + self.lead(step);
         let frames = (((target - self.read) / self.source_step).floor() as i64)
             .clamp(0, MAX_INPUT as i64) as usize;
-        for (frame, value) in self.input[..frames * 2]
-            .as_chunks_mut::<2>()
-            .0
-            .iter_mut()
-            .enumerate()
-        {
-            *value = frame_at(
-                samples,
-                self.read + frame as f64 * self.source_step,
-                self.source_step,
-            );
-        }
+        let input = self.input[..frames * 2].as_chunks_mut::<2>().0;
+        samples.pitch_input(self.read, 0, self.source_step, input);
+
         self.read += frames as f64 * self.source_step;
         self.stretch
             .process(&self.input[..frames * 2], &mut self.output[..]);
     }
-}
-#[inline]
-fn frame_at(samples: &[[f32; 2]], position: f64, speed: f64) -> [f32; 2] {
-    if position < 0. {
-        return [0.; 2];
-    }
-    crate::resample::read(samples, position, speed)
 }
 
 #[cfg(test)]
@@ -144,6 +184,7 @@ mod tests {
 
     fn clip(source_rate: u32, samples: Vec<[f32; 2]>) -> Arc<Clip> {
         Arc::new(Clip {
+            stems: None,
             loudness: None,
             beats: None,
             id: 1,
@@ -180,14 +221,18 @@ mod tests {
     }
     /// Frequency from rising zero crossings with interpolation, immune to steady gain errors.
     fn frequency(output: &[[f32; 2]]) -> f64 {
+        channel_frequency(output, 0, SR)
+    }
+    fn channel_frequency(output: &[[f32; 2]], channel: usize, sr: u32) -> f64 {
         let crossings: Vec<f64> = output
             .windows(2)
             .enumerate()
-            .filter(|(_, w)| w[0][0] <= 0. && w[1][0] > 0.)
-            .map(|(i, w)| i as f64 + (-w[0][0] / (w[1][0] - w[0][0])) as f64)
+            .filter(|(_, w)| w[0][channel] <= 0. && w[1][channel] > 0.)
+            .map(|(i, w)| i as f64 + (-w[0][channel] / (w[1][channel] - w[0][channel])) as f64)
             .collect();
+        assert!(crossings.len() > 1);
         let periods = (crossings.len() - 1) as f64;
-        periods / (crossings[crossings.len() - 1] - crossings[0]) * SR as f64
+        periods / (crossings[crossings.len() - 1] - crossings[0]) * sr as f64
     }
     fn largest_step(output: &[[f32; 2]]) -> f32 {
         output
@@ -196,6 +241,151 @@ mod tests {
     }
     fn rms(output: &[[f32; 2]]) -> f64 {
         (output.iter().map(|f| (f[0] as f64).powi(2)).sum::<f64>() / output.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn key_lock_keeps_tone_and_start_level_across_the_spectrum() {
+        crate::resample::prepare();
+        let mut voice = super::PitchVoice::new(SR);
+        for hz in [55., 110., 220., 440., 880., 3500.] {
+            let c = clip(SR, sine(SR, hz, 2, 0.3));
+            let pcm = crate::stems::Mix::default().source(&c);
+            for rate in [0.94, 1.06] {
+                voice.start(pcm, 24000., rate, 1., 1., false);
+                let data: Vec<_> = (0..24000)
+                    .map(|i| voice.next(pcm, 24000. + i as f64 * rate, rate))
+                    .collect();
+                let cents = 1200. * (frequency(&data[4800..]) / hz).log2();
+                let gain = 20. * (rms(&data[..480]) / rms(&c.samples[24000..24480])).log10();
+                println!("{hz} Hz at {rate}: {cents:.3} cents, first 10 ms {gain:.3} dB");
+                assert!(cents.abs() < 1., "{hz} Hz at {rate}: {cents} cents");
+                assert!(gain.abs() < 0.2, "{hz} Hz at {rate}: {gain} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn staged_warmup_rejoins_the_full_window_on_the_same_sample() {
+        crate::resample::prepare();
+        let mut signal = sine(SR, 220., 2, 0.3);
+        for (frame, other) in signal.iter_mut().zip(sine(SR, 330., 2, 0.25)) {
+            frame[0] += other[0];
+            frame[1] -= other[1];
+        }
+        let c = clip(SR, signal);
+        let pcm = crate::stems::Mix::default().source(&c);
+        for sr in [44100, 48000, 96000] {
+            let mut full = super::PitchVoice::new(sr);
+            let mut staged = super::PitchVoice::new(sr);
+            for rate in [0.94, 1.06] {
+                let source_step = SR as f64 / sr as f64;
+                let step = rate * source_step;
+                let start = 24000.25;
+                full.start(pcm, start, step, source_step, 1., false);
+                staged.start(pcm, start, step, source_step, 1., true);
+                assert!(staged.read < full.read);
+                for i in 0..8192 {
+                    let pos = start + i as f64 * step;
+                    let expected = full.next(pcm, pos, step);
+                    if i >= super::LEAD {
+                        let actual = staged.next(pcm, pos, step);
+                        assert_eq!(actual, expected, "{sr} Hz at {rate}, frame {i}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dry_handoff_survives_uneven_blocks_and_interruptions() {
+        let (h, mut r) = settled(clip(SR, sine(SR, 220., 3, 0.3)));
+        render(&mut r, 4096);
+        for action in [
+            Control::Pause,
+            Control::Seek(0.5),
+            Control::Rate(0.94),
+            Control::Transpose(3),
+        ] {
+            h.control(0, Control::Rate(1.06)).unwrap();
+            let dry = render(&mut r, 73);
+            assert!(rms(&dry) > 0.05);
+            assert_eq!(
+                r.decks[0].fade_left,
+                r.decks[0].fade_total + super::LEAD - 73
+            );
+            h.control(0, action).unwrap();
+            let transition = render(&mut r, 300);
+            assert!(transition.iter().flatten().all(|x| x.is_finite()));
+            assert_eq!(r.decks[0].fade_left, 0);
+            if matches!(action, Control::Pause) {
+                assert!(transition.last().unwrap()[0].abs() < 1e-3);
+                h.control(0, Control::Play).unwrap();
+            }
+            h.control(0, Control::Transpose(0)).unwrap();
+            h.control(0, Control::Rate(1.)).unwrap();
+            render(&mut r, 2048);
+        }
+        h.control(0, Control::Rate(1.06)).unwrap();
+        render(&mut r, 127);
+        assert_eq!(r.decks[0].fade_gain(), 0.);
+        render(&mut r, 2);
+        assert!(r.decks[0].fade_gain() > 0.);
+        assert!(rms(&render(&mut r, 2048)) > 0.05);
+    }
+
+    #[test]
+    fn transposition_and_large_rate_changes_keep_immediate_starts() {
+        for action in [Control::Rate(1.5), Control::Transpose(-3)] {
+            let (h, mut r) = settled(clip(SR, sine(SR, 440., 1, 0.3)));
+            render(&mut r, 4096);
+            h.control(0, action).unwrap();
+            render(&mut r, 1);
+            assert!(r.decks[0].main_pitched && r.decks[0].fade_gain() > 0.);
+        }
+    }
+
+    #[test]
+    fn both_decks_engage_in_the_same_block_and_keep_their_pitch() {
+        let rates = [1.06_f32, 0.94];
+        let tones = [440., 660.];
+        for sr in [44100, 48000, 96000] {
+            let (h, mut r) = engine(sr);
+            for (slot, hz) in tones.into_iter().enumerate() {
+                // A sounds only on the left and B only on the right.
+                let mut pcm = sine(sr, hz, 1, 0.3);
+                for frame in &mut pcm {
+                    frame[1 - slot] = 0.;
+                }
+                h.load_and_play(slot, clip(sr, pcm)).unwrap();
+            }
+            render(&mut r, 1536);
+            let before = h.snapshot();
+            for (slot, rate) in rates.into_iter().enumerate() {
+                h.control(slot, Control::Rate(rate)).unwrap();
+            }
+            let first = render(&mut r, 128);
+            let after = h.snapshot();
+            assert_eq!(after.callbacks, before.callbacks + 1);
+            for (i, rate) in rates.into_iter().enumerate() {
+                let deck = &after.slots[i];
+                let frames = (deck.position - before.slots[i].position) * sr as f64;
+                assert!(
+                    (frames - 128. * rate as f64).abs() < 1e-5,
+                    "{sr} deck {i}: {frames}"
+                );
+                assert!(deck.playing && deck.tuning.key_lock && r.decks[i].main_pitched);
+                assert!(first.iter().any(|f| f[i].abs() > 0.01));
+            }
+            render(&mut r, sr as usize / 10);
+            let audio = render(&mut r, sr as usize / 4);
+            for (slot, hz) in tones.into_iter().enumerate() {
+                let actual = channel_frequency(&audio, slot, sr);
+                assert!(
+                    (actual - hz).abs() < 1.,
+                    "{sr}: expected {hz} Hz, got {actual}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -215,6 +405,37 @@ mod tests {
             assert!((moved - 0.5 * rate as f64).abs() < 1e-5, "{moved}");
             let expected = 0.5 * GAIN as f64 / 2_f64.sqrt();
             assert!((rms(&output[4800..]) / expected - 1.).abs() < 0.08);
+        }
+    }
+
+    #[test]
+    fn transpose_error_stays_bounded_including_low_tones() {
+        crate::resample::prepare();
+        let mut voice = super::PitchVoice::new(SR);
+        for hz in [55., 110., 220., 440., 880., 3500.] {
+            let c = clip(SR, sine(SR, hz, 2, 0.3));
+            let pcm = crate::stems::Mix::default().source(&c);
+            let mut worst = 0_f64;
+            for semitones in [-12, 3, 12] {
+                let factor = 2_f32.powf(semitones as f32 / 12.);
+                voice.start(pcm, 24000., 1.06, 1., factor, false);
+                let data: Vec<_> = (0..24000)
+                    .map(|i| voice.next(pcm, 24000. + i as f64 * 1.06, 1.06))
+                    .collect();
+                let cents = 1200. * (frequency(&data[4800..]) / (hz * factor as f64)).log2();
+                worst = worst.max(cents.abs());
+            }
+            println!("transpose {hz} Hz: worst {worst:.2} cents");
+            // Guard against widening the bass error. Even the original 512-frame
+            // hop measured 20.26 cents at 110 Hz with these transpositions.
+            let limit = if hz < 110. {
+                65.
+            } else if hz < 440. {
+                22.
+            } else {
+                5.
+            };
+            assert!(worst <= limit, "transpose {hz} Hz: {worst:.2} cents");
         }
     }
 
@@ -304,8 +525,9 @@ mod tests {
             }
             late.sort_by(f64::total_cmp);
             let median = late[late.len() / 2] / SR as f64 * 1000.;
+            println!("attacks {rate}: {median} ms");
             assert!(late.len() > 4);
-            assert!(median.abs() < 3., "rate {rate}: attacks {median:.2} ms off");
+            assert!(median.abs() < 1., "rate {rate}: attacks {median:.2} ms off");
         }
     }
 
@@ -330,7 +552,8 @@ mod tests {
         let got = energy(&mut output[delay..delay + 240].iter().map(|f| f[0]));
         let want = energy(&mut dry[..240].iter().copied());
         let db = 10. * (got / want).log10();
-        assert!(db > -1.5, "first 5 ms: {db:.1} dB");
+        println!("hot cue {db} dB");
+        assert!(db.abs() < 1.5, "first 5 ms: {db:.1} dB");
     }
 
     #[test]

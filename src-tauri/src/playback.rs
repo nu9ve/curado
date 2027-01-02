@@ -243,6 +243,7 @@ mod tests {
     use super::*;
     fn clip(id: u64) -> Arc<Clip> {
         Arc::new(Clip {
+            stems: None,
             loudness: None,
             beats: None,
             id,
