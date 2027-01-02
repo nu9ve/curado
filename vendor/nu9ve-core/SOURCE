@@ -1,7 +1,7 @@
 # Copia fijada de nu9ve/core. No se edita: el cambio va a nu9ve/core y se vuelve a sincronizar.
 repo=nu9ve/core
-commit=77342dc888a87b974254a832533127a322f5aa9a
-date=2026-12-31
+commit=1b9bc8db0386fb1c745afe78511bc86ad7750267
+date=2027-01-01
 path=brand/fonts.json
 path=brand/scripts
 path=brand/sources
@@ -21,6 +21,7 @@ path=contracts/nu9ve-surface-v1.md
 path=contracts/nu9ve-theme-v1.md
 path=contracts/windows-app-v1.md
 path=data/action-examples-v1.json
+path=data/audio
 path=data/commands-examples-v1.json
 path=data/midi
 path=data/models-catalog-v1.json

@@ -9,6 +9,7 @@ rust/nu9ve-json
 rust/nu9ve-fs
 rust/nu9ve-midi
 rust/nu9ve-loudness
+data/audio
 rust/nu9ve-music
 rust/nu9ve-jobs
 rust/nu9ve-progress
