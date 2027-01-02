@@ -76,7 +76,7 @@ The NSIS installer of [ADR-034](DECISIONS.md) made curado 0.1.0's setup: 4.7 MiB
 
 ## How it talks
 
-Both installers now start in the system language and offer ES and EN. The published Windows 0.2.0.8 still speaks Spanish only. Its voice:
+Both installers now start in the system language and offer ES and EN. Windows does since 0.3.0.9. Its voice:
 
 1. **Facts first.** What, where, which version, your data and permissions are each said once, plainly.
 2. **A button says what it does.** Instalar, Actualizar, Quitarla. Nothing playful on something that removes.
@@ -91,6 +91,8 @@ Both installers now start in the system language and offer ES and EN. The publis
 On Windows 11 Pro 21H2 (22000) at 100 % (2026-12-25):
 
 - The maintainer installed 0.2.0 from Explorer and reports that it went very well. Windows lists the package as healthy, and curado opened from it with the library that 0.1.0 used, in the same folder.
+
+On the same PC (2027-01-02), 0.3.0.9 installed over 0.2.0.7 with `/quiet` from a normal terminal, with curado closed: exit 0, one package registered and the library identical.
 
 Before that, without installing:
 

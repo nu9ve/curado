@@ -127,6 +127,6 @@ The [integrated viewer](ARCHITECTURE.md#integrated-viewer) landed after RC2. Run
 
 ## S10 · Distribution and executed CI (P0)
 
-- The Mac 0.2.0 and 0.3.0 disks were signed and notarized. Windows 0.2.0.8 uses a self-signed certificate. [Licensing](LICENSING.md) records the applied MIT OR Apache-2.0 license, bundled notices and remaining review.
+- The Mac 0.2.0 and 0.3.0 disks were signed and notarized. Windows 0.3.0.9 uses a self-signed certificate. [Licensing](LICENSING.md) records the applied MIT OR Apache-2.0 license, bundled notices and remaining review.
 - Verify actual packages, signatures, helper coverage, notices and operating system behavior on each target. Check the latest [Windows limitations](WINDOWS.md#3-install-dependencies-and-run-the-checks).
 - The [workflow](../.github/workflows/check.yml) covers macOS, Windows and Ubuntu by manual dispatch only. Record a run only when explicitly requested and executed. Physical checks and the [release gates](QUALITY.md) remain separate.

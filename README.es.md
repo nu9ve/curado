@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="curado"></p>
 <h1 align="center">curado</h1>
 <p align="center">Tu música. Dos decks. Espacio para jugar.<br>Un reproductor y mezclador de escritorio que se toca con el teclado.</p>
-<p align="center"><a href="README.md">English</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.3.0">Descargar para Mac</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.2.0.8">para Windows</a> · <a href="docs/SETUP.md">Instalar con tu agente</a> · <a href="docs/README.md">Documentación</a> · Hecho por <a href="https://nu9ve.xyz">nu9ve</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.3.0">Descargar para Mac</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.3.0.9">para Windows</a> · <a href="docs/SETUP.md">Instalar con tu agente</a> · <a href="docs/README.md">Documentación</a> · Hecho por <a href="https://nu9ve.xyz">nu9ve</a></p>
 
 Bienvenido. **curado** es un espacio para escuchar tu colección, probar una transición o tocar un set completo desde el teclado. Es una biblioteca de música y una consola de dos decks con la disposición de un sistema DJ todo en uno, con su propio motor de audio. Tu música se queda donde está: curado nunca mueve ni edita tus archivos.
 
@@ -56,13 +56,13 @@ Tu biblioteca y mezcla local funcionan sin internet. Los servicios web sí neces
 
 La interfaz comienza en español; el inglés está en Configuración y aún tiene algunos mensajes nativos en español. BPM, tonalidad y grid son estimaciones que puedes corregir.
 
-> **En desarrollo.** Las descargas públicas son la 0.3.0 para Mac y la 0.2.0.8 para Windows. Se ha probado la reproducción en Apple Silicon y Windows 11 de 64 bits. La 0.3.0 para Mac pasa sus pruebas automáticas; faltan las [de hardware y de escucha](docs/RELEASE-CANDIDATE.md#hardware-checklist), las del paquete más reciente de Windows y la validación de Linux. Revisa el [estado](docs/STATUS.md) y [lo que conviene saber](#antes-de-empezar).
+> **En desarrollo.** Las descargas públicas son la 0.3.0 para Mac y la 0.3.0.9 para Windows, la misma app. Se ha probado la reproducción en Apple Silicon y Windows 11 de 64 bits. Las dos pasan sus pruebas automáticas; faltan las [de hardware y de escucha](docs/RELEASE-CANDIDATE.md#hardware-checklist) y la validación de Linux. Revisa el [estado](docs/STATUS.md) y [lo que conviene saber](#antes-de-empezar).
 
 ## Descargar
 
 [Descarga la última versión de curado](https://github.com/nu9ve/curado/releases/tag/v0.3.0) para Mac con Apple Silicon y macOS 12 o posterior, firmada y notarizada por Apple. Abre el `.dmg` y haz doble clic en curado: una tornamesa lo instala. Como mucho una vez al día, curado revisa si hay una versión nueva y te avisa; nunca la instala por su cuenta.
 
-[Descarga curado para Windows](https://github.com/nu9ve/curado/releases/tag/v0.2.0.8), para Windows 11 de 64 bits. Todavía no tiene una firma pública: Windows avisa (**Más información → Ejecutar de todas formas**) y, la primera vez, el instalador pide confiar en el certificado de nu9ve, con permiso de administrador. La página de la descarga explica cada paso y cómo contarnos qué pasó.
+[Descarga curado para Windows](https://github.com/nu9ve/curado/releases/tag/v0.3.0.9), para Windows 11 de 64 bits. Todavía no tiene una firma pública: Windows avisa (**Más información → Ejecutar de todas formas**) y, la primera vez, el instalador pide confiar en el certificado de nu9ve, con permiso de administrador. La página de la descarga explica cada paso y cómo contarnos qué pasó.
 
 Aún no hay descarga para Mac con Intel ni para Linux: ahí se compila desde el código.
 

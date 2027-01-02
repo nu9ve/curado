@@ -6,7 +6,7 @@ Adopt [nu9ve-updates-v1](../vendor/nu9ve-core/contracts/nu9ve-updates-v1.md) wit
 
 The notice opens the fixed [releases page](https://github.com/nu9ve/curado/releases). It never downloads or installs. Downloading counts as «Después», so a version left uninstalled is mentioned again in three days. A notice that comes by itself waits until no deck plays, because it moves the layout. Once shown it stays. A development run never asks alone.
 
-The installed Windows package has four figures and its manifest is named with them, while the app calls itself by three. Windows compares the version in the package's folder name; without it, curado would announce the version already installed. That path is tested with names, not yet on a PC.
+The installed Windows package has four figures and its manifest is named with them, while the app calls itself by three. Windows compares the version in the package's folder name; without it, curado would announce the version already installed. Seen on a PC with the installed 0.3.0.9.
 
 This adds rustls 0.23.46 with `ring` and `rustls-native-certs` 0.8.5, the versions the core pins. They use the system's trust roots. Rejected: fetching from the interface, which would open the CSP, and Tauri's updater, which installs.
 

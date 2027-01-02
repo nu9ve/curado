@@ -1,20 +1,20 @@
 # curado status
 
-**2027-01-02 · [0.3.0](https://github.com/nu9ve/curado/releases/tag/v0.3.0) is public for Apple Silicon and installed on the maintainer’s Mac.** Built from `ff4e739`, signed with Developer ID and notarized. Windows stays at 0.2.0.8. Automated tests pass. Nobody has listened to this version on hardware yet: [A1–A3, C1, C2](RELEASE-CANDIDATE.md#hardware-checklist) and the [first listening pass](RELEASE-CANDIDATE.md#first-listening-pass) remain open, so this is not a claim of [production readiness](QUALITY.md#gates).
+**2027-01-02 · [0.3.0](https://github.com/nu9ve/curado/releases/tag/v0.3.0) is public for Apple Silicon and installed on the maintainer’s Mac.** Built from `ff4e739`, signed with Developer ID and notarized. **[0.3.0.9](https://github.com/nu9ve/curado/releases/tag/v0.3.0.9) is the same app for Windows,** public and installed on the maintainer’s PC, with a self-signed certificate. Automated tests pass on both. Nobody has listened to this version on hardware yet: [A1–A3, C1, C2](RELEASE-CANDIDATE.md#hardware-checklist) and the [first listening pass](RELEASE-CANDIDATE.md#first-listening-pass) remain open, so this is not a claim of [production readiness](QUALITY.md#gates).
 
 ## Where to resume
 
 1. **Audio.** Start [A1–A3](RELEASE-CANDIDATE.md#p0--audio-and-installation) on the Komplete. Test physical loss at a queue transition, sleep, master and cue isolation, latency and two real hours with imports and visuals. Repeat the silent 128 and 256 tests with audible playback and on-screen layout changes. Listen for phasing during the extra 128 frames of dry playback when changing tempo from 1×. Use the automatic buffer as a baseline.
-2. **Distribution.** Publish the Windows 0.3.0 from the same tree after the [native MSVC checks](WINDOWS.md#3-install-dependencies-and-run-the-checks). Confirm there that the installed package compares its four figures, or it would announce itself ([ADR-079](DECISIONS.md)). On Mac, run the [installer plan](SESSIONS.md#installer-validation) on a clean account.
+2. **Distribution.** Try the Windows download on a second PC ([W1](RELEASE-CANDIDATE.md#hardware-checklist)). On Mac, run the [installer plan](SESSIONS.md#installer-validation) on a clean account.
 3. **Installed workflows.** Follow the [remaining hardware checklist](RELEASE-CANDIDATE.md#hardware-checklist) for restart, media keys, DDJ-SB and Launchpad, independent beat marks, nüün, Windows controller ownership, stems and a populated rekordbox device.
 
 ## What people can download
 
-| Platform                 | Public release                                                                                                                                                     | Development work still to verify                                                                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Apple Silicon, macOS 12+ | [0.3.0](https://github.com/nu9ve/curado/releases/tag/v0.3.0), signed and notarized. Double-click curado in the disk image and the bilingual turntable installs it. | Listening, hardware and two real hours (A1–A3, C1, C2). The installer on a clean account and with VoiceOver. The notice of a newer version, once one exists.                      |
-| Windows 11 x64           | [0.2.0.8](https://github.com/nu9ve/curado/releases/tag/v0.2.0.8), MSIX inside a Spanish setup with a self-signed certificate. The maintainer installed 0.2.0.7.    | Bilingual setup and pixel exit are in source. Check another PC, upgrade, cancellation, removal and accessibility. Verify the packaged player with audio, a controller and Demucs. |
-| Linux                    | Source only.                                                                                                                                                       | Build and test on the target system, including exit without a working tray.                                                                                                       |
+| Platform                 | Public release                                                                                                                                                     | Development work still to verify                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apple Silicon, macOS 12+ | [0.3.0](https://github.com/nu9ve/curado/releases/tag/v0.3.0), signed and notarized. Double-click curado in the disk image and the bilingual turntable installs it. | Listening, hardware and two real hours (A1–A3, C1, C2). The installer on a clean account and with VoiceOver. The notice of a newer version, once one exists.                                                                            |
+| Windows 11 x64           | [0.3.0.9](https://github.com/nu9ve/curado/releases/tag/v0.3.0.9), MSIX inside a bilingual setup with a self-signed certificate. Installed on the maintainer’s PC.  | Check another PC, an upgrade with curado open, cancellation, removal and accessibility. See the setup’s window, its two languages and its pixel exit in a real install. Verify the packaged player with audio, a controller and Demucs. |
+| Linux                    | Source only.                                                                                                                                                       | Build and test on the target system, including exit without a working tray.                                                                                                                                                             |
 
 ## What works and what remains
 
@@ -38,6 +38,16 @@ Apple Silicon, macOS 26.5, 2027-01-02. Commit `ff4e739`, clean tree. No CI.
 - **Download.** Fetched without a session, `curado-0.3.0.dmg` (19,862,240 bytes) matched its checksum, its manifest and the built file: `b6b81f18dcfaf5873d6e71f2f7a7f50c60ffb3dc40b4e5b776cd31a64257b7b2`. Gatekeeper accepted the disk and the app, and the ticket is stapled.
 - **Installed.** That download replaced RC3 in `~/Applications`. Opened once from identical bytes, 0.3.0 showed its window, wrote its daily copy, asked GitHub once and quit cleanly. All rows of the library stayed identical. Nothing was played.
 - **Newer versions.** `nu9ve-updates` reads 0.3.0 for Mac and 0.2.0.8 for Windows from the public releases. The notice, its menu item and its Settings have not been seen in the app.
+
+## 0.3.0.9 for Windows
+
+Windows 11 x64 (22000), 2027-01-02. Commit `73a4c07`, clean tree. No CI.
+
+- **Repository.** `bun run check` (249 tests), `core:check`, `installer:check`, formatting, Clippy with warnings denied and the locked workspace tests (389 passed, 11 ignored) all passed with MSVC and Rust 1.99.1.
+- **Download.** Fetched without a session, `CuradoSetup-0.3.0.9-windows-x64.exe` (243,720,736 bytes) matched its checksum, its manifest and the built file: `518905ed02bbac4c7c9c6dd47cb5d9dc1fef60959236eb005a5cc62ce92c3d99`. It is not a public signature: SmartScreen warns.
+- **Installed.** The built setup went over 0.2.0.7, silently and with curado closed. The library kept its 11 tracks and 38 settings row by row. Opened once, it showed its window and wrote its daily copy. Nothing was played.
+- **Newer versions.** Settings says «You have 0.3.0.9», with the package’s four figures, so it does not announce itself. Asked by hand, it answered that it is the latest. The notice has not been seen: there is no later version yet.
+- **Not done.** Sound, separate master and headphones, controllers, stems, the setup’s window in a real install, and the packaged suite (W2).
 
 ## Checks of the candidates
 

@@ -1,5 +1,9 @@
 # Change history
 
+## 0.3.0.9 · 2027-01-02 · Windows
+
+[Published for Windows 11 x64](https://github.com/nu9ve/curado/releases/tag/v0.3.0.9) from `73a4c07`, with a self-signed certificate. It is 0.3.0 with what Windows needed to build: the notice of newer versions looks for its bundle there too, and the library tests close what they delete. [What was checked and what was not](STATUS.md#0309-for-windows).
+
 ## 0.3.0 · 2027-01-02 · Mac
 
 [Published for Apple Silicon](https://github.com/nu9ve/curado/releases/tag/v0.3.0), signed and notarized, from `ff4e739`. It gathers everything below down to 0.2.0 that is not for Windows. [What was checked and what was not](STATUS.md#030-for-mac).

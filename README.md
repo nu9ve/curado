@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">curado</h1>
 <p align="center">Your music. Two decks. Room to play.<br>A desktop music player and mixer, made for your keyboard.</p>
-<p align="center"><a href="README.es.md">Español</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.3.0">Download for Mac</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.2.0.8">for Windows</a> · <a href="docs/SETUP.md">Install with your agent</a> · <a href="docs/README.md">Documentation</a> · Made by <a href="https://nu9ve.xyz">nu9ve</a></p>
+<p align="center"><a href="README.es.md">Español</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.3.0">Download for Mac</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.3.0.9">for Windows</a> · <a href="docs/SETUP.md">Install with your agent</a> · <a href="docs/README.md">Documentation</a> · Made by <a href="https://nu9ve.xyz">nu9ve</a></p>
 
 Listen to your local collection, try a transition, or play a whole set from your keyboard. **curado** is a music library and a two-deck console laid out like an all-in-one DJ system, with its own audio engine. Your music stays where it is; curado never moves or edits your files.
 
@@ -58,13 +58,13 @@ Local listening and mixing work offline. Web services need internet. There is no
 
 The interface starts in Spanish; English is in Settings and still has some native messages in Spanish. BPM, key and grid are estimates you can correct.
 
-> **Early development.** The public downloads are Mac 0.3.0 and Windows 0.2.0.8. Playback has been tested on Apple Silicon and Windows 11 x64. Mac 0.3.0 passes its automated tests, and its [hardware and listening checks](docs/RELEASE-CANDIDATE.md#hardware-checklist) are still to do. So are those of the latest Windows package, and Linux awaits validation. See [current status](docs/STATUS.md) and [what to know first](#before-you-start).
+> **Early development.** The public downloads are Mac 0.3.0 and Windows 0.3.0.9, the same app. Playback has been tested on Apple Silicon and Windows 11 x64. Both pass their automated tests. Their [hardware and listening checks](docs/RELEASE-CANDIDATE.md#hardware-checklist) are still to do, and Linux awaits validation. See [current status](docs/STATUS.md) and [what to know first](#before-you-start).
 
 ## Download
 
 [Download the latest curado](https://github.com/nu9ve/curado/releases/tag/v0.3.0) for Macs with Apple Silicon and macOS 12 or later, signed and notarized by Apple. Open the `.dmg` and double-click curado: a turntable installs it. Once a day at most, curado checks whether there is a newer version and tells you; it never installs one by itself.
 
-[Download curado for Windows](https://github.com/nu9ve/curado/releases/tag/v0.2.0.8), for Windows 11 x64. It has no public signature yet: Windows warns (**More info → Run anyway**), and the first time the installer, in Spanish, asks you to trust nu9ve's certificate, which needs an administrator. The release explains each step and how to tell us what happened.
+[Download curado for Windows](https://github.com/nu9ve/curado/releases/tag/v0.3.0.9), for Windows 11 x64. It has no public signature yet: Windows warns (**More info → Run anyway**), and the first time the installer asks you to trust nu9ve's certificate, which needs an administrator. The release explains each step and how to tell us what happened.
 
 There is no Intel Mac or Linux download yet: there, build it from source.
 
