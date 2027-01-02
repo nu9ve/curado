@@ -41,6 +41,11 @@ contracts/nu9ve-profile-v1.md
 rust/nu9ve-engine
 contracts/nu9ve-engine-v1.md
 contracts/nu9ve-registry-v1.md
+# Newer versions of curado from the releases of its repo on GitHub (src-tauri/src/updates.rs). It uses nu9ve-fs,
+# nu9ve-json and the HTTPS client of nu9ve-models.
+contracts/nu9ve-updates-v1.md
+data/updates-examples-v1.json
+rust/nu9ve-updates
 # The suite agent (nu9ve-agent-v1 §3.2): curado.app carries the `nu9ve` binary, built from this copy with
 # agent/Cargo.lock (scripts/build-agent.ts). These are nu9ve-mcp, the crates it uses and the MIDI profiles it reads
 # while compiling. The Swift file is only its shared words, checked against src/lib/agent-offer.ts.
