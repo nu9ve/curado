@@ -92,8 +92,8 @@ styles is a separate decision: the era option and its `tinted` default only appl
 to those skins. The local pixel style is distinct from the common `classicMac` skin.
 
 Keep the current integrated macOS header and native window controls. The frontend
-already applies the resolved appearance to Tauri's window and passes the accent
-to the Metal helper. Verify the theme boundary there and on Windows while the
+applies the resolved appearance to the Tauri window. The visual worker supplies
+the base color and style to Metal. Viewer palettes preserve the saved theme. Verify the theme boundary there and on Windows while the
 same palette supplies the WebView. Preserve the existing coral default, saved
 colors and Theme v2 settings through any migration to the common preference
 format. Choose a contrast skin with the maintainer before adding one.

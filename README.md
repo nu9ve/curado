@@ -35,7 +35,7 @@ _These show the real interface in a browser with invented tracks and a stand-in 
 
 ![curado Metal soundscape](docs/assets/visual-metal.jpg)
 
-_A separate window on macOS with seven scenes, including a spectral city and a circular oscilloscope. This picture shows an earlier terrain scene._
+_This earlier picture shows the terrain prototype. The development build embeds the scene in the player._
 
 </details>
 
@@ -46,19 +46,19 @@ _A separate window on macOS with seven scenes, including a spectral city and a c
 - **Collect:** tracks, loops and stems in one library, with tags, saved searches and a quick select for the pads, with banks. Save a loop without copying audio, mark anything as a sample, and separate tracks into stems with Demucs, optionally, under a space limit you set.
 - **Never lose track:** files are recognized when moved or when a drive comes back, and the same content is not listed twice.
 - **Match keys at a glance:** each deck's key in color on the screen, with the semitones to the other deck, one press away.
-- **Prepare:** BPM, grid, bars and key estimated over the whole track, in letter notation and Camelot. Correct any of them by hand. Key lock and ±12-semitone transposition. Tracks whose tempo moves can follow their own beats.
+- **Prepare:** BPM, grid, bars and key estimated over the whole track, in letter notation and Camelot. New estimates include a [4/4 refinement](docs/QUALITY.md#dj-grid-comparison). Current grids stay in place. Reanalyzing a track replaces its grid, including manual corrections. You can edit the result by hand. Key lock and ±12-semitone transposition. Tracks whose tempo moves can follow their own beats.
 - **Headphones:** with an output of four or more channels, 3 and 4 become a cue bus with mix and level, plus Touch Preview for the selected track.
 - **Extra surfaces:** two XY pads with eight modes, by finger, pointer or, if you want, by camera, which is off until you ask and stays on your Mac. Each hand drives its side, nearness is a third axis, and hands and face together run three effects.
 - **Bring your drive:** connected drives appear in the sidebar. A rekordbox USB shows its playlists; any other drive can be browsed for audio.
 - **Make it yours:** five styles, your own color, light/dark/system themes and waveform options.
-- **Visualize:** a reactive visual in the player and, on macOS, a Metal window with seven scenes. Adjust glow, reactivity, speed and color, drag the camera, H hides controls and F is fullscreen.
+- **Visualize** the master in Player, Mini and Mix. Double-click the scene or press `Ctrl + Shift + V` to fill the content area and return. Use `Ctrl + Shift + ← / →` for scenes and `Ctrl + Shift + C` for color. In development, macOS uses Metal for ten scenes, including two reactive 3D sculptures and an aurora. Other platforms use simpler Canvas versions. [Viewer controls](docs/CONTROLS.md#integrated-viewer).
 - **Explore:** fractos radio and SoundCloud inside the app. Their web audio is separate from the native mixer.
 
 Local listening and mixing work offline. Web services need internet. There is no WebAudio replacement for the native engine.
 
 The interface starts in Spanish; English is in Settings and still has some native messages in Spanish. BPM, key and grid are estimates you can correct.
 
-> **Early development · 0.2.0.** Built and tested automatically on Apple Silicon, and on Windows 11 x64 with [its own installer](docs/INSTALLER.md) built. Listening and hardware on Windows, Linux hardware validation and signing for Windows are still pending. See [current status](docs/STATUS.md) and [what to know first](#before-you-start).
+> **Early development.** [0.3.0-rc.3](docs/RELEASE-CANDIDATE.md) is a local Apple Silicon test build. The public downloads remain Mac 0.2.0 and Windows 0.2.0.8. Playback has been tested on Apple Silicon and Windows 11 x64. The latest Windows package still needs hardware checks, and Linux awaits validation. See [current status](docs/STATUS.md) and [what to know first](#before-you-start).
 
 ## Download
 
@@ -143,16 +143,29 @@ Each hand plays its own deck, with the same finger for the same job:
 - BPM, grid and key estimates are measured against rekordbox's and can be wrong: check them before mixing. Tempo-following is opt-in per track because it fires on some steady ones. On a transposed track, very low notes can sit slightly sharp.
 - Web playback and login inside the app still need real validation. Web audio bypasses the local master, effects, sync and panic.
 
-These are active priorities, not hidden switches. See [Roadmap](docs/ROADMAP.md) for what comes next.
+## What comes next
+
+We’re testing installation and updates on Mac and Windows. In the development build, a failed output change keeps your queue intact. After a disconnect, choose an available device in Settings → Audio, apply it and press Play to resume. After a restart, both decks return paused with their positions and regular loops. Player remembers your queue and repeat setting. [Edit the queue](docs/CONTROLS.md#resume-and-edit-the-queue) to move, remove or shuffle upcoming tracks without changing the playlist.
+
+You can also [reorder a saved playlist](docs/CONTROLS.md#playlist-order) or save a column sort. The current queue keeps its own order. On macOS, start playback in Player to use media keys and Now Playing. Switching to Mix releases those controls. Physical key routing still needs checking.
+
+In the development build, the [default pad keys](docs/CONTROLS.md#default-keyboard) follow each deck’s visible mode in Mix. Mapped MIDI actions light matching controls. Disconnecting a controller releases held rolls, jogs and momentary effects. Testing with physical controllers and separate headphone monitoring remains open.
+
+In the development build, open **Player → Library → nüün**, choose a project and a track, then select **Add or relink**. curado verifies the file and remembers its location. Keep the original available. You can still import music without nüün.
+
+In **Mix**, separate a track into four parts and choose **Stems → A** or **Stems → B**. Switch each part on or off as you play. **Original** restores the source recording. See [live stems](docs/CONTROLS.md#live-stems).
+
+**From rekordbox** reads a local XML file and matches tracks already in your library. It can add cues, loops, simple grids and playlists. [Review the limits](docs/CONTROLS.md#importing-from-rekordbox) and back up before exchanging data. Testing with rekordbox and a physical player remains on the [roadmap](docs/ROADMAP.md).
 
 ## Build with us
 
-The sound runs in a Rust engine (CPAL + Symphonia); Tauri and React handle the desktop interface. Decoding and analysis stay outside the audio callback, and everything inside it is preallocated. The engine owns transport and position; the UI displays snapshots. Separate native helpers hold the Metal window and the camera, so neither can reach the audio.
+The sound runs in a Rust engine (CPAL + Symphonia); Tauri and React handle the desktop interface. Decoding and analysis stay outside the audio callback, and everything inside it is preallocated. The engine owns transport and position; the UI displays snapshots. The viewer reads master telemetry from a worker. The camera stays in its own native helper.
 
 Start with [AGENTS.md](AGENTS.md), then [Setup](docs/SETUP.md) and the [documentation map](docs/README.md). Record evidence and limits with every change. Passing a build is not a listening test.
 
 ```sh
 bun run check
+bun run core:check
 bun run build
 bun run format:check
 cargo test --workspace --locked

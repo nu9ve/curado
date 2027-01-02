@@ -52,8 +52,8 @@ and the [physical playback checklist](MIDI.md#ddj-sb-layout-and-playback-check).
 
 ## Current foundation
 
-All Mix views use validated actions and existing snapshots. Keyboard and
-MIDI retain their own bindings. Position comes from the engine, with 20 Hz
+All Mix views use validated actions and existing snapshots. The [default pad rows](CONTROLS.md#default-keyboard) follow the visible deck mode.
+MIDI and custom shortcuts retain their bindings. Position comes from the engine, with 20 Hz
 state snapshots and a 60 Hz position stream. Decks share eight persistent hot
 cues per track and eight global one-shot sample slots. The UI exposes sync,
 quantize, looping, scratch and bend, beat FX, Color FX, and independent cue
@@ -70,7 +70,7 @@ Working controls use the existing actions and snapshots. Each deck independently
 
 Layout, visual style and capability are separate: selecting a console changes presentation, the engine determines what works, and the existing keyboard/MIDI policy remains in force. Unsupported reference controls must stay visibly and accessibly unavailable until their function exists. Sample slots remain global one-shots even when controlled from a deck's pads.
 
-Explore a perspective or true 3D version later only after testing whether it adds useful interaction. The existing Metal window is a separate audio-reactive visualization, not a mixer renderer. A 3D interface must retain accessible semantic controls, input and focus handling, be responsive, and remain independent of the callback and transport clock. No renderer, asset format or dependency is selected here.
+Explore a perspective or true 3D version later only after testing whether it adds useful interaction. Metal renders the integrated master visualization. The mixer controls remain in React. A 3D interface must retain accessible semantic controls, input and focus handling, be responsive, and remain independent of the callback and transport clock. No renderer, asset format or dependency is selected here.
 
 ## Reference and gap matrix
 

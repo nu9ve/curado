@@ -82,6 +82,12 @@ A **gesture** is everything the controller sent while a control was moved. It en
 
 The MIDI input callback copies three bytes into a lock-free queue of 256 and returns. A worker reads at most 64 messages every 2 ms, which is where all of the above happens. A remembered port is looked for every 2 s.
 
+## Held controls and feedback
+
+A roll, jog touch, Build Up, Ducking or touch effect has a matching end. Native MIDI remembers the end only after submitting the press. The latest roll wins within a controller and touch effects end by kind. Starting a scratch resets any active rim bend. Losing the chosen input, changing mappings or starting learn/noise measurement releases held controls. A Launchpad page change, disable, ownership change or lost port releases its pads. On input overflow curado discards queued presses and releases the holds. Press again once the input is stable.
+
+The HUD gets a bounded batch of mapped engine actions. A flash confirms submission, not the audible result. This is separate from sending LED messages to hardware. The current DDJ-SB preset is input-only. The grid keeps its own lights.
+
 ## Controllers without a preset
 
 A controller curado has no preset for is mapped by its **class** (`nu9ve-controller-map-v1` §7, [ADR-054](DECISIONS.md)). The class comes from its profile (`grid`, `dj`, `keys`, `mixer`), or `generic` for a device no profile names. Three layers, the first that maps a control wins:
@@ -98,7 +104,7 @@ A controller curado has no preset for is mapped by its **class** (`nu9ve-control
 | `grid`    | Faders 1–4: volume and EQ high/mid/low of A; 5–8 of B; 9: crossfader. Pads: by default, from the first. The Launchpad Pro keeps its own pages: its free controls are kept from the class.                                                                                                 |
 | `generic` | By default only, as the controls are first touched.                                                                                                                                                                                                                                       |
 
-**Who reads it.** On macOS with the nu9ve agent serving curado, the agent: `curado.json` carries the class entries, the agent opens the device (a device no profile names too, from agent 0.7.1) and routes values, steps and presses to curado, which reads them as its own controls. On the port chosen in Settings → MIDI, the controls the person learned are kept from the agent, so nothing is driven twice. Without the agent (none installed, the grid turned off, or Windows), curado resolves the chosen port itself with the same `resolve` and keeps the result under the person's bindings, never saved; a port no profile names is learned as it is touched (`Discovery`). Settings → MIDI then says the class and how many controls it drives. The agent reads 7-bit values; curado's own MIDI pairs 14-bit halves when a profile names them.
+**Who reads it.** With the nu9ve agent serving curado on macOS or Windows (pending Windows verification), `curado.json` carries the class entries, the agent opens the device (a device no profile names too, from agent 0.7.1) and routes values, steps and presses to curado, which reads them as its own controls. On the port chosen in Settings → MIDI, the controls the person learned are kept from the agent, so nothing is driven twice. Without the agent (none installed or the grid turned off), curado resolves the chosen port itself with the same `resolve` and keeps the result under the person's bindings, never saved; a port no profile names is learned as it is touched (`Discovery`). Settings → MIDI then says the class and how many controls it drives. The agent reads 7-bit values; curado's own MIDI pairs 14-bit halves when a profile names them.
 
 ## Known controllers
 
@@ -183,11 +189,22 @@ routing and controller exchange require the corresponding hardware. The
 automated suite covers layout selection/storage contracts, MIDI capture
 replay and dispatch, tempo pickup and loop behavior.
 
+## Measure a DDJ-SB jog
+
+Mark a starting point. Record one slow full turn in one direction on one surface of one deck. Keep still during the first three seconds and stop precisely at the mark. Use a fresh filename each time.
+
+```sh
+bun run midi:probe DDJ-SB --seconds 20 --log turn-a-top.log
+bun run midi:probe --replay turn-a-top.log --ddj-turn
+```
+
+Repeat clockwise and counterclockwise on each top and rim. The probe sums signed encoder steps using the pinned profile. For a complete turn it reports `1.8 / abs(steps)` seconds per step at 33⅓ rpm. It refuses mixed surfaces, direction changes and empty turns. It cannot tell a partial turn from a full one. Compare several takes before changing the preset. The existing 720-step estimate is unchanged. The bundled capture mixes gestures and cannot establish a scale.
+
 ## macOS hardware check
 
 1. Connect the DDJ-SB and LPLBZ. In **Settings → MIDI**, choose **PIONEER DDJ-SB** and confirm the recognised preset and activity. Use the current mappings if already set. Measure noise with both tempo faders untouched, then leave the controls idle for at least a minute while the decks are playing to check for pitch drift.
 2. In **Settings → Audio**, select **PIONEER DDJ-SB** and apply with the automatic buffer before loading decks. The stream opens in CoreAudio with four channels at 44.1 kHz on the tested Mac. curado routes master to 1–2 and cue to 3–4. Verify speakers and headphones separately with the hardware levels down first. Turn on channel CUE, close that channel's fader and check that it stays present in headphones only. Try headphone mixing, master cue and Touch Preview. The mixer and headphones must use the same four-channel output for this check.
-3. Open **Mix** and start with the generated demo. Test both PLAY/PAUSE and CUE buttons, sync and key lock, faders/EQ/filter/crossfader, and tempo direction and centre detents. Verify SHIFT + KEY LOCK on both decks and move each fader at ±10%, ±16% and ±50%. On each jog compare side bend with touched scratch, then measure one full marked turn per jog at slow speed with the probe. Exercise each pad mode and SHIFT, checking that held rolls and release FX stop on release. Press the same AUTO LOOP pad twice and then a different length while playing.
+3. Open **Mix** and start with the generated demo. Test both PLAY/PAUSE and CUE buttons, sync and key lock, faders/EQ/filter/crossfader, and tempo direction and centre detents. Verify SHIFT + KEY LOCK on both decks and move each fader at ±10%, ±16% and ±50%. On each jog compare side bend with touched scratch, then [measure each jog](#measure-a-ddj-sb-jog). Exercise each pad mode and SHIFT, checking that held rolls and release FX stop on release. Press the same AUTO LOOP pad twice and then a different length while playing.
 4. In the library or Mix list, turn Browse both ways and press each LOAD. On LPLBZ, pick a known playlist and load two tracks with known grid or cues. Compare their metadata and listen after loading. Keep XML import into rekordbox as its own check with a backed-up rekordbox library.
 5. Pause both decks and unplug/replug only the controller. Verify that MIDI returns with the same mappings. Then explicitly verify audio recovery or reapply the output if required. Relaunch to check the remembered MIDI port. Repeat MIDI learn with the Komplete's MIDI input if an external controller is attached.
 
@@ -195,8 +212,7 @@ The last Mac capture saw the right PLAY/PAUSE and Browse press. The left
 PLAY/PAUSE note and right LOAD were absent from that capture. If a control
 seems unresponsive in curado, isolate it on the command line with
 `bun run midi:probe DDJ-SB --seconds 30`. The 2026-11-22 measurements cover
-terminal capture and silent stream acknowledgement. Playback, headphones
-and reconnect in the installed app are still open.
+terminal capture and silent stream acknowledgement. The maintainer has used the DDJ-SB on Mac. Recheck saved mappings after migration, independent headphone routing and reconnect on the current build.
 
 curado remembers the MIDI input. Audio starts on the system default at
 launch, so choose the Pioneer again if another device is the default.
@@ -256,7 +272,7 @@ On Mezcla and EQ, Shift on a column pad moves the control 1/32 of its travel tow
 - **What curado keeps.** The agent sends the action with its `control`; curado reads that control in its own grid file with the modifiers held, so the layers, positions, steps, toggles with the centre and the empty hot cue that saves stay curado's. The lights stay computed from the engine snapshot 25 times a second; curado sends them as the state of each action and argument with its own light (color, dim), and the agent sends only changes to the device.
 - **Agent version.** Object arguments need the agent 0.6.1 (`features: ["object_arguments"]`). With an older agent the pads do not route and stay dark; the grid settings say so.
 
-**The person's grid, per profile.** curado reads `controllers/<profile>/curado.grid.json` next to the agent's maps (`~/Library/Application Support/nu9ve/controllers`, or `NU9VE_CONTROLLERS_DIR`) when it exists, in the format below, and falls back to its own when it does not or does not read (the settings show why). **Settings → MIDI → Grid → Make my own grid** writes curado's grid there, never over an existing one. curado checks the file every 2 s and takes changes without a restart, in direct mode and through the agent alike: one file, one truth. Its name is not an app's, so the agent and nüün skip it. curado does not run with a profile of the person yet, so the folder is `_`; when it adopts `nu9ve-profile-v1`, the same code takes the profile's folder. Editing through the agent's MCP needs tools the core does not have yet (below).
+**The person's grid, per profile.** curado reads `controllers/<profile>/curado.grid.json` next to the agent's maps (`~/Library/Application Support/nu9ve/controllers`, `%LOCALAPPDATA%/nu9ve/controllers` on Windows, or `NU9VE_CONTROLLERS_DIR`) when it exists, in the format below, and falls back to its own when it does not or does not read (the settings show why). **Settings → MIDI → Grid → Make my own grid** writes curado's grid there, never over an existing one. curado checks the file every 2 s and takes changes without a restart, in direct mode and through the agent alike: one file, one truth. Its name is not an app's, so the agent and nüün skip it. curado does not run with a profile of the person yet, so the folder is `_`; when it adopts `nu9ve-profile-v1`, the same code takes the profile's folder. Editing through the agent's MCP needs tools the core does not have yet (below).
 
 **What the suite's map cannot say yet.** These are asks for the core, recorded in ADR-051; curado does not work around them with fake actions or arguments:
 
@@ -321,7 +337,7 @@ Actions and arguments are the catalog's, read like a preset's. `color` is one of
 
 ## What is missing
 
-- **The grid through the agent, on the device.** The client is in place (ADR-051) but not yet tried with the agent 0.6.1 and the Launchpad; the agent installed here is 0.6.0. The screen's pad mode following the grid's page, and the core asks above.
+- **The grid through the agent, on the device.** The client is in place (ADR-051). Verify the Launchpad with the current agent and again in direct mode. The screen's pad mode following the grid's page, and the core asks above.
 - **LEDs on the DDJ-SB.** The grid has lights; the DDJ-SB still needs per-preset feedback: it lights a button when its own note is sent with 0x7F.
 - **Jog calibration.** The 720 steps a turn is assumed. Record one full turn of each jog with the probe and set `scale`.
 - **Soft takeover for more parameters.** Native pickup now covers absolute MIDI tempo. Other absolute mappings still apply immediately.

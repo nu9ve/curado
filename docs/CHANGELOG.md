@@ -1,5 +1,97 @@
 # Change history
 
+## 2027-01-02 · 0.3.0-rc.3 on Apple Silicon
+
+- Package the integrated viewer and staged key-lock handoff for [local listening and hardware tests](RELEASE-CANDIDATE.md). Verify the local disk, installation and Apple Development signature. Keep the previous candidates and public downloads unchanged.
+
+## 2027-01-02 · Physical audio and viewer QA
+
+- Feed the live analyzer output to the offscreen Metal workload and record host-time discontinuities separately from elapsed render deadlines.
+- Add an opt-in [Komplete test](QUALITY.md#physical-komplete-periods) with identity, period and restoration checks, a viewer control and up to two background mixes. Keep app settings and the shipping audio callback unchanged.
+
+## 2027-01-02 · Key lock at 128 frames (development after RC2)
+
+- Divide pre-roll on eligible tempo changes from 1×. Keep both deck clocks moving and preserve the full spectral window. Include same-rate dry audio in the stem sum before resampling.
+- Test rejoining the full pitch signal, interruptions and immediate starts. Include both stages in offline start peaks and allow synthetic source and stem rates in silent CoreAudio runs.
+- Record [128-frame results with concurrent Metal](AUDIO-TIMING.md#key-lock-at-128-frames) separately from physical driver periods.
+
+## 2027-01-01 · Viewer transitions and audio load (development after RC2)
+
+- Animate destinations on the Mac display clock. Start interrupted transitions from the current rectangle, follow clipping and honor reduced motion. Hold backing dimensions steady during movement on Metal and Canvas.
+- Limit Metal submissions, lower rendering cost under audio or GPU pressure and suspend analysis when drawing stops. Spread capture writes over the incoming audio and read compact meters.
+- Exercise [silent CoreAudio with offscreen transitions](AUDIO-TIMING.md#viewer-under-load), including synthetic stems, effects and simultaneous key-lock changes.
+
+## 2027-01-01 · Integrated viewer (development after RC2)
+
+- Embed one Metal surface in the Mac player. Move it between Player, Mini, the Mix header and the expanded content area. Keep the scene alive and fix hook ordering when switching to Mini.
+- Add Anemone, Trefoil and Aurora, bass-weighted pulses, style-aware colors, persistent controls, scene rotation, shortcuts and direct playback. Provide reduced Canvas scenes on other hosts.
+- Test the native pipelines offscreen, geometry and clipping, shortcut conflicts, bounded updates, audio envelopes and native command validation. Keep the RC2 disk available for comparison.
+
+## 2027-01-01 · 0.3.0-rc.2 · Key lock under load (unreleased)
+
+- Use a 19 ms analysis hop and resample selected stems together for pitched playback. Keep simultaneous deck starts, the existing analysis window, pre-roll, bypass and fades.
+- Test start level, pitch and transposition over six tones, kick timing, and fractional stem reads across sample rates. Add [mixed-rate comparisons and silent sub-block timing](AUDIO-TIMING.md#small-buffer-optimization) without changing device settings.
+- Explain how to respond to dropouts in the Audio pane at 128 or 256 frames. Automatic remains the default. Keep RC1 as the comparison build.
+
+## 2027-01-01 · 0.3.0-rc.1 for local Mac testing (unreleased)
+
+- Consolidated the [seven sessions and hardware checks](RELEASE-CANDIDATE.md). Mac 0.2.0 and Windows 0.2.0.8 remain the public downloads.
+- Added a local candidate workflow with a signed app marker, read-only disk comparison, lockfile hashes and SHA-256 checksums. Check all bundle files for local paths and compare the architectures of the player, installer and agent. Include new untracked files in the signing decision.
+- Compare the four buffer sizes from Settings offline with a common start interval. The driver keeps its own settings.
+
+## 2027-01-01 · Prepared live stems and rekordbox XML import (unreleased)
+
+- In Mix, load a completed four-part separation into either deck. Toggle drums, bass, other and vocals independently, or return to the original recording. Preserve source time across seeks and loops. Charge all PCM to the shared budget.
+- Crossfade pitched stem changes at the current position. The [offline mute test](AUDIO-TIMING.md#session-7-prepared-stems) fell from 124.3 ms to 11.4 ms at 48 kHz with key lock active.
+- Import metadata and playlists from a user-selected rekordbox XML for existing tracks. Skip unknown files, preserve edits and roll back on database failure. See [limits and tests](QUALITY.md#stems-and-rekordbox).
+
+## 2027-01-01 · nüün and the Windows controller agent (unreleased)
+
+- Browse supported single audio files from a nüün project in the player library. Add a reference or recover a missing track with a verified match. Keep unavailable files disabled and leave the catalog and originals untouched.
+- Build the pinned controller agent and include its notices in the Windows MSIX pipeline. Publish the installed package, accept hidden activation and use the shared controller client with direct MIDI fallback.
+- Retry failed agent checks in the background and keep a bounded local log of times and reasons. See [session 6 evidence](QUALITY.md#suite-integration) for the remaining Windows and device checks.
+
+## 2027-01-01 · DJ grid analysis (unreleased)
+
+- Improve half-time, double-time and triplet decisions, beat phase and the first beat of a 4/4 bar on new analyses. Keep current grids on ordinary loads. Reject stale analysis writes after a correction or relink.
+- Compare the shared and refined detectors in [one read-only pass](QUALITY.md#dj-grid-comparison). Correct the phase measurement for slower estimates and report losses on the same tracks.
+
+## 2027-01-01 · DJ controls and sound checks (unreleased)
+
+- Default pad keys now follow the [visible Mix panel](CONTROLS.md#default-keyboard). Jog and pad gestures track the initiating pointer. Master effects and sample targets have distinct hints.
+- Added MIDI action feedback and [held control recovery](MIDI.md#held-controls-and-feedback) for port loss, page changes and backpressure. Returning to Player cancels held Build Up and Ducking.
+- Added the [jog measurement tool](MIDI.md#measure-a-ddj-sb-jog) and [session 5 checks](QUALITY.md#controllers-and-sound) for routing, sync, MIDI and analysis. Physical verification is still open.
+
+## 2027-01-01 · Playlist order and Mac media commands (unreleased)
+
+- [Reorder local playlists](CONTROLS.md#playlist-order), undo the last move or save a column sort. Filtered changes keep other tracks in place. Saved order, playback queue and original files remain independent.
+- Added [media key and Now Playing support](CONTROLS.md#mac-media-keys) for Player on macOS, including queue navigation, pause-preserving skips and seeking. A restored pause does not claim the media keys. Mix releases them.
+
+## 2027-01-01 · Paused restart and editable queue (unreleased)
+
+- Save confirmed A/B positions, ordinary loops and Player queue progress in SQLite. Reload registered tracks paused. Keep unavailable bookmarks and report missing files. The [restart rules](ARCHITECTURE.md#paused-restart) are independent of live device replacement.
+- [Edit upcoming tracks](CONTROLS.md#resume-and-edit-the-queue), shuffle, change repeat or clear the active queue. Previous and next in Player and mini follow the queue. Old edits and late prefetch results cannot change a newer order.
+
+## 2027-01-01 · Key lock optimization (unreleased)
+
+- Apple Silicon builds use Signalsmith’s Accelerate FFT backend. Voices run their first transform before streaming. Matching-rate reads share interpolation work across frames. Both decks can still change rate in the same block.
+- Added simultaneous-start and sample-equivalence tests, extended allocator coverage and added repeated and staggered comparisons to `render_probe`. [Recorded timings](AUDIO-TIMING.md) distinguish scheduled CPU time, elapsed time and silent CoreAudio callbacks.
+
+## 2027-01-01 · Output recovery and playback queue (unreleased)
+
+- A rejected device or buffer leaves the working output, queue position, repeat and prefetched track intact. Successful replacement restores acknowledged decks and samples paused, retaining regular loops and mixer state. Use Settings → Audio and press Play when ready.
+- The player detects stalled audio, limits driver waits and keeps failed streams silent. Mac output selection resolves the default device at open. Queue transitions wait for the matching load ticket.
+- Pinned the shared loudness fixtures from core `1b9bc8d` and added stereo adapter coverage. The render probe reports deadline misses and Mac thread CPU time offline. Its optional CoreAudio mode renders six synthetic sources into scratch memory and outputs silence. Hardware validation remains open.
+
+## 2027-01-01 · Installer validation (unreleased)
+
+- Pinned core `1b9bc8d` for Windows setup focus changes during audio. The MSVC library tests now request Tauri's Common Controls resource. Scoped controller and registration code by platform, corrected the Windows path expectation and extended the timeout only for the full contrast matrix. Native Windows verification remains open.
+- Mac packaging remaps local build paths. `bun run installer:mac:check` checks a built or mounted app without launching it. Added the suite's search aliases. The local installer checks again for a running player immediately before replacement and requests indexing of the installed copy.
+
+## 2027-01-01 · Planning and documentation
+
+[Status](STATUS.md) now separates public downloads, local builds and open checks. The [roadmap](ROADMAP.md) orders installer validation, audio recovery, everyday listening, DJ hardware, shared services and advanced mixing. The [2026 verification archive](STATUS-2026.md) keeps the session notes and measurements with a private link removed. This review changes no application behavior, core pin or published package.
+
 ## Unreleased · Windows installer
 
 Switch between Spanish and English during setup. The label stays steady while the engraved text spins with the record. Open curado draws the grooves inward and dissolves the window with the closing sound.
@@ -380,7 +472,7 @@ across output generations and Mix entry, and saved bindings and port selection.
 The MIDI probe replay matches the original capture output. Built, signed and
 installed the macOS bundle locally. Listening, jog calibration, physical
 reconnection and identification of note 0x65 are still pending. See
-[Status](STATUS.md#shared-midi-adoption--2026-11-22) for the verification record.
+[Status](STATUS-2026.md#shared-midi-adoption--2026-11-22) for the verification record.
 
 ## 2026-11-22 · Shared MIDI handoff prepared
 

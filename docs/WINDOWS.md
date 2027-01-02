@@ -2,7 +2,7 @@
 
 Install, build, run and debug curado on Windows 10/11 x64. Start with [Setup](SETUP.md) for the general workflow and [Platforms](PLATFORMS.md) for how each OS differs. This page is the Windows detail: exact prerequisites, commands for PowerShell, which features have a Windows adapter, which are macOS only, and how to debug.
 
-**First verified on 2026-11-06**, Windows 11 Pro 26200, x64, Rust 1.99.1 MSVC, Bun 1.4.4, LLVM 23.1.5, Visual Studio Build Tools 2022 17.14 and WebView2 156. On that machine every automated check passes and `bun tauri build` produces the installer. **Installed, opened and heard on 2026-12-23** on a second PC: Windows 11 Pro 21H2 (22000), AMD FX-6100, 8 GB, Rust 1.99.1, Bun 1.4.5, LLVM 23.1.7 and Visual Studio Community 2026 (MSVC 14.52). See [Status](STATUS.md) for what was tried and [What is still unverified](#what-is-still-unverified).
+**First verified on 2026-11-06**, Windows 11 Pro 26200, x64, Rust 1.99.1 MSVC, Bun 1.4.4, LLVM 23.1.5, Visual Studio Build Tools 2022 17.14 and WebView2 156. Those checks passed on the November revision. For fixes awaiting a Windows run see [the checks](#3-install-dependencies-and-run-the-checks). **Installed, opened and heard on 2026-12-23** on a second PC: Windows 11 Pro 21H2 (22000), AMD FX-6100, 8 GB, Rust 1.99.1, Bun 1.4.5, LLVM 23.1.7 and Visual Studio Community 2026 (MSVC 14.52). See [Status](STATUS.md) for what was tried and [What is still unverified](#what-is-still-unverified).
 
 ## 1. Prerequisites
 
@@ -58,6 +58,7 @@ or, with local changes you want to keep, convert only the tracked text files fro
 ```powershell
 bun install --frozen-lockfile
 bun run check
+bun run core:check
 bun run build
 bun run format:check
 cargo fmt --all -- --check
@@ -67,11 +68,16 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 
 The first Rust build compiles Signalsmith's C++ and takes several minutes; later ones are incremental. Keep `Cargo.lock` and `bun.lock` unchanged.
 
-Expected on Windows (2026-12-23): 141 tests in `curado-audio` and 30 in `curado-midi` pass. **Three things do not pass yet:**
+On 2026-12-23, 141 audio and 30 MIDI tests passed on Windows. The app tests could only start with a sidecar manifest. One path test then failed. Clippy reported 22 unused items and the theme matrix timed out on the slower PC. The following changes need a native rerun.
 
-- `cargo test -p curado` stops with `STATUS_ENTRYPOINT_NOT_FOUND`: the test executable imports `TaskDialogIndirect` and carries no manifest asking for Common Controls 6. With such a manifest beside it (`<test>.exe.manifest`), 145 pass and `only_an_installed_copy_writes_without_an_explicit_folder` fails, because it uses macOS paths.
-- `cargo clippy … -D warnings` reports 22 unused items in `grid.rs`, `suite.rs` and `installed.rs`, used only on macOS.
-- On a slow processor the full theme matrix takes 6 to 8 s and exceeds Bun's 5 s limit; `bun test --timeout 20000` passes.
+| Check                                                      | Expected result on x64 MSVC                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo test -p curado --lib --locked`                      | Run from a fresh target directory without a sidecar. The test executable should load `TaskDialogIndirect` using Common Controls 6. The harness links Tauri's `resource.lib` only under `cfg(test)`. If startup fails, inspect manifest resource 1 with `mt.exe` and check the generated resource name in `OUT_DIR`. |
+| `only_an_installed_copy_writes_without_an_explicit_folder` | A drive-less `/Users/a` cannot supply an absolute Windows home. The shared Applications root still covers direct installs, one subfolder and rejection of deeper paths. Windows publishing stays disabled.                                                                                                          |
+| Workspace Clippy                                           | The Unix controller adapter and Mac registry writer compile only where used. The platform-neutral tests still run.                                                                                                                                                                                                  |
+| `bun run check`                                            | The full contrast matrix alone gets 20 seconds. All other tests retain their usual limits.                                                                                                                                                                                                                          |
+
+On Mac, a temporary copy with the Unix and Mac branches disabled in the three affected modules reproduced all 22 diagnostics and passed after the changes. A minimal x64 PE linked with LLVM carried Tauri's Common Controls 6 manifest. Both checks are diagnostic. The actual Rust harness and Windows loader still need the run above.
 
 Some tests are ignored because they need real data. That is fewer than on macOS on purpose: tests that drive a `#!/bin/sh` stand-in process (stems, camera helper), or use Unix symbolic links (drive browsing, rekordbox XML) only exist on Unix. The callback allocation audit runs here for Rust allocations; only its hook on the C++ system allocator is macOS only.
 
@@ -89,7 +95,7 @@ Starts Vite on `127.0.0.1:1420` and the native app in debug, with a console that
 bun run windows:release
 ```
 
-It generates the icons and the third-party notices, builds `curado.exe`, packs it as an MSIX, signs it with the suite's development certificate and puts the setup around it. It prints the size, the SHA-256 and who signed it. `bun run windows:release --package` repeats only the package and the setup. Do not use `bun run desktop:build` or `bun run desktop:install`: they are macOS only. `bun tauri build` alone makes the [earlier NSIS installer](INSTALLER.md#the-earlier-installer).
+It generates the icons and the third-party notices, builds `curado.exe` and the public agent `nu9ve.exe` with the pinned toolchain for the agent, packs both in an MSIX, signs it with the self-signed `CN=nu9ve.xyz` certificate and puts the setup around it. It prints the size, the SHA-256 and who signed it. `bun run windows:release --package` repeats only the package and the setup. Do not use `bun run desktop:build` or `bun run desktop:install`: they are macOS only. `bun tauri build` alone makes the [earlier NSIS installer](INSTALLER.md#the-earlier-installer).
 
 Besides the [prerequisites](#1-prerequisites) it needs the .NET 10 SDK, a Windows SDK with `makeappx` (10.0.22000 or later) and Python 3 with `py -3 -m pip install Pillow fontTools resvg-py`. If `cargo` says that the `stable` toolchain is missing its manifest, reinstall it, or build with another for that terminal: `$env:RUSTUP_TOOLCHAIN = "1.99.1"`.
 
@@ -104,7 +110,7 @@ Output, under `target\`:
 | `windows\curado-<version>-x64.msix` | The package alone. Its fourth number goes up with each build    |
 | `release\curado.exe`                | The app itself, runnable in place for a quick try               |
 
-[The installers](INSTALLER.md) describes the setup, its switches and what is verified. It installs per user, adds curado to the Start menu and to **Settings → Apps**, and keeps the library. The signature is for development: the first time on a PC the setup offers to trust it, which asks for an administrator, and SmartScreen may warn. A public signature is a release gate in [Quality](QUALITY.md).
+[The installers](INSTALLER.md) describes the setup, its switches and what is verified. It installs per user, adds curado to the Start menu and to **Settings → Apps**, and keeps the library. On first use Windows may warn and the setup may request administrator approval to trust the certificate. An earlier package signed for local development has a different publisher identity. A public signature is a release gate in [Quality](QUALITY.md).
 
 To update, run the new setup. **If curado is open it waits for you to close it; it never closes it**, so a set is not cut. Do not end the process from Task Manager during a set either. If the PC still has the 0.1.0 of the earlier installer, the setup removes it after installing, and says so first.
 
@@ -117,6 +123,15 @@ target\windows\setup\CuradoSetup.exe --demo
 **Install yourself, from Explorer or your own terminal.** Some agent apps on Windows, including the Claude desktop app, are MSIX packages, and Windows redirects what their child processes write under `AppData` into the package's own folder. An agent can build the setup; installing is better done by hand.
 
 **Trying a build without installing.** Run `target\release\curado.exe` in place. From your own terminal or Explorer it uses the real library in `%APPDATA%\studio.curado.player`. Started by an agent app packaged as MSIX, its library, settings and MIDI mappings land in that package's folder instead, so a try from an agent is a clean QA run that never touches your library; close it like any app. To try a MIDI controller this way, close other DJ software first and choose its port in **Configuración → MIDI** ([MIDI](MIDI.md)).
+
+## Suite integration
+
+Run a full `bun run windows:release` first. The `--package` shortcut reuses the previous player, agent, notices and icons. Use the x64 Rust toolchain from `vendor/nu9ve-core/rust/rust-toolchain.toml`. The installed MSIX is required for these checks.
+
+1. Check the payload and notices for both executables. Confirm the manifest has one execution alias, `curado-engine.exe`. Verify the package signature and the real `%LOCALAPPDATA%/nu9ve/installed/curado.json` after opening the installed app. Compare its publisher ID, package path, version and orange color. From outside the package send an `engine_info` request through the alias with `serve`. Expect `curado-engine/1` and no window.
+2. On a clean test account, decline the first-use offer and restart. It must stay dismissed. Activate through Settings → MIDI and check the per-user scheduled task and real agent folder. Verify update, start and failure states. An unpackaged copy must never run an adjacent `nu9ve.exe`.
+3. With a suite page targeting a test playlist, try ordered and shuffled play with curado closed and already open. Check `--background`, no focus theft and a normal open afterward. Repeat with the grid disabled. Verify saved playlist order and repeat-all.
+4. Test the named pipe with the agent present, absent, disconnected during a held pad and restarted. Check direct MIDI fallback, release and LED ownership, reconnection and no doubled actions. Repeat with a class-mapped controller. Confirm normal library import and playback with no nüün installed.
 
 ## Where curado keeps things
 
@@ -144,7 +159,7 @@ Copy the SQLite file only with curado closed. Uninstalling does not remove these
 | Free space for stems     | `GetDiskFreeSpaceExW`, space available to the user.                                                                                                                                             |
 | Stems                    | Demucs on PyTorch through `scripts\setup-separation.ps1`, verified end to end; see [Stems on Windows](#stems-on-windows).                                                                       |
 | Integrated web explorer  | WebView2 child WebView, same isolation and CSP as on macOS.                                                                                                                                     |
-| Metal soundscape         | **macOS only.** The button is absent; the player's reactive visual works.                                                                                                                       |
+| Integrated viewer        | Canvas renders reduced versions of the ten scenes. Verify docking, scaling and keyboard controls on Windows. Metal is macOS-only.                                                               |
 | Camera hands and face    | **macOS only** (Vision). The XY pads work by pointer and finger.                                                                                                                                |
 | Force Touch haptics      | **macOS only.** No haptics; controls work without them.                                                                                                                                         |
 
@@ -188,7 +203,7 @@ How it differs from macOS:
 | Alt opens nothing but a key combination does nothing either                                                    | Report it with the exact keys: Alt combinations reaching WebView2 are not verified yet.                                                                                                                                                                                             |
 | SmartScreen blocks the setup                                                                                   | It has no public signature yet: **More info → Run anyway**.                                                                                                                                                                                                                         |
 | The setup says curado is open                                                                                  | Close curado yourself, from its window or its tray icon, and the setup goes on. It never ends it. A silent run fails with code 1 instead.                                                                                                                                           |
-| Windows does not trust the package                                                                             | The development certificate is not on this PC yet: press **Confiar e instalar** in the setup and accept Windows' question.                                                                                                                                                          |
+| Windows does not trust the package                                                                             | Check the publisher and download source. Trusting the self-signed certificate requires administrator approval.                                                                                                                                                                      |
 | Builds are very slow                                                                                           | Windows Defender scans every object file. Excluding the checkout's `target\` folder from real-time scanning speeds it up markedly; it is your security decision.                                                                                                                    |
 | The library looks empty after reinstalling                                                                     | Check `%APPDATA%\studio.curado.player\curado.sqlite` exists. The identifier is the same on every OS and version, so it is reused.                                                                                                                                                   |
 
@@ -196,7 +211,7 @@ Report a Windows problem with: Windows version (`winver`), `rustc -vV`, `bun --v
 
 ## What is still unverified
 
-Automated checks and packaging pass; the following needs a person at a Windows machine, recorded in [Status](STATUS.md) when done:
+Track the [native test rerun](#3-install-dependencies-and-run-the-checks) separately. Record each manual result with the package version in [Status](STATUS.md).
 
 1. ~~Launch the installed app, run **sesión de prueba**, play both decks and move the crossfader.~~ Done 2026-12-23. Not measured: latency, dropouts over a long session, and a PC without Microsoft's C++ redistributable.
 2. WASAPI with built-in, USB, Bluetooth and a 4-channel interface (cue bus), sample rates other than 48 kHz, unplugging and the default device changing.
@@ -208,4 +223,4 @@ Automated checks and packaging pass; the following needs a person at a Windows m
 8. Display scaling at 125 %, 150 % and 200 %, and the always-on-top mini player.
 9. C++ allocations in the callback on Windows: the audit sees every Rust allocation here and passes, but its hook on the system allocator, which also sees Signalsmith's C++, is macOS only. x86 denormals inside Signalsmith are unreviewed.
 10. Stems from the interface on a real track: time and memory on a CPU, and a CUDA build of torch.
-11. The setup: everything under [What is verified](INSTALLER.md#what-is-verified) marked as not verified, starting with an update over an installed package. Start with `--demo`, which writes nothing.
+11. Start with `--demo`, which writes nothing. Then work through the [remaining Windows installer checks](INSTALLER.md#what-is-verified), starting with the upgrade over an installed package.

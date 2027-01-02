@@ -10,8 +10,42 @@ The current UI labels are Spanish. This guide explains them in English and prese
 4. Select a row and load A/B. Double-click loads A, then press Play. Loading stops/resets only the destination slot.
 5. Create a playlist with sidebar +; double-click its name to rename. Select a track and use “Añadir a playlist.” “Escuchar selección” plays filtered tracks in order from the first, with repeat off/all/one.
 6. Switch to **Mezcla**. In the classic view, select a track and press + on a sample pad. In **cabina**, select **SAMPLER** above either deck's pads and click an empty pad to load the selection; Shift-click a loaded pad to replace it.
-7. Player's **Metal** button (macOS only) opens a native landscape; the eye button pauses the integrated visual.
+7. The [integrated viewer](#integrated-viewer) follows the master. Its eye button switches rendering off and on.
 8. The topbar picture-in-picture button enters the always-on-top **mini view**; expand restores full view and previous size.
+
+## Integrated viewer
+
+In the development build, load a track and press Play below the scene. The viewer follows the native master, including Mix effects. The default is **Anémona**. Drag the scene to adjust its camera. Double-click or use the expand button to fill the content sheet. The expanded controls adjust speed, response and glow, reset the camera and play or pause the loaded deck. Mix has separate A and B buttons. Resizing the viewer sends no transport or queue command.
+
+In Mini, click the animated thumbnail to return to the full window with the viewer expanded. Mini's own restore button returns to the previous layout. In Mix or after scrolling past the scene, click the thumbnail in the header. The viewer yields to dialogs and the isolated web browser.
+
+| Keys                   | Action                                                |
+| ---------------------- | ----------------------------------------------------- |
+| `Ctrl + Shift + V`     | Expand or return                                      |
+| `Ctrl + Shift + ← / →` | Previous or next scene                                |
+| `Ctrl + Shift + C`     | Cycle through the skin color, glacier, amber and iris |
+
+Fields, dialogs and user-assigned deck shortcuts take precedence. `Esc` keeps the emergency mute. Circular arrows rotate scenes every 30 seconds. Scene, palette, rotation and sliders are local preferences. Switching palette leaves the app color intact. Reduced motion skips size interpolation and stops time-driven drift. Turn off the viewer with the eye to stop audio-reactive movement too. Metal can temporarily reduce detail and frame rate during demanding playback. This leaves audio settings and playback speed unchanged.
+
+## Resume and edit the queue
+
+In the development build, quit curado normally and reopen it. Wait for your tracks to load, then press **Play**. A and B return paused with their source positions and ordinary loops. The Player remembers the queue, including repeat and shuffle order. Closing the window can leave curado running in the tray. A full quit is required to exercise restart.
+
+In **Reproductor**, start **Escuchar selección**. Under the transport, open **Editar cola**. Use the arrows to move an upcoming track or the × to remove it from this queue. **Aleatorio** shuffles only the upcoming tracks. The repeat menu applies immediately. **Vaciar cola** lets the current track continue. These edits leave playlists and files untouched. Previous and next in the footer and mini view follow the queue and preserve pause. Only repeat-all wraps. A manual load to A, switching modes or panic ends the queue.
+
+If a drive is missing at startup, check the notice, reconnect it and reopen curado before loading a replacement. Removed library entries drop out of the saved order. Use **Reubicar** for a moved file. A missing file later in the queue can still stop automatic advance.
+
+## Playlist order
+
+In a local playlist, select a track. Use the arrows to move it up, down, to the start or to the end. Each move saves immediately. **Deshacer orden** reverses the last reorder while that playlist view is still open and the order matches. The current playback queue keeps its own copy. Start **Escuchar selección** again to use the new order.
+
+Click a column to preview its order. **Guardar orden** makes that order permanent. **Volver al orden guardado** clears the sort. With a search or filter, only matching tracks exchange places. The other tracks stay put. The table shows 500 playlist tracks per page. Reordering and playback apply to the full set of matches, including later pages. Connected rekordbox playlists remain read-only.
+
+## Mac media keys
+
+Start a local track in **Reproductor**. macOS can then route play, pause, toggle, previous, next and playback position changes to deck A, even with the window hidden. A stop command pauses the track. An active queue follows its order and repeat boundaries. Without a queue, the system buttons step through local tracks by title, wrapping at the ends. A paused skip stays paused.
+
+A paused restart leaves system playback controls alone until playback begins. Switching to **Mezcla**, losing audio output or quitting releases the system session. Returning to Player while A is playing makes it eligible again. These commands do not target deck B, samples or embedded web players. Physical keys, headsets and Control Center still need manual verification.
 
 ## Mixing console
 
@@ -92,6 +126,13 @@ Each hand plays its own deck, with the same finger for the same job. In **cabina
 | Beat FX on/off | `T`          | `Y`           |             |            |
 | Auto loop      | `B`          | `N`           | shorter     | longer     |
 
+In Mix, the two hot cue rows above follow the pad mode visible on each deck. RX3, classic and Compact use eight keys per deck. DDJ-SB uses the four numbers on each side. The other four keys keep their cue bindings. Monitor, dedicated CUE (`D` and `K`), Ctrl-delete, Option-samples and reassigned shortcuts retain their usual actions.
+
+- **Hot Cue and Loop Cue.** In RX3 and DDJ-SB, a plain key saves an empty pad and recalls a saved pad. Keyboard Shift saves again. An active on-screen SHIFT clears a saved cue. Classic and Compact keep the regular cue bindings.
+- **Loop, Jump and pitch.** Read the values in pad order. Keyboard mode transposes and fires cue A. DDJ-SB Shift selects the secondary loop functions.
+- **Roll, Trigger FX and Release FX.** Hold to roll, trigger an effect, build up or duck. Release the key to finish. Shift latches a Trigger FX until pressed again. Other Release FX run once. The latest roll size owns the release.
+- **Sampler.** An empty pad loads the selection. Shift replaces a sample. RX3 shares S1–S8 across decks. On DDJ-SB the numbers reach S1–S4 on A and S5–S8 on B.
+
 - **Space:** stops whatever is playing, or starts both decks. In the player it is the one deck.
 - **↑ ↓:** moves through the list on the panel as shown, with its search and sort, on a drive too; hold it to run. **Shift + ↑ ↓** jumps eight.
 - **Shift + ← →:** loads the selection into deck 1 or 2.
@@ -110,13 +151,13 @@ Each hand plays its own deck, with the same finger for the same job. In **cabina
 
 - Command is left to the system. Keys hit hot cues whatever mode the pads are in. **Settings** reassigns any of these, with Shift, Control or Option.
 
-A **hot cue jumps and plays**, including from pause/EOF; retrigger never toggles pause. It sounds exactly where you saved it, at full level, about 3 ms after the command. All eight start at 0:00 and display their time before saving; keys cover the first three, and pads or MIDI Learn reach the rest. A cue saved as a loop also starts looping, marked ↻; pressing one you never saved starts at the track's first sound, on the nearest beat with Q on. Shift-click saves without playing. Waveform seek preserves pause/play; focused waveform arrows seek 5 s, Option 0.5 s and Shift 20 s. Cue/seek/nudge outside a loop disables it; inside preserves it. With BPM, Loop uses selected beats; without a grid it falls back to up to four seconds. Q aligns boundaries to the nearest beat and prevents partial tail loops. Loop boundaries are faded so they do not click, and the attack at the start of the loop stays intact. Nudge changes position, not jog inertia.
+A **hot cue jumps and plays**, including from pause/EOF; retrigger never toggles pause. It sounds exactly where you saved it, at full level, about 3 ms after the command. The eight positions start empty. A saved cue can sit at the very start of the track. A cue saved as a loop also starts looping, marked ↻; pressing one you never saved starts at the track's first sound, on the nearest beat with Q on. Shift-click saves without playing. Waveform seek preserves pause/play; focused waveform arrows seek 5 s, Option 0.5 s and Shift 20 s. Cue/seek/nudge outside a loop disables it; inside preserves it. With BPM, Loop uses selected beats; without a grid it falls back to up to four seconds. Q aligns boundaries to the nearest beat and prevents partial tail loops. Loop boundaries are faded so they do not click, and the attack at the start of the loop stays intact. Nudge changes position, not jog inertia.
 
 Hotkeys use physical codes while the local window is focused. They work during a drag and right after touching any control, several at a time: with a pointer down, a modifier that means nothing for that key is ignored, so Option held for a fine drag does not swallow `F`. Typing in a field does not trigger them, and pressing anywhere else gives the keyboard back. A control reached with Tab keeps Space, Enter and arrows, while letters still play the mix. List rows never take arrows. **Configuración → Teclado** remaps and detects conflicts. Player disables B/sample hotkeys. After panic, restore master and resume playback yourself. Web content has separate focus and audio.
 
 ## BPM, key and harmonic mixing
 
-Import estimates BPM, beat offset, bars and key over the whole track. Library shows original BPM, standard letter notation (C, C♯, Am…) and Camelot. Tracks analyzed by an older version update when loaded, keeping manual corrections. Open **beatgrid / análisis** to edit BPM (×2/÷2), mark “beat aquí” or “compás aquí,” select key or reanalyze. Reanalysis replaces manual corrections; saving never edits original files. Waveforms mark bar starts with a heavier line. Periodicity shows how clearly the track pulses: below about 20% check the grid, because the tempo is often wrong; it is evidence, not an accuracy percentage. Some music has no useful global BPM/key.
+Import estimates BPM, beat offset, bars and key over the whole track. Library shows original BPM, standard letter notation (C, C♯, Am…) and Camelot. Old automatic estimates before v3 update on load. Current grids, manual edits and imports stay in place. To try the [new 4/4 detector](QUALITY.md#dj-grid-comparison) on an existing v3 estimate, use **reanalyze** on that track. Open **beatgrid / análisis** to edit BPM (×2/÷2), mark “beat aquí” or “compás aquí,” select key or reanalyze. Reanalysis replaces the selected grid, including manual corrections or an imported grid. Saving leaves the original file untouched. Waveforms mark bar starts with a heavier line. Periodicity shows how clearly the track pulses: below about 20% check the grid, because the tempo is often wrong; it is evidence, not an accuracy percentage. Some music has no useful global BPM/key.
 
 - **MASTER** selects reference; **SYNC** on the other deck matches tempo/phase without starting it, taking the shortest way to the master's beat. A paused follower keeps its position and aligns when it starts. Set BPM on master. Manually moving follower speed disables sync. Nudging either deck adjusts the relative phase by ear until a master cue, SYNC or another event realigns it; sync does not correct drift continuously. Rate range is 0.5×–1.5×; absolute tempo accepts 40–300 BPM within that rate range.
 - **Q** starts enabled. Saving a cue, IN, OUT and loops use the nearest beat; sizes run from 1/4 to 32 beats. A cue already saved is never moved by Q. Near EOF, loops move to keep full beats or refuse if none fit. With SYNC+Q, a follower cue waits for the next master beat, shows “en espera” and plays from its nearest beat to keep phase. Panic/linked pause cancel it; silence must not be followed by a deferred restart.
@@ -141,6 +182,14 @@ Everything lives in one library. The chips above the list narrow it to **pistas,
 
 Click a column in any track list to sort by it: once upward, again downward, a third time back to the list's own order. In the player **#** also goes back. **pista** and **artista** sort separately, and key follows the Camelot wheel. The choice applies to every list and stays between launches, and tracks with no value stay last. A playlist's saved order does not change. **Play selection** and the arrow keys go in the order shown.
 
+## Live stems
+
+1. In **Mezcla**, select a local track. Choose **4 stems** or the slower four-part model, then **Separar**. The optional [separation engine](SETUP.md#optional-stems) prepares the parts before performance.
+2. Keep the source selected and the same model chosen. Once all parts are registered, use **Stems → A** or **Stems → B**. Normal deck loads use only the original. An unavailable, damaged or oversized set leaves the previous deck intact.
+3. Toggle **Batería**, **Bajo**, **Otros** and **Voz** above the decks. Active buttons show the parts that play. Switching all off keeps the timeline moving. Existing effects may still ring out. **Original** restores the recording. Cue points, seeks, loops and tempo follow the source.
+
+Each deck has its own selection. A device recovery retains it paused. Returning to Player, loading another track or restarting the app resets it. Six-part separations and separated loops remain available as individual pieces. Test memory and sound before a set.
+
 ## USB drives and rekordbox
 
 Connected drives appear in the sidebar under **dispositivos** within a couple of seconds. curado never writes to them: what you change here stays in curado until you export it.
@@ -150,6 +199,12 @@ Connected drives appear in the sidebar under **dispositivos** within a couple of
 - **Unplugging:** whatever is loaded keeps playing, since it is in memory. A new rekordbox export updates cues and grids, except those you edited in curado.
 
 Loading a track here does not add it to your library. Import it on purpose if you want that.
+
+## Importing from rekordbox
+
+Import your audio into curado first. Select **De rekordbox**, choose a local XML export, check the track and playlist counts and confirm. The result reports matches, marks, grids, new playlists and skipped data. If nothing matches, check that the XML points to the same local files. curado never opens media paths supplied by the XML.
+
+Hot cues A–H, memory cues, loops, labels and RGB colors can fill an empty cue set. Existing cue edits, loaded tracks and manually corrected or imported grids stay protected. Only one 4/4 tempo section is supported. Playlist folders are flattened and new names start with **rekordbox ·**. A playlist with the same name is left as it is. Back up both libraries before exchanging data.
 
 ## Sending cues to rekordbox
 
@@ -168,6 +223,8 @@ The footer stays outside content scroll. Hover or Tab-focus a control to see nam
 Help preserves the previous control while entering the help panel. Exact `data-action` slot/type/value identifies audio actions; generic controls use label/title and fallback text. Tips are maintained in `src/lib/hints.ts`, associated through `data-help`, not automatically generated. Mini view omits the footer.
 
 ## MIDI
+
+The MIDI line in the keyboard display names recent mapped actions. Matching controls flash. The engine snapshot still owns the lasting on/off indications. On disconnect, allow one scan interval (up to about two seconds) for held controls to release. A deliberate toggle stays set. See [held controls](MIDI.md#held-controls-and-feedback).
 
 **Configuración → MIDI**: choose the port. A controller curado knows maps itself (today the Pioneer DDJ-SB) and is remembered: it connects at launch and whenever it is plugged in again. **Volver al preset** puts its preset back; **Borrar los mapeos de este equipo** clears them.
 
@@ -188,9 +245,11 @@ Players control their own web audio, outside local master/crossfader/FX/sync/Esc
 
 ## Audio and background behavior
 
-The **LIM** lamp in the master section lights while the limiter turns the mix down and shows the reduction in dB. A little on the hits is normal; red (6 dB or more) flattens the mix, so lower channels, EQ or master. **Configuración → Audio** shows backend/sample rate/callbacks, limited frames and hard clipping, which should stay at zero. Output/buffer changes unload all six slots. Start with automatic buffer; test 256/512 only with measurements. Bluetooth adds latency the app cannot remove.
+The **LIM** lamp in the master section lights while the limiter turns the mix down and shows the reduction in dB. A little on the hits is normal; red (6 dB or more) flattens the mix, so lower channels, EQ or master. **Configuración → Audio** shows backend/sample rate/callbacks, limited frames and hard clipping, which should stay at zero. Start with the automatic buffer. With both decks playing, try changing tempo and switching stems under load. If you hear interruptions at 128 or 256 frames, try a larger buffer before a set. Applying a change pauses the decks. Bluetooth adds latency the app cannot remove.
 
-Closing main hides it if tray/menu bar exists. Tray can show, play/pause A, silence native audio or quit. Playback does not survive process exit/system suspend; no daemon/service is installed. If disconnect reports an error, choose an available output and apply/recover. Reopening UI does not reconstruct the engine. Moved files currently need reimporting.
+Closing the main window hides it when the tray or menu bar is available. The tray can show the window, play or pause A, silence native audio or quit. Quitting ends the session.
+
+In the development build, after an output failure open **Configuración → Audio**. Reconnect the interface, refresh devices, select the output and choose **Aplicar / recuperar audio**. Check master and cue routing before pressing Play. The decks and samples return paused. Regular loops and the queue carry over. Preview, sync and performance effects reset. A failed change leaves a working output in place. If the system default changes on Mac, reapply the default to use the new device. Relinking a missing file is a separate library operation.
 
 ## Appearance
 

@@ -1,81 +1,53 @@
-# Priorities and dependencies
+# Roadmap
 
-Large work topics have dedicated briefs in [Sessions](SESSIONS.md), S1…S11.
-See [Suite integration](SUITE.md#suggested-delivery-order) for the current
-DDJ-SB/LPLBZ baseline, the shared loudness meter and the theme/locale work.
+The goal is to **listen, prepare and play** from the same library. First make installation and recovery dependable. Then make it easier to organize a set, rehearse it and play it on hardware.
 
-## Agreed delivery sequence · 2026-10-26
+[Status](STATUS.md) records what has been verified. The table orders work as of 2027-01-02. Its numbers refer to this plan. The S1–S11 identifiers in [Sessions](SESSIONS.md) remain stable references to technical topics.
 
-Footer help and A/B transport fixed a concrete problem but did not complete musical synchronization. The subsequent musical session adds the sync/grid/key-lock foundation recorded in STATUS. No delivery replaces QUALITY gates.
+## Current milestone
 
-| Delivery                         | Dependencies                     | Remaining verifiable completion                                                                  |
-| -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 1 · Long tracks and import       | S1                               | Done in RAM with a global limit, import progress and cancellation (ADR-039); corrupt-file corpus |
-| 2 · Smooth transport and session | S2 native clock; session storage | Smooth playhead without drift; action acknowledgement; coherent paused deck/loop restoration     |
-| 3 · Quality and recovery         | S3; device lifecycle             | Aliasing/discontinuity/limiter/RT measurements; hotplug, sleep/wake, deterministic shutdown      |
-| 4 · Everyday player              | Robust library/queue             | Editable queue, shuffle, reorderable playlists, media keys, albums/artwork and moved-file repair |
-| 5 · Advanced mixing              | Clock/DSP; S4/routing            | Editable BPM/grid, beat loops and sync; then validated key lock and hardware headphone cue       |
+[0.3.0-rc.3](RELEASE-CANDIDATE.md) adds the [integrated viewer](CONTROLS.md#integrated-viewer) and [staged handoff](AUDIO-TIMING.md#key-lock-at-128-frames) to RC2 for local Apple Silicon testing. Prioritize output loss during a queue transition, routing, small buffers and a two-hour hardware run. In parallel, verify the packaged Windows build on Windows and the signed distribution path on Mac. Record results against the [hardware checklist](RELEASE-CANDIDATE.md#hardware-checklist) before advancing the public downloads. The table tracks acceptance, including work already implemented.
 
-Executed three-OS CI, codec/error corpus, two-hour stress, accessibility and signed distribution must accompany progress. S1 remains the structural priority; raising the PCM limit is not a replacement for a memory budget.
+Start with the [first listening pass](RELEASE-CANDIDATE.md#first-listening-pass). Follow the [physical comparison](AUDIO-TIMING.md#komplete-and-live-meter-feed) with a sustained audio run using the live Metal panel and compare with rendering off. Verify docking, focus and transitions at different scales, including reduced motion. Check the Canvas fallback on Windows and Linux.
 
-## P0 · Before production stability
+## Delivery order
 
-1. **Long tracks (S1):** resolved in RAM with a global limit, see ADR-019. Import progress and cancellation exist since 2026-11-27 (ADR-039). Remaining: a corrupt-file corpus and decode time limits. Reconsider streaming only for tracks over about 90 minutes or machines without the memory.
-2. **Native session contracts and smooth position clock (S2):** mode/track cues already persist. Finish deck loops/session, transactional transport acknowledgements and paused restoration. Do not persist incoherent snapshot positions.
-3. **Audio quality (S3):** loop/jump crossfades and the true-peak limiter exist, pending listening. Bandlimited resampler, isolator EQ, 24 dB filters and auto gain exist, measured. Remaining: listening and comparison with hardware.
-4. **OS/device resilience:** hotplug/sleep-wake, controlled reconnect without surprise volume; deterministic thread teardown/join; recoverable DB errors. Measure UI/input/DAC/callback under load.
-5. **Distribution/physical testing (S10):** executed three-OS CI, signed in-bundle helper, signing/notarization, dependency/license audit, two-hour stress; explicit Linux exit without usable tray. The project license (MIT or Apache-2.0) is applied; notices are in [Licensing](LICENSING.md).
+| Session                           | Priority    | Outcome                                                                                                     | Acceptance evidence                                                                                                                                                                            |
+| --------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Documentation and coordination | Complete    | One current summary, with the development build distinguished from each download.                           | [Status](STATUS.md), [suite adoption](SUITE.md) and the platform guides agree with the pinned source.                                                                                          |
+| 2. Install and update             | P0 · active | A user can install, update, cancel and reopen without interrupting audio or losing the library.             | [Installer validation](SESSIONS.md#installer-validation) on a Mac and on Windows, including a second PC.                                                                                       |
+| 3. Reliable playback              | P0 · active | A failed output change preserves the active session. Device loss and sleep have a controlled recovery path. | [Output and session recovery](SESSIONS.md#output-and-session-recovery), latency measurements and a two-hour load test.                                                                         |
+| 4. Everyday listening             | P1 · active | Restore paused, edit the queue, order playlists and use Mac media keys.                                     | [Restart and queue](QUALITY.md#paused-restart-and-queue) and [playlist and Mac tests](QUALITY.md#playlist-order-and-mac-media-controls) passed locally. Packaged use and hardware remain open. |
+| 5. DJ hardware and sound          | P1 · active | Master, cue, jogs, pads, effects and sync behave predictably during a set.                                  | [Controller and sound checks](QUALITY.md#controllers-and-sound) cover simulated inputs, routing, sync and silent CoreAudio. Physical controls and listening remain open.                       |
+| 6. Suite integration              | P1 · active | Add verified audio from nüün and use the controller agent on Windows.                                       | [Catalog and simulated controller checks](QUALITY.md#suite-integration) passed on Mac. Validate the installed MSIX, named pipe, background activation and direct MIDI on Windows.              |
+| 7. Stems and rekordbox            | P2 · active | Mix verified four-part sets and exchange cues and grids for registered tracks.                              | [Mac checks](QUALITY.md#stems-and-rekordbox) passed with Demucs, offline decks and XML fixtures. Verify listening, full-length sessions, a backed-up rekordbox collection and a player.        |
 
-## P1 · Small open items
+## P0 · Before relying on a live set
 
-- Keys that act on the pad mode shown, so Trigger FX, loops and rolls can be held from the keyboard. Keys always mean hot cues today.
-- Option targets in **Settings → Keyboard**, and badges for the effect targets, which only appear in the keyboard tab.
-- Surfaces and the face returning the channel's dial to its effect on release, as Trigger FX does, and remembering their modes and Z between launches.
-- Thresholds for pinch, lean and nearness tuned on a real camera, and a calibration if they differ too much per person.
-- Taps' strength and density once felt on a trackpad; hints in the footer for the newest controls.
-- Dimmed RX3 controls that need other inputs and outputs: mic, AUX, input switches, booth and LINK.
+- Run the [native checks](STATUS.md#where-to-resume) on Windows and exercise the signed Mac disk. The shared focus fix is in the development build. Keep NSIS until the new Windows setup passes its checklist. Track platform test failures separately from installer behavior.
+- Validate the [paused handoff](ARCHITECTURE.md#output-recovery) with a physical interface. Test hotplug at a queue transition, default changes, rejected driver buffers, suspend and wake. Record end-to-end latency, callback timing and memory during a two-hour set. Session 4 covers restoring state after process exit.
+- Follow the [silent Komplete runs](AUDIO-TIMING.md#komplete-and-live-meter-feed) with an audible RC3 and RC2 comparison at automatic, 256 and 128 physical frames under sustained viewer load. Check cold starts, stem switches, loops and paired starts with matched and 44.1 kHz parts. Listen to the extended handoff, cue timing and pitch on real tracks. Long tracks already play from RAM. Expand damaged-file coverage and test slow reads before reconsidering streaming for sets over about 90 minutes per track or machines with tighter memory limits.
+- Keep [quality gates](QUALITY.md#gates) open until measured. These include database recovery, accessibility, distribution checks, Linux exit without a usable tray and three-platform builds. CI runs only on explicit request.
 
-## P1 · Pieces
+### Release decision
 
-- nüün: read where a file is from its catalog, and tell it what curado depends on so it does not free those copies. Both can use the identity already stored. Needs a full SHA-256 of library files, computed only then.
-- Stems live on a deck, muting parts as it plays: four synced voices per deck, an engine change.
-- Clearing pads from a bank, which needs an unload in the engine. Today empty pads keep what they hold.
-- Moving existing stems when their folder changes. Today new ones go to the new folder and old ones stay working where they are.
-- Merging duplicates instead of only listing them; audition before loading to a pad; multi-select to tag.
+Test RC3 locally before widening distribution. Check audible transitions, restart and independent routing first. Resolve any reproducible playback, data loss or installation regression before cutting a public build. Follow the [quality gates](QUALITY.md#gates) and record which platforms have actually passed. Verify the signed, notarized Mac package on a clean account. Keep Windows on its own validation track. Use a clean versioned source revision for distribution.
 
-## P1 · Complete player
+The next engineering priority is output diagnostics in Settings. Show the requested and observed period, device rate, channels, and a readable reason if automatic recovery selected another output. Keep timing and reporting off the real-time thread. Follow with a way to export a local diagnostic summary without track names or paths.
 
-- Editable queue/shuffle; next-track prefetch exists. Real gapless depends on the native clock.
-- Reorderable playlists, reading file tags, albums (covers show, but are not edited or searched) and cancellable incremental scans.
-- Theme/style/mode persist; finish navigation state and validated startup output.
-- Alternate views (S6): mini exists; compact/focus/stage/floating visual and per-view size persistence remain.
-- macOS template tray icon/now-playing (S8); the suite generator already writes the template (ADR-040).
-- Appearance → Icon (BeatBender or original, `icon` in the theme) and the original in the Dock while running (`nu9ve-icon-v1` §5–6).
-- System notifications when a long action ends: done on macOS (ADR-043). Windows and Linux adapters, and the suite's theme sound for them, remain.
-- Media keys/macOS Now Playing, Windows SMTC, Linux MPRIS; opt-in autostart/file associations.
-- Accessibility: modal focus trap/restoration, Escape, audited contrast beyond palette math, dynamic scaling/screen reader.
+## P1 · Listen and prepare
 
-## P1 · rekordbox and devices
+- Verify [paused restart and queue editing](SESSIONS.md#everyday-listening) in the packaged player. Check first load with a slow drive, hidden startup, keyboard focus and mini navigation. Measure gapless playback separately once the engine can schedule a transition.
+- Check persistent playlist order and Mac media keys in the [installed player](QUALITY.md#playlist-order-and-mac-media-controls). Add album and tag browsing, multi-select tagging, duplicate review, incremental scans and system media controls on Windows and Linux. Preserve file identity when a drive moves. Keep file associations and autostart opt-in.
+- Verify [pad keys](CONTROLS.md#default-keyboard), mapped MIDI feedback and held controls on the installed build. [Measure both jogs](MIDI.md#measure-a-ddj-sb-jog), test master and cue on separate pairs, then check DDJ-SB lights, pickup and shareable controller presets. Check camera, trackpad input and other audio backends on hardware.
+- Validate the [4/4 improvements and regressions](QUALITY.md#dj-grid-comparison) on independently annotated recordings, especially half and double tempo, drum and bass, ambiguous keys, silent intros and variable tempo. Compare effects, auto gain, low transposed notes and key lock by ear.
+- Follow up on library and pad controls with audition before loading, clearing banks through engine unload, moving existing generated stems, memory cues, queueing from device playlists and cross-library matching. Keep changes reversible and originals untouched.
+- Carry the [shared components](SUITE.md) forward in separate changes. Include bilingual labels, accessible focus, tray controls, icon selection, alternate views, common skins and notifications as their platform surfaces change.
 
-- Try the cue bus on a real interface, keys that press the shown pad, camera tracking with a real camera, and taps and pressure on a Force Touch trackpad.
-- USB reading and `rekordbox.xml` export exist (S11). Next: confirm the export in rekordbox, then import an XML from rekordbox, which also gives exact file locations, then writing to a USB only with validation on real players.
-- Memory cues in the transport, queueing from a device playlist, tracks across a device and the local library, and Engine DJ libraries.
+## P2 · Play and expand
 
-## P1 · Deeper mixing
+- Validate [live stems](CONTROLS.md#live-stems) by ear and round-trip XML through a separate rekordbox library. Back up and validate before any writable device experiment. Keep existing USB libraries read-only.
+- Explore set recording and export with explicit permission, a shared GPU renderer across platforms, saved scene sets and 3D waveforms within the main window.
+- Later candidates include portable themes, external plug-ins with fault isolation, Engine DJ libraries and authorized streaming. Web players remain isolated from local mixing and recording.
 
-- S4 foundation exists: whole-track BPM/key, editable grid and bars, beat loops, native sync/deferred cues and a benchmark against stored rekordbox grids. Need listening, ground truth for phase and bars, a variable-tempo strategy and uncertain-grid handling.
-- Real-time key lock and transposition exist. Need listening quality and better transposition of low notes; preserve position and transport contracts.
-- Multichannel cue/master output and pair selection; ASIO/JACK/PipeWire per platform require configuration/routing/UI/hardware tests.
-- Continuous jog/nudge by dragging platter, timestamped actions, LEDs/UI MIDI feedback (S7). Relative MIDI, 14-bit, reconnecting and presets exist ([MIDI](MIDI.md)); next for controllers: play the DDJ-SB, calibrate its jogs, soft takeover, the identity request and shareable user presets.
-- Native keyboard capture only if measurements justify it; global shortcuts opt-in with conflict/permission review.
-
-## P2 · Expansion
-
-- Shared wgpu GPU renderer → Metal/D3D/Vulkan; worker FFT/timestamped smoothed musical features; adaptive GPU budget.
-- Scene presets, 3D waveform, landscapes, set recording/export with explicit permissions.
-- VST/AU hosting only with fault isolation/license review.
-- Integrated isolated web browser exists for SoundCloud/fractos (S5/ADR-012), audio outside engine. Validate players/cookies/login and design fractos transport/volume protocol. Native source integration requires authorized streaming.
-- Video/network/music-service integration into engine are separate projects, not implied Symphonia/Tauri features.
-- Shareable validated theme-v2 export/import and more styles.
-
-Every delivery updates STATUS/CHANGELOG, adds contract evidence and reevaluates affected behavior. Avoid simultaneous DSP/scheduling/visual changes that obscure performance or failure attribution.
+Keep DSP, transport and rendering experiments separate so timing regressions can be attributed to a change. Record the evidence and remaining limits in [Status](STATUS.md) and the delivery in [Change history](CHANGELOG.md).

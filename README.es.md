@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/logo.svg" width="72" height="72" alt="curado"></p>
 <h1 align="center">curado</h1>
 <p align="center">Tu música. Dos decks. Espacio para jugar.<br>Un reproductor y mezclador de escritorio que se toca con el teclado.</p>
-<p align="center"><a href="README.md">English</a> · <a href="docs/SETUP.md">Instalar con tu agente</a> · <a href="docs/README.md">Documentación</a> · Hecho por <a href="https://nu9ve.xyz">nu9ve</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="https://github.com/nu9ve/curado/releases/latest">Descargar para Mac</a> · <a href="https://github.com/nu9ve/curado/releases/tag/v0.2.0.8">para Windows</a> · <a href="docs/SETUP.md">Instalar con tu agente</a> · <a href="docs/README.md">Documentación</a> · Hecho por <a href="https://nu9ve.xyz">nu9ve</a></p>
 
 Bienvenido. **curado** es un espacio para escuchar tu colección, probar una transición o tocar un set completo desde el teclado. Es una biblioteca de música y una consola de dos decks con la disposición de un sistema DJ todo en uno, con su propio motor de audio. Tu música se queda donde está: curado nunca mueve ni edita tus archivos.
 
@@ -33,7 +33,7 @@ _Muestran la interfaz real en un navegador, con pistas inventadas y un sustituto
 
 ![Paisaje sonoro Metal de curado](docs/assets/visual-metal.jpg)
 
-_Una ventana aparte en macOS con siete escenas, como la ciudad espectral y el osciloscopio circular. Esta imagen muestra una escena anterior de terreno._
+_Esta captura antigua muestra el prototipo de terreno. La versión en desarrollo integra la escena en el reproductor._
 
 </details>
 
@@ -44,19 +44,19 @@ _Una ventana aparte en macOS con siete escenas, como la ciudad espectral y el os
 - **Colecciona:** pistas, loops y stems en una sola biblioteca, con etiquetas, búsquedas guardadas y una selección rápida para los pads, con bancos. Guarda un loop sin copiar audio, marca cualquier cosa como sample y separa pistas en stems con Demucs, de forma opcional, bajo un límite de espacio que tú eliges.
 - **Sin perder nada:** los archivos se reconocen cuando se mueven o cuando vuelve un disco, y el mismo contenido no se lista dos veces.
 - **Iguala tonalidades de un vistazo:** la tonalidad de cada deck en color en la pantalla, con los semitonos hasta el otro, a una pulsación.
-- **Preparar:** BPM, grid, compases y tonalidad estimados sobre toda la pista, en notación americana y Camelot. Corrígelos a mano. Key lock y transposición de ±12 semitonos. Las pistas cuyo tempo se mueve pueden seguir sus propios beats.
+- **Preparar:** BPM, grid, compases y tonalidad estimados sobre toda la pista, en notación americana y Camelot. Los análisis nuevos incluyen un [ajuste para 4/4](docs/QUALITY.md#dj-grid-comparison). Las rejillas actuales se conservan. Reanalizar una pista reemplaza su rejilla, incluidas las correcciones manuales. Puedes editar el resultado a mano. Key lock y transposición de ±12 semitonos. Las pistas cuyo tempo se mueve pueden seguir sus propios beats.
 - **Audífonos:** con una salida de cuatro canales o más, el 3 y el 4 se vuelven un bus de cue con mezcla y nivel, más Touch Preview de la pista seleccionada.
 - **Superficies extra:** dos pads XY con ocho modos, con el dedo, el puntero o, si quieres, por cámara, que está apagada hasta que la pidas y se queda en tu Mac. Cada mano mueve su lado, la cercanía es un tercer eje, y manos y cara juntas dan tres efectos.
 - **Trae tu disco:** los discos conectados aparecen en la barra lateral. Un USB de rekordbox muestra sus playlists; en cualquier otro puedes buscar audio.
 - **Personalizar:** cinco estilos, tu propio color, temas claro/oscuro/sistema y opciones de waveform.
-- **Visualizar:** un visual reactivo en el reproductor y, en macOS, una ventana Metal con siete escenas. Ajusta brillo, reactividad, velocidad y color, arrastra la cámara, H oculta controles y F es pantalla completa.
+- **Visualiza** la salida principal en Reproductor, Mini y Mezcla. Haz doble clic en la escena o pulsa `Ctrl + Shift + V` para ocupar el área de contenido y volver. Cambia de escena con `Ctrl + Shift + ← / →` y de color con `Ctrl + Shift + C`. En desarrollo, macOS usa Metal para diez escenas, entre ellas dos esculturas 3D que reaccionan a la música y una aurora. Otras plataformas usan versiones simplificadas en Canvas. [Controles del visor](docs/CONTROLS.md#integrated-viewer) en inglés.
 - **Explorar:** radio fractos y SoundCloud dentro de la app. Su audio web va aparte del mixer nativo.
 
 Tu biblioteca y mezcla local funcionan sin internet. Los servicios web sí necesitan conexión. No hay WebAudio que sustituya al motor nativo.
 
 La interfaz comienza en español; el inglés está en Configuración y aún tiene algunos mensajes nativos en español. BPM, tonalidad y grid son estimaciones que puedes corregir.
 
-> **0.2.0 · en desarrollo.** Compilación y pruebas automatizadas en Apple Silicon, y en Windows 11 x64 con [su propio instalador](docs/INSTALLER.md) generado. Faltan escucharla y probar hardware en Windows, validación de hardware en Linux y la firma para Windows. Revisa el [estado](docs/STATUS.md) y [lo que conviene saber](#antes-de-empezar).
+> **En desarrollo.** [0.3.0-rc.3](docs/RELEASE-CANDIDATE.md) es una candidata local para probar en Apple Silicon. Las descargas públicas siguen en 0.2.0 para Mac y 0.2.0.8 para Windows. Se ha probado la reproducción en Apple Silicon y Windows 11 de 64 bits. Faltan pruebas con hardware en el paquete más reciente de Windows y la validación de Linux. Revisa el [estado](docs/STATUS.md) y [lo que conviene saber](#antes-de-empezar).
 
 ## Descargar
 
@@ -133,7 +133,34 @@ Cada mano toca su deck, con el mismo dedo para la misma función:
 - BPM, grid y tonalidad son estimaciones medidas contra las de rekordbox y pueden fallar: revísalos antes de mezclar. Seguir el tempo es opcional por pista porque se activa en algunas estables. En una pista transpuesta, las notas muy graves pueden quedar algo altas.
 - La reproducción y el login web dentro de la app aún necesitan validación real. El audio web no responde al master, los efectos, el sync ni el pánico locales.
 
-Son prioridades activas, no opciones ocultas. Lo que sigue está en [Roadmap](docs/ROADMAP.md). Para contribuir, empieza en [AGENTS.md](AGENTS.md) y el [mapa de documentación](docs/README.md). Compilar no demuestra calidad auditiva ni estabilidad en directo.
+## Qué sigue
+
+Estamos comprobando la instalación y las actualizaciones en Mac y Windows. En la versión de desarrollo, si falla un cambio de salida, conservas la cola. Tras una desconexión, elige un dispositivo disponible en Configuración → Audio, aplica el cambio y pulsa Play para continuar. Al reiniciar, ambos decks vuelven en pausa con sus posiciones y loops normales. El Reproductor recuerda la cola y la repetición. En [Editar cola](docs/CONTROLS.md#resume-and-edit-the-queue) puedes mover, quitar o mezclar al azar las pistas que siguen sin cambiar la playlist.
+
+También puedes [reordenar una playlist](docs/CONTROLS.md#playlist-order) o guardar el orden de una columna. La cola en curso conserva su propio orden. En macOS, inicia la reproducción en el Reproductor para usar las teclas multimedia y «Ahora suena». Al pasar a Mezcla, curado libera esos controles. Falta comprobar las teclas físicas.
+
+En la versión de desarrollo, las [teclas de los pads](docs/CONTROLS.md#default-keyboard) siguen el modo visible de cada deck en Mezcla con el mapeo predeterminado. Las acciones MIDI iluminan los controles correspondientes. Al desconectar un controlador se liberan los rolls, jogs y efectos momentáneos. Falta probarlo con los controladores físicos y escuchar la preescucha por separado.
+
+En la versión de desarrollo, abre **Reproductor → Biblioteca → nüün**, elige un proyecto y una pista y pulsa **Añadir o reubicar**. curado verifica el archivo y recuerda su ubicación. Conserva el original. Puedes seguir importando música sin nüün.
+
+En **Mezcla**, separa una pista en cuatro partes y elige **Stems → A** o **Stems → B**. Activa o silencia cada parte mientras suena la pista. **Original** recupera la grabación de origen. Consulta [stems en vivo](docs/CONTROLS.md#live-stems).
+
+**De rekordbox** lee un XML local y busca pistas que ya están en tu biblioteca. Puede añadir cues, loops, rejillas sencillas y playlists. Revisa [los límites](docs/CONTROLS.md#importing-from-rekordbox) y haz una copia de seguridad antes de intercambiar datos. Las pruebas con rekordbox y un reproductor físico siguen en la [hoja de ruta](docs/ROADMAP.md).
+
+## Cómo contribuir
+
+El motor de audio está escrito en Rust con CPAL y Symphonia. Tauri y React se encargan de la interfaz. El motor controla el transporte y la posición. La decodificación y el análisis se hacen fuera del procesamiento de audio en tiempo real.
+
+Empieza por [AGENTS.md](AGENTS.md), la [guía de instalación](docs/SETUP.md) y el [mapa de documentación](docs/README.md). Registra qué probaste y qué queda pendiente. Compilar no demuestra calidad auditiva ni estabilidad en directo.
+
+```sh
+bun run check
+bun run core:check
+bun run build
+bun run format:check
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+```
 
 ## Licencia y créditos
 

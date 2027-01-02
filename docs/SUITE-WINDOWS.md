@@ -1,16 +1,16 @@
 # curado on Windows within the nu9ve suite
 
-Status: **proposal** (2026-11-09). **Section 2 was carried out on 2026-11-11**. See [The Windows installer](INSTALLER.md) and [ADR-034](DECISIONS.md). Sections 3 to 6 are still proposals from a review of curado, nove and nüün on Windows 11. See [Status](STATUS.md) and [curado on Windows](WINDOWS.md) for verified results. The suite contracts are pinned in this repo: [Windows apps](../vendor/nu9ve-core/contracts/windows-app-v1.md), [theme](../vendor/nu9ve-core/contracts/nu9ve-theme-v1.md) and [keyboard and interaction](../vendor/nu9ve-core/contracts/nu9ve-interaction-v1.md).
+The [Windows guide](WINDOWS.md) records build and test evidence. Sections 3–6 below describe proposals and checks against the pinned [Windows](../vendor/nu9ve-core/contracts/windows-app-v1.md), [theme](../vendor/nu9ve-core/contracts/nu9ve-theme-v1.md) and [interaction](../vendor/nu9ve-core/contracts/nu9ve-interaction-v1.md) contracts.
 
 ## 1. Where curado stands
 
-curado is the suite's **Tauri** case on Windows. It builds and passes `cargo test`, `clippy` and `bun run check` on Windows 11, and `bun run windows:release` packages it (MSIX in its own setup, 2026-12-25). It has not been heard on Windows yet. It brings three lessons the suite has adopted:
+curado uses Tauri. The maintainer played music on Windows 11 and installed an MSIX in December 2026. The [test and Clippy fixes](WINDOWS.md#3-install-dependencies-and-run-the-checks) still need a native run. Keep these platform lessons in mind.
 
 - The installer must be run by hand. An agent app packaged as MSIX virtualizes its children's `AppData`, so an installer started from it lands in `Packages\…\LocalCache`.
 - `.gitattributes` with LF is required; Git for Windows checks out CRLF by default.
 - A Python worker must watch its parent process, not a blocking stdin. Otherwise numpy's DLL load hangs.
 
-What it lacks relative to the suite standards is mostly **identity at install time** and **parity of the common skins**. The native window is already right: it keeps the system title bar on Windows by design.
+The app uses the system title bar. High contrast is pending. The registry and controller integration now need [native package verification](WINDOWS.md#suite-integration).
 
 ## 2. Installer with identity (windows-app-v1 §9)
 
@@ -26,13 +26,13 @@ Done as the suite's other apps: an MSIX inside curado's own shaped setup, in one
 
 ## 4. Theme parity (nu9ve-theme-v1)
 
-| Item                                              | curado today                                                                    | Suite                                                                   | Proposal                                                                                                                                               |
-| ------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Palette as a pure function with a contrast matrix | Yes (`palette()`, 5×10×3×3)                                                     | Same rule                                                               | Keep. It is the TypeScript reference                                                                                                                   |
-| Shared test vectors                               | 110 cases for `accent` and `onAccent`, with all 11 bases in the contrast matrix | [Pinned theme vectors](../vendor/nu9ve-core/data/theme-vectors-v1.json) | Compare the other role colors when the common palettes are adopted                                                                                     |
-| Common skins Macintosh, Windows 9x, Terminal      | Missing                                                                         | The same in every app (theme §5)                                        | Port the measures from nüün (`ThemeSkin`, `SurfaceChrome`: 1-bit edges, Win9x bevel highlight/light shadow/dark shadow, Terminal phosphor) to `STYLES` |
-| Contrast skin                                     | To be asked                                                                     | One opposite of the original                                            | Ask the maintainer (gothic, y2k, pixel or minimal)                                                                                                     |
-| Fonts                                             | Local OFL (Fontsource)                                                          | Packaged OFL, system fallback                                           | Already right. nüün on Windows still lacks them                                                                                                        |
+| Item                                              | curado today                                                    | Suite                                                                   | Proposal                                                                                                                                               |
+| ------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Palette as a pure function with a contrast matrix | Yes (`palette()`, 5×10×3×3)                                     | Same rule                                                               | Keep. It is the TypeScript reference                                                                                                                   |
+| Shared test vectors                               | Tests cover shared roles in 110 skin vectors and 44 era vectors | [Pinned theme vectors](../vendor/nu9ve-core/data/theme-vectors-v1.json) | Check native appearance and high contrast on Windows                                                                                                   |
+| Common skins Macintosh, Windows 9x, Terminal      | Missing                                                         | The same in every app (theme §5)                                        | Port the measures from nüün (`ThemeSkin`, `SurfaceChrome`: 1-bit edges, Win9x bevel highlight/light shadow/dark shadow, Terminal phosphor) to `STYLES` |
+| Contrast skin                                     | To be asked                                                     | One opposite of the original                                            | Ask the maintainer (gothic, y2k, pixel or minimal)                                                                                                     |
+| Fonts                                             | Local OFL (Fontsource)                                          | Packaged OFL, system fallback                                           | Already right. nüün on Windows still lacks them                                                                                                        |
 
 ## 5. Keyboard (nu9ve-interaction-v1)
 
@@ -48,9 +48,4 @@ curado is the suite's most complete keyboard app: a catalog, badges with an Opti
 
 ## 7. Suggested order
 
-1. ~~The installer~~ Done 2026-12-25 as an MSIX in its own setup, installed for real once; next is the rest of its list.
-2. `forced-colors` block and the native window theme on Windows.
-3. Common skins with their measures from nüün, then shared vectors for them.
-4. Decide on `CURADO_QA_ROOT`.
-
-None of these touches the audio callback, the engine or the library. Follow [Quality](QUALITY.md) before calling any of it shipped.
+Follow the [roadmap](ROADMAP.md#delivery-order). Validate the current setup first. Then address high contrast, keyboard access and native window behavior. For the registry, agent, controller and stem worker changes see [suite integration](SUITE.md#suggested-delivery-order). Keep the QA root and additional skins as proposals.

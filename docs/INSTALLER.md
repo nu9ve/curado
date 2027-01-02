@@ -1,6 +1,6 @@
 # The installers
 
-On Windows, curado installs from **`CuradoSetup.exe`**: one file with a window shaped like a turntable, music and two styles, that carries curado's package inside. It says what it installs, where and which version before anything happens, needs no administrator to install, never closes curado, and leaves an app that is removed from **Settings → Apps**. Decision: [ADR-060](DECISIONS.md). Evidence and limits: [Status](STATUS.md). How to build it: [curado on Windows](WINDOWS.md#5-build-and-install). For the Mac, see [below](#on-macos).
+On Windows, curado installs from **`CuradoSetup.exe`**: one file with a window shaped like a turntable, music and two styles, that carries curado's package inside. It says what it installs, where and which version before anything happens, installs per user, never closes curado, and leaves an app that is removed from **Settings → Apps**. Decision: [ADR-060](DECISIONS.md). Evidence and limits: [Status](STATUS.md). How to build it: [curado on Windows](WINDOWS.md#5-build-and-install). For the Mac, see [below](#on-macos).
 
 **It has installed curado on one real PC** (2026-12-25). What was seen and what is missing: [What is verified](#what-is-verified).
 
@@ -30,13 +30,13 @@ On Windows, curado installs from **`CuradoSetup.exe`**: one file with a window s
 | `… --skin curado` or `sonidero` | Opens in that style                                                                                 |
 | `… --package <file.msix>`       | Installs another package of curado, never of another app                                            |
 
-Exit codes: `0` installed, `1` failed (also "curado is open" without a window), `2` arguments or package refused, `3` cancelled. `NU9VE_SETUP_SILENT=1` opens it without sound. A silent run never removes the earlier installation: its line says it is there.
+Exit codes: `0` installed, `1` failed (also "curado is open" without a window), `2` arguments or package refused, `3` cancelled. `NU9VE_SETUP_SILENT=1` opens it without sound. After installation a silent run also attempts unattended removal of the earlier NSIS copy. Check its output for any remaining copy. The automatic removal still needs a real migration test.
 
 ## Behaviour
 
 | Rule                            | How                                                                                                                                                                                                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Per user, no administrator      | An MSIX installed with Windows' own package API                                                                                                                                                          |
+| Per user                        | The Windows package API installs the MSIX. Trusting the certificate can require an administrator.                                                                                                        |
 | All or nothing                  | Windows undoes a cancelled or failed install                                                                                                                                                             |
 | Never ends a running app        | `InstalledCurado.Wait` looks for a curado running from either installation and only waits. A test fails if the setup's code learns to end a process                                                      |
 | Installs only what it carries   | The package and the certificate are checked against SHA-256 compiled into the setup, and held open until it finishes. The package leaves the setup once its window is open: the antivirus reads it whole |
@@ -86,6 +86,8 @@ Both installers now start in the system language and offer ES and EN. The publis
 
 ## What is verified
 
+**2027-01-01, development revision on Apple Silicon.** The [pinned StageContext](SUITE.md#suggested-delivery-order) is wired into the Windows entry point. Portable tests cover package extraction and refusal, waits and cancellation. The [latest results](STATUS.md#latest-local-checks) distinguish these from Windows execution. Retain NSIS until the checks below pass.
+
 On Windows 11 Pro 21H2 (22000) at 100 % (2026-12-25):
 
 - The maintainer installed 0.2.0 from Explorer and reports that it went very well. Windows lists the package as healthy, and curado opened from it with the library that 0.1.0 used, in the same folder.
@@ -99,17 +101,19 @@ Before that, without installing:
 - `scripts/setup.test.ts` passes.
 - By the maintainer, with 0.2.0.7 downloaded: past SmartScreen, trusting the certificate, installing, opening, the record under the hand and its sound. Running it again with the same version installed ends well too.
 
-**Not verified**, all of it for a person at the PC, from Explorer:
+**Still needed on Windows.** Use the finished setup from Explorer for interactive cases and a normal terminal for silent cases. Record the file name and hash, installed and target versions, OS build, scaling, result and whether the library survived.
 
-- Any of it on another PC than the maintainer's.
-- Playing, a MIDI controller and stem separation in the packaged curado, one by one.
-- The setup removing the earlier installation by itself. On that PC the same uninstaller was run by hand with `/S`: only the 0.2.0 stayed, and every file of the library was identical. The setup did only offer it then.
-- The wait with curado open, cancelling a real install, an update over an earlier package, and uninstalling.
-- 150 %, high contrast, keyboard and Narrator.
+- Open the release file under its final name and with a browser suffix such as ` (1)`. Verify both styles and ES/EN during progress and while waiting. Switch focus repeatedly during music and confirm that setup stays open. Check the app opens once and retains its own appearance.
+- Verify `--quiet` exit codes 0 (installed), 1 (failed), 2 (invalid arguments) and 3 (cancelled). The earlier run covered 2. An open player must keep playing.
+- Verify the certificate prompt and installation on a second PC.
+- Play audio, use a MIDI controller and run CPU stem separation in the packaged player.
+- Let setup remove NSIS automatically. The earlier manual `/S` run left the library identical and only 0.2.0 installed.
+- Upgrade an older MSIX with curado open. Verify the wait, cancel a real install, retry, then uninstall. Check that the library and original files survive each operation.
+- Check 150% scaling, high contrast, keyboard navigation and Narrator.
 
 ## On macOS
 
-The download is a disk image with only curado on the record's label. A double click opens the turntable, which installs curado in Applications, or wherever it already is, and ejects the disk on leaving ([ADR-061](DECISIONS.md)). Whoever prefers to drag has **Prefiero arrastrar** inside.
+The [public 0.2.0 disk](https://github.com/nu9ve/curado/releases/tag/v0.2.0) uses drag and drop. The following describes the **unreleased installer**. The development disk image has only curado on the record's label. A double click opens the turntable, which installs curado in Applications, or wherever it already is, and ejects the disk on leaving ([ADR-061](DECISIONS.md)). Whoever prefers to drag has **Prefiero arrastrar** inside.
 
 It starts in the system language. ES and EN switch the installer between Spanish and English at any step, keeping the music, chosen style and progress. This choice applies to the installer alone. The two styles and the music come from the Windows setup. Installing asks for no password and waits for the person to quit curado.
 
@@ -122,7 +126,7 @@ In demo mode, try switching languages halfway through, cancelling, going back an
 | File                                              | What it is                                                                                        |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `installer/macos/Installer/CuradoInstaller.swift` | Words in both languages, colors, and when it has nothing to do                                    |
-| `installer/macos/Installer/RecordExit.swift`      | The dither and dust that follow the playback cursor of the opening sting                           |
+| `installer/macos/Installer/RecordExit.swift`      | The dither and dust that follow the playback cursor of the opening sting                          |
 | `installer/macos/Installer/RecordScene.swift`     | The turntable of `RecordScene.cs`, with a wider label                                             |
 | `src-tauri/src/self_install.rs`                   | When curado hands over to it: opened from a read-only volume                                      |
 | `scripts/build-installer.ts`                      | Compiles it for macOS 12 and says what it carries; `sign-local.ts` puts it in the bundle          |
@@ -132,6 +136,8 @@ In demo mode, try switching languages halfway through, cancelling, going back an
 | `vendor/nu9ve-core/…/nu9ve_dmg.py`                | Builds the image and its window. Checks that the name below the icon reads in light and dark mode |
 
 ```bash
+bun run desktop:build
+bun run installer:mac:check    # signed build, no launch
 bun run dmg:art            # after changing the colors, the mark or window.json
 bun run desktop:release    # build, sign, send to Apple, and leave the .dmg in releases/
 bun run installer:mac --pictures /some/folder    # every page, in both languages and styles
@@ -143,6 +149,33 @@ open -n --env CURADO_INSTALLER=/absolute/folder target/release/bundle/macos/cura
 
 `CURADO_INSTALLER_SILENT=1` opens it without sound, and `--no-install` opens curado from the disk.
 
-To look at the window without signing or sending anything: `python3 -I vendor/nu9ve-core/scripts/nu9ve_dmg.py curado.app test.dmg --window installer/macos`.
+### Local Mac candidate
+
+On Apple Silicon, run the [quality checks](QUALITY.md#automated-checks), then `bun run desktop:candidate 1` for the first candidate of a numeric app version. Use a new positive sequence number for each subsequent build. Existing artifacts are protected. The command checks the pin, types and Bun tests, builds and signs the app locally, checks both the build and a read-only mount, compares the files and detaches the disk. It never launches curado or submits a release.
+
+The signed plist contains `CuradoCandidate`, for example `0.3.0-rc.1`. Find the unsigned disk under `target/installer/` beside its `.dmg.sha256` and `.dmg.json` files. Run `shasum -a 256 -c <filename>.dmg.sha256` there. Check the [candidate record](RELEASE-CANDIDATE.md) before testing. For a public release, rebuild from a clean revision without this marker and follow the distribution process. Local signing provides no notarization evidence.
+
+### Check a development disk without launching curado
+
+After `bun run desktop:build`, choose an unused output path. This creates an unsigned disk around the locally signed app. It does not contact Apple.
+
+```sh
+app=target/release/bundle/macos/curado.app
+disk=target/installer/curado-local.dmg
+python3 -I vendor/nu9ve-core/scripts/nu9ve_dmg.py "$app" "$disk" --window installer/macos
+hdiutil verify "$disk"
+(
+  set -e
+  volume=$(mktemp -d)
+  hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$volume" "$disk"
+  trap 'hdiutil detach "$volume"' EXIT
+  bun run installer:mac:check "$volume/curado.app"
+  diff -qr "$app" "$volume/curado.app"
+)
+```
+
+Use the same build directory for both checks. The verifier checks the Finder artwork, version, identifier, search names, executable permissions, signatures and matching team. It checks the three executable architectures, looks for local build paths throughout the bundle and compares assets, both styles' audio, icons and licenses with the files used to package them. It cannot establish notarization, Gatekeeper behavior, accessibility or focus transfer.
+
+The [manual validation plan](SESSIONS.md#installer-validation) covers both styles, languages, focus transfer and accessibility. Run visual checks only when requested.
 
 For development, `bun run desktop:install` still puts the app in `~/Applications`.

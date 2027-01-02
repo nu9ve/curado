@@ -1,5 +1,97 @@
 # Technical decisions
 
+## ADR-077 · Split key-lock pre-roll across the dry handoff — accepted (2027-01-02)
+
+Keep the window, hop, tuning and simultaneous transport changes of ADR-074. Spread the three initial spectral updates across two 128-frame renders when the outgoing voice already has the requested pitch. Retain the previous dry audio for 128 more frames before fading. Bound the extra displacement to 1 ms. Keep the complete pre-roll on explicit jumps. Reuse the existing voices, stack scratch and worker-primed FFT. No new allocation, lock, thread or driver setting is needed. Limiting, denormal handling and bypass rules stay in place.
+
+A 2,048-frame window with a 456-frame hop passed the isolated key-lock tones. In a mixture of 220 and 330 Hz it lost about 26 dB at one of the original frequencies in a 400 ms projection at ±6%. Applying it to transposition also pushed the 55 Hz error to 194.60 cents. Keep the 4,096-frame window. Check the longer handoff for audible phase cancellation and attacks on real material. The [timing comparison](AUDIO-TIMING.md#key-lock-at-128-frames) measures internal deadlines with offscreen Metal. Hardware acceptance remains open.
+
+## ADR-076 · Bound viewer work during layout changes — accepted (2027-01-01)
+
+Refine ADR-075. Let Metal own intermediate geometry once ready. Keep one drawable size during movement, allow interruptions, and honor system reduced motion. Trade temporary detail for a lower allocation rate. Prefer dropping a visual submission when two are outstanding. Reduce resolution and settled frame rate for short periods or active pitch work. Leave audio quality, device settings and command timing alone.
+
+Distribute the capture stores across rendered samples and keep publication at the end of a complete window. Keep the [visual analyzer](../crates/audio-engine/src/visual.rs) on the consumer side. An occluded renderer cannot keep the worker active indefinitely. The silent [load comparison](AUDIO-TIMING.md#viewer-under-load) covers the DSP path and concurrent offscreen Metal work. Measure the live compositor separately.
+
+## ADR-075 · One viewer in the main window — accepted (2027-01-01)
+
+Supersede the separate window and helper packaging in ADR-006. Link the AppKit and MetalKit adapter into the signed player alongside MediaPlayer. Keep the camera helper independent. A click-through subview follows the content area, header or Mini over the same WKWebView. This keeps input and transport in the shared UI, avoids extracting an executable and reuses the device and pipelines. The cost is sharing the app process with GPU submission and managing occlusion explicitly. Check geometry on real displays and audio deadlines under GPU load before release.
+
+Use existing master telemetry for the portable fallback. The [native surface](ARCHITECTURE.md#integrated-viewer) adds a fixed-size mailbox and a visual onset envelope on the independent worker. The audio callback, tempo estimates and queue semantics stay unchanged. Reserve `Esc` for the existing emergency mute and defer to custom key mappings.
+
+## ADR-074 · Reduce simultaneous key-lock work with a 19 ms hop — accepted (2027-01-01)
+
+Revise the eight-hop setting from ADR-063. Keep the 4,096-frame window at 48 kHz, half-window warm-up, pitch look-ahead, sample clock and crossfades. At 48 kHz use 912 frames between spectral updates instead of 512. Scale with the output rate. Both decks still respond immediately. No worker handoff, rate staggering, buffer override or quality switch based on device settings.
+
+Shorter warm-up weakened synthetic attacks. A 20 ms interval lowered the initial cost but increased measured transposition error at 110 Hz to 22.06 cents. The selected interval measured 21.16 against the original 20.26. At 55 Hz the worst measured transposition improved from 73.41 to 60.53 cents. Keep this tradeoff visible and verify by ear. The larger hop can also change how quickly later adjustments are heard.
+
+For prepared parts on a pitch voice, exploit linearity by summing before resampling. Keep a bounded stack buffer and reuse one kernel at matching rates. The direct playback path, limiter, denormal handling and existing allocation and reclamation rules are unchanged. [Small-buffer evidence](AUDIO-TIMING.md#small-buffer-optimization) includes the remaining 128-frame misses. Revisit the interval after real-device tests or if attacks or sustained material suffer.
+
+## ADR-073 · Identify local Mac candidates separately from downloads — accepted (2027-01-01)
+
+Keep the app version numeric in Bun, Tauri and the Rust package. The MSIX packager adds the Windows revision. On Apple Silicon, stamp a local candidate number in `CuradoCandidate` before signing. Refuse to release a marked bundle. A dirty checkout, including untracked source files, cannot supply a build commit. Record the base revision separately from the optional clean build commit.
+
+The [local disk](INSTALLER.md#local-mac-candidate) has its own SHA-256, lockfile hashes and a manifest after read-only verification. A different signature or rebuild produces a different artifact. Repeat distribution checks against the final hash. Keep publication, Developer ID signing and notarization separate from candidate testing.
+
+## ADR-072 · Import rekordbox XML as metadata for registered tracks — accepted (2027-01-01)
+
+Extend ADR-021 with the reverse path. Use `quick-xml` 0.42.0, already locked via plist, as a direct dependency for bounded streaming parsing of a locally selected UTF-8 document. The native dialog and confirmation own the file choice. Locations are lookup keys only. Unknown paths never become library entries. Match the exact registered path and check sizes when available. Keep device libraries read-only.
+
+Use a single transaction to populate empty cue sets, simple 4/4 grids and new named playlists. A pending edit, live reference, manual or previously imported grid, or a tempo map takes precedence over incoming data for the affected field. Preserve skipped entries and surface counts. Multiple tempo sections and nested playlist folders need a separate design. [Interchange checks](QUALITY.md#stems-and-rekordbox) still require an external rekordbox collection and physical player.
+
+## ADR-071 · Mix prepared parts on the original deck clock — accepted (2027-01-01)
+
+Keep ADR-049 for separation. Loading a verified four-part set explicitly in Mix attaches its stereo buffers to the original clip, within the existing memory limit. The source owns transport, grid, cues and waveform. At full selection use the untouched original. Subsets use the common gain saved by the separation worker. One pitch processor per active voice and the existing outgoing voice support every subset. Use a 10 ms ramp for ordinary playback. During key lock, crossfade to a newly primed sum at exactly the same position to avoid waiting for already processed input. [Measurements](AUDIO-TIMING.md#session-7-prepared-stems) include the first approach and its limitations.
+
+Keep the chosen parts across a recovered output, paused. Reloads, process restarts and switching to Player return to the original. Six-part sets remain individual library pieces. There is no model inference on the audio path.
+
+## ADR-070 · Use the installed Windows package for controller integration — accepted (2027-01-01)
+
+Extend ADR-051, ADR-056 and ADR-057 to the x64 MSIX. The installed package provides the publisher identity, the agent binary and an engine alias under registry §10.6. An unpackaged build cannot publish a sibling executable as trusted. Keep the same controller client, action catalog and fallback on both platforms. A background activation must leave window focus alone, including a second activation. See the [Windows checks](WINDOWS.md#suite-integration).
+
+## ADR-069 · Resolve audio from nüün on demand — accepted (2027-01-01)
+
+Implement the catalog reader deferred in ADR-032. Use the pinned IPC client and the four read methods of `nuun-media/1`. Keep curado useful with no catalog, service or agent. Ask for an explicit choice for each track, recheck its revision and require full SHA-256 evidence before linking. Keep the library ID when recovering the same bytes. Exclude bundles and ambiguous locations. This grants no retention guarantee for a copy in nüün. Reporting dependencies or changing the catalog requires a separate decision.
+
+## ADR-068 · Refine 4/4 estimates in the DJ application — accepted (2027-01-01)
+
+Keep the pinned `nu9ve-music` API and `ANALYSIS_VERSION` 3. Apply curado’s [4/4 interpretation](ARCHITECTURE.md#musical-analysis-and-control) on new estimates and explicit reanalysis. Preserve the library’s current grids on load so a previously prepared set stays stable. Keep the shared key, first sound and pulse confidence. Confidence describes the initial pulse, including when curado chooses another tempo.
+
+The [paired results](QUALITY.md#dj-grid-comparison) show improvements and individual regressions. Another collection with independent annotations is needed before proposing a suite-wide default. No edits to the vendored detector, dependency changes or automatic library migration.
+
+## ADR-067 · End held controls at the input boundary — accepted (2027-01-01)
+
+[Held controls](MIDI.md#held-controls-and-feedback) must end even when the key, pointer, page or MIDI device disappears. Keep each input’s release alongside its press. A disconnect must preserve playback, unrelated latches and the queue. Retry an unsent MIDI end on the same engine only. Keep UI feedback bounded and disposable on telemetry. Existing actions, MIDI profiles, saved mappings and callback budgets remain unchanged. The adapter reports submissions and leaves audible state to the renderer.
+
+## ADR-066 · Native macOS media controls for Player — accepted (2027-01-01)
+
+Follow [macos-app-v1 §8](../vendor/nu9ve-core/contracts/macos-app-v1.md#8-sistema) with an in-process MediaPlayer adapter and Rust transport validation. Use the system command center without keyboard interception. Update [playback state](https://developer.apple.com/documentation/mediaplayer/mpnowplayinginfocenter/playbackstate) on starts and pauses. The renderer supplies all elapsed-time anchors. Leave a paused restore and Mix outside the system session. The UI, tray and agent keep their own existing entry points. No additional dependency, entitlement or shared protocol is needed. See [media transport](ARCHITECTURE.md#mac-media-transport).
+
+## ADR-065 · Save playlist order independently of playback — accepted (2027-01-01)
+
+Use the existing SQLite position column and stable track IDs. Commit a permutation only if the expected sequence still matches. Search and other filters retain the hidden slots. Sorting stays temporary until explicitly saved. A playing queue holds its own copy, so playlist changes cannot invalidate its current transition. See [track order](ARCHITECTURE.md#track-order).
+
+## ADR-064 · Restore acknowledged decks paused and edit the active queue — accepted (2027-01-01)
+
+Persist one bounded [checkpoint](ARCHITECTURE.md#paused-restart) in the existing SQLite settings table. The renderer alone knows whether a load reached the output. Use complete blocks and load tickets to associate an occurrence with the correct source position. Keep the queue order, including duplicates and shuffle results. The restart command is always paused. A suite playlist action remains an explicit request to play.
+
+Keep edits local to the native playback queue. Old revisions cannot remove a different occurrence, reuse a stale decode or start a cancelled transition. The same shuffle implementation serves the suite and the unplayed suffix. Two main-WebView commands expose order and edits without paths, PCM, new dependencies or a shared protocol change. Manual next and previous follow the renderer’s current play state. Gapless scheduling and playlist editing remain independent.
+
+## ADR-063 · Reduce the cost of key-lock starts — accepted (2027-01-01)
+
+Two of three early silent device runs missed a deadline with both decks entering key lock. Keep the same musical timing, 4096-frame window at 48 kHz, eight hops per window, source look-ahead and transport fades from ADR-019. Delaying one deck would change sync and cue timing. The staggered variant belongs only to the probe.
+
+On Apple Silicon macOS, the repository Cargo configuration selects the Accelerate FFT implementation shipped with `signalsmith-stretch` 0.1.3. The audio crate links the system framework on that target. Other targets retain the portable implementation. There is no new crate or lockfile change. Each voice exercises its initial transform with silence before opening the device. Matching-rate input reuses one phase of the existing 24-tap sinc across a span or copies whole frames. The existing scalar calculation handles other sample rates, fractional edges and phase changes.
+
+[Measurements](AUDIO-TIMING.md) support the reduction in repeated-start CPU cost. Cold starts varied. Keep the allocator audit and check the actual binary for vDSP imports when changing the build or compiler flags. Reassess after listening on real hardware and measuring sustained smaller buffers.
+
+## ADR-062 · Recover a failed output into a paused renderer — accepted (2027-01-01)
+
+Opening a driver can fail after the user has prepared a queue. Keep the previous output until the candidate has delivered audio blocks and the control state still matches. A successful change requires an explicit Play. This avoids sending music to a newly selected route without warning. Startup retries apply only when no engine exists. On macOS resolve the default to a specific device at open, decline ambiguous names and silence the first callback after a gap of two seconds or more.
+
+Retain references to PCM already counted by the memory budget and restore only loads identified by a published ticket and ID. This works even if the original drive is absent. The audio callback publishes counters and meters and never waits for a reader. Queue advancement also depends on the ticket. The [handoff](ARCHITECTURE.md#output-recovery) can repeat a short interval of audio on manual resume and drops transient performance state. Disk persistence after quit is separate work.
+
+Use the same `1b9bc8d` core revision for the shared `data/audio` test recordings. Check curado’s integrated LUFS adapter against the 23 reference levels. Keep the real-time limiter local and evaluate it separately. There is no dependency version change.
+
 ## ADR-061 · On the Mac, curado installs itself from its disk image — accepted (2026-12-30)
 
 The maintainer decided that every app of the suite opens its installer from the disk with a double click, in Spanish and in English. This replaces the drag-only disk image of ADR-058; its notices and its build stamps stay.
@@ -327,7 +419,7 @@ A palette audit against [nu9ve-theme-v1 §2](../vendor/nu9ve-core/contracts/nu9v
 
 ## ADR-035 · Durable XML export through nu9ve-fs-v1 — accepted (2026-11-16)
 
-The rekordbox XML export wrote a temporary file and renamed it without syncing the data or its folder, so a power cut or an unplugged drive could leave a short file after the rename. The suite plan names curado as the third user of [nu9ve-fs-v1](../vendor/nu9ve-core/contracts/nu9ve-fs-v1.md).
+The rekordbox XML export wrote a temporary file and renamed it without syncing the data or its folder, so a power cut or an unplugged drive could leave a short file after the rename. The suite plan names curado as the third user of [nu9ve-fs-v1](https://github.com/nu9ve/core/blob/77342dc888a87b974254a832533127a322f5aa9a/contracts/nu9ve-fs-v1.md).
 
 - **Pinned, not copied.** `rust/nu9ve-json` and `rust/nu9ve-fs` join `vendor/nu9ve-core.paths` at the same commit (`c5be0f7`); `src-tauri` uses them by path, like Clipper. Their exact dependencies (libc 0.2.191, windows-sys 0.61.2, serde_json 1.0.154, sha2 0.10.9, tempfile 3.27.0) were already in `Cargo.lock`: the lockfile only gains the two crates.
 - **`vendor` is excluded from the workspace.** Path dependencies inside the workspace folder become members otherwise, and `cargo fmt --all` could rewrite the pinned copy.
@@ -362,7 +454,7 @@ The maintainer asked to install curado on Windows and to find which native layer
 - **Stems find a Windows venv** at `Scripts\python.exe`, and `USERPROFILE` stands in for `HOME`. FLAC compression stays macOS only (`afconvert`); Windows keeps WAV, which the existing fallback already did.
 - **Tests that need Unix say so.** Tests that drive a `#!/bin/sh` stand-in process (stems, camera helper) are `#[cfg(unix)]`, following `devices.rs`. The rekordbox location test checks Windows drive syntax on Windows instead of a Unix path, which Windows reads as drive `a:`. Windows gains tests for its own volume root, serial and free space.
 - **LF everywhere.** `.gitattributes` pins LF, because Git for Windows defaults to `core.autocrlf=true` and every Prettier check then failed. `.prettierrc.json` records the style the code already follows (single quotes, width 100), which had lived outside the repository.
-- **No output at launch starts by itself; a lost one does not.** Found on a Windows machine with nothing in the jack. With no engine at all there is nothing to interrupt, so a watch tries the default output every 2 s. With an engine, even a failed one, recovery stays manual, because reconfiguring unloads decks and samples mid-set.
+- **No output at launch starts by itself; a lost one does not.** Found on a Windows machine with nothing in the jack. With no engine at all there is nothing to interrupt, so a watch tries the default output every 2 s. With an engine, even a failed one, recovery stays manual to avoid an unexpected route change. ADR-062 supersedes the original behavior of unloading all slots.
 - **Modifier names follow the platform.** `⌥`, `⌃` and Option on macOS; `Alt` and `Ctrl` elsewhere, as the keys print them. `⇧` everywhere. Without a document the macOS form stays, so tests and documentation pictures are unchanged.
 - **Stems on Windows use Demucs on PyTorch, set up like the Mac one.** `scripts/setup-separation.ps1` with `uv`, pinned in `scripts/requirements-separation-windows.txt`: demucs 4.0.1, torch 2.15.0 (CPU wheel from PyPI), torchaudio 2.11.1 and numpy 2.5.4, the versions resolved and verified on 2026-11-06. The worker reads curado's float WAV itself rather than through `torchaudio.load`, which since torchaudio 2.9 needs torchcodec and FFmpeg; keeps models under curado's cache through `TORCH_HOME`; and uses CUDA when torch has it. On Windows it watches curado's process handle, passed as `--parent`, instead of reading standard input, which deadlocked numpy's DLL load; Unix keeps standard input. Python starts with `CREATE_NO_WINDOW`. FLAC stays macOS only.
 - **No Windows installer script yet.** `bun tauri build` already produces a per-user NSIS installer. A `desktop:install` equivalent with running-instance checks is worth it only once the app has been used on Windows. Superseded in part by ADR-034: the installer itself now checks for a running instance and never ends it.
@@ -585,7 +677,7 @@ Engine owns Q/tempo/phase/deferred cues; React timers never sync audio. Sync doe
 
 ## ADR-015 · Local installer and LaunchServices — accepted (2026-10-26)
 
-Requested: leave an updated local app after app changes for Spotlight/Raycast. `desktop:install` builds by default, installs at `~/Applications/curado.app` without sudo, verifies identifier/signature/executable hash, stages before replacing, renames with rollback and registers LaunchServices. No preferences/library/original changes, automatic launch or forced quit. It refuses an open installed app to avoid replacing playing resources. Indexing/manual launch are separate from copy/registration checks. Documentation-only edits do not change that binary.
+Requested: leave an updated local app after app changes for Spotlight/Raycast. `desktop:install` builds by default, installs at `~/Applications/curado.app` without sudo, verifies identifier/signature/executable hash, stages before replacing, renames with rollback and registers LaunchServices. No preferences/library/original changes, automatic launch or forced quit. It refuses an open installed app to avoid replacing playing resources. As of 2027-01-01 it rechecks the destination after staging, unregisters the build and requests indexing of the installed copy. Both search metadata fields list BeatBender, Beat Bender, BendBeat and Bend Beat under macos-app-v1 §9. Discovery and manual launch remain separate checks. Documentation-only edits do not change that binary.
 
 ## ADR-013 · Playing hot cues and linked transport — accepted (2026-10-26)
 
