@@ -1,3 +1,8 @@
+// Reuse Tauri's manifest only for the library test harness (see build.rs).
+#[cfg(all(test, windows, target_env = "msvc"))]
+#[link(name = "resource", kind = "dylib")]
+unsafe extern "C" {}
+
 mod action;
 mod agent;
 mod annotations;

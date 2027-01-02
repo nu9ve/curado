@@ -31,9 +31,38 @@ async function exists(path: string) {
   }
 }
 
+async function checkDestination(destination: string, expected: string, previous: boolean) {
+  if (previous) {
+    if ((await lstat(destination)).isSymbolicLink())
+      throw new Error('El destino es un enlace simbólico; no se reemplazó.');
+    if (identifier(destination) !== expected)
+      throw new Error('Hay otra app en el destino; no se reemplazó.');
+  }
+  const processes = Bun.spawnSync(['/bin/ps', '-axww', '-o', 'command='], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  if (processes.exitCode !== 0)
+    throw new Error('No se pudo comprobar si la app instalada sigue abierta.');
+  if (
+    processes.stdout
+      .toString()
+      .split('\n')
+      .some((p) => p.trim().startsWith(join(destination, 'Contents/MacOS/curado')))
+  )
+    throw new Error('Cierra curado instalada antes de actualizarla; no se detuvo su audio.');
+}
+
 /** Copy/verify first, then rename with rollback. Never touch app data or music. */
-export async function promoteBundle(staged: string, destination: string, backup: string) {
+export async function promoteBundle(
+  staged: string,
+  destination: string,
+  backup: string,
+  check: (previous: boolean) => Promise<void>,
+) {
   const previous = await exists(destination);
+  // Copying and verifying can take long enough for the player to have started.
+  await check(previous);
   if (previous) await rename(destination, backup);
   try {
     await rename(staged, destination);
@@ -56,25 +85,8 @@ async function main() {
   if (identifier(source) !== config.identifier)
     throw new Error('El bundle compilado tiene otro identificador.');
   run(['/usr/bin/codesign', '--verify', '--deep', '--strict', source]);
-  if (await exists(destination)) {
-    if ((await lstat(destination)).isSymbolicLink())
-      throw new Error('El destino es un enlace simbólico; no se reemplazó.');
-    if (identifier(destination) !== config.identifier)
-      throw new Error('Hay otra app en el destino; no se reemplazó.');
-  }
-  const processes = Bun.spawnSync(['/bin/ps', '-ax', '-o', 'command='], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  if (processes.exitCode !== 0)
-    throw new Error('No se pudo comprobar si la app instalada sigue abierta.');
-  if (
-    processes.stdout
-      .toString()
-      .split('\n')
-      .some((p) => p.trim().startsWith(join(destination, 'Contents/MacOS/curado')))
-  )
-    throw new Error('Cierra curado instalada antes de actualizarla; no se detuvo su audio.');
+  const check = (previous: boolean) => checkDestination(destination, config.identifier, previous);
+  await check(await exists(destination));
   if (flags.has('--check')) {
     console.log(`Bundle y destino comprobados. Instalación prevista: ${destination}`);
     return;
@@ -94,13 +106,20 @@ async function main() {
         .digest('hex');
     if ((await digest(source)) !== (await digest(staged)))
       throw new Error('La copia no coincide con el binario compilado.');
-    await promoteBundle(staged, destination, backup);
+    await promoteBundle(staged, destination, backup, check);
     promoted = true;
-    run([
-      '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister',
-      '-f',
-      destination,
-    ]);
+    const register =
+      '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
+    run([register, '-f', destination]);
+    // Only the installed copy should appear in launchers (macos-app-v1 §9).
+    // The build might never have been registered. Indexing is also optional on this volume.
+    for (const args of [
+      [register, '-u', source],
+      ['/usr/bin/mdimport', destination],
+    ]) {
+      const result = Bun.spawnSync(args, { stderr: 'inherit' });
+      if (result.exitCode !== 0) console.warn(`curado instalada. Pendiente: ${args.join(' ')}`);
+    }
     console.log(
       `curado instalada y registrada: ${destination}\nBinario SHA-256: ${await digest(destination)}\nSpotlight/Raycast pueden tardar en actualizar su índice. No se abrió la app.`,
     );

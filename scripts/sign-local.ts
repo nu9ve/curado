@@ -2,13 +2,26 @@ import { chmod, copyFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { agentBinary } from './build-agent';
 import { carry, program } from './build-installer';
+import { candidateLabel } from './candidate-mac';
 
-/** HEAD, or null if a tracked file differs from it. */
-function cleanCommit(root: string): string | null {
+/** A new source file can affect the build even before it is staged. */
+export function cleanCommit(root: string): string | null {
   const git = (...args: string[]) => Bun.spawnSync(['git', ...args], { cwd: root });
-  const status = git('status', '--porcelain', '--untracked-files=no');
+  const status = git('status', '--porcelain', '--untracked-files=normal');
   if (status.exitCode !== 0 || status.stdout.toString().trim()) return null;
-  return git('rev-parse', 'HEAD').stdout.toString().trim() || null;
+  const head = git('rev-parse', '--verify', 'HEAD');
+  return head.exitCode === 0 ? head.stdout.toString().trim() || null : null;
+}
+
+export function checkBuildMetadata(
+  fields: Record<string, unknown>,
+  release: boolean,
+  sequence?: string,
+) {
+  if (release && (sequence !== undefined || 'CuradoCandidate' in fields))
+    throw new Error('Rebuild without the local candidate marker for distribution.');
+  if (!release && ('CuradoCandidate' in fields || 'Nu9veBuildID' in fields))
+    throw new Error('Stale build metadata. Rebuild the bundle before signing.');
 }
 
 /**
@@ -28,7 +41,7 @@ function cleanCommit(root: string): string | null {
  * nu9ve_sign.py refuses it without a «Developer ID Application» certificate. The notary profile is
  * CURADO_NOTARY_PROFILE, or `nu9ve-notary`.
  */
-if (process.platform === 'darwin') {
+if (import.meta.main && process.platform === 'darwin') {
   const root = resolve(import.meta.dir, '..');
   const release = process.argv.includes('--release');
   const given = process.argv.slice(2).find((argument) => !argument.startsWith('--'));
@@ -41,6 +54,11 @@ if (process.platform === 'darwin') {
     process.env.APPLE_SIGNING_IDENTITY ??
     mac.bundle?.macOS?.signingIdentity ??
     base.bundle?.macOS?.signingIdentity;
+  const plist = resolve(bundle, 'Contents/Info.plist');
+  const sequence = process.env.CURADO_LOCAL_RC;
+  const metadata = Bun.spawnSync(['/usr/bin/plutil', '-convert', 'json', '-o', '-', plist]);
+  if (metadata.exitCode !== 0) throw new Error('Cannot read Info.plist');
+  checkBuildMetadata(JSON.parse(metadata.stdout.toString()), release, sequence);
   if (!release) {
     await mkdir(dirname(resolve(bundle, agent)), { recursive: true });
     await copyFile(agentBinary, resolve(bundle, agent));
@@ -48,6 +66,8 @@ if (process.platform === 'darwin') {
     await carry(bundle);
     await chmod(resolve(bundle, program), 0o755);
     const stamps = [['Nu9veBuildDate', new Date().toISOString()]];
+    if (sequence !== undefined)
+      stamps.push(['CuradoCandidate', candidateLabel(base.version, sequence)]);
     const commit = cleanCommit(root);
     if (commit) stamps.push(['Nu9veBuildID', commit]);
     else console.warn('This checkout has changes: the build names no commit.');

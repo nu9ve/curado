@@ -55,4 +55,15 @@ fn main() {
             .app_manifest(tauri_build::AppManifest::new().commands(app_commands::COMMANDS)),
     )
     .expect("Application command permissions must compile");
+
+    // tauri-winres links resource.lib only to binaries. The library test
+    // executable also imports TaskDialogIndirect and needs Common Controls 6.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        println!(
+            "cargo:rustc-link-search=native={}",
+            std::env::var("OUT_DIR").unwrap()
+        );
+    }
 }

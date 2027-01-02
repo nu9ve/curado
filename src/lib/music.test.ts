@@ -25,12 +25,24 @@ test('installation rolls back the old app if promotion fails', async () => {
       backup = join(dir, 'previous.app');
     await mkdir(destination);
     await writeFile(join(destination, 'identity'), 'old');
-    await expect(promoteBundle(join(dir, 'missing.app'), destination, backup)).rejects.toThrow();
+    const ready = async (previous: boolean) => {
+      expect(previous).toBe(true);
+    };
+    await expect(
+      promoteBundle(join(dir, 'missing.app'), destination, backup, ready),
+    ).rejects.toThrow();
     expect(await readFile(join(destination, 'identity'), 'utf8')).toBe('old');
     const staged = join(dir, 'new.app');
     await mkdir(staged);
     await writeFile(join(staged, 'identity'), 'new');
-    await promoteBundle(staged, destination, backup);
+    await expect(
+      promoteBundle(staged, destination, backup, async () => {
+        throw new Error('player opened while copying');
+      }),
+    ).rejects.toThrow('player opened while copying');
+    expect(await readFile(join(destination, 'identity'), 'utf8')).toBe('old');
+    expect(await readFile(join(staged, 'identity'), 'utf8')).toBe('new');
+    await promoteBundle(staged, destination, backup, ready);
     expect(await readFile(join(destination, 'identity'), 'utf8')).toBe('new');
     expect(await readFile(join(backup, 'identity'), 'utf8')).toBe('old');
   } finally {

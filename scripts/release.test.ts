@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
+import { checkBuildMetadata } from './sign-local';
+import { candidateLabel } from './candidate-mac';
+import config from '../src-tauri/tauri.conf.json';
 import { carried } from './build-installer';
+import { macFlags } from './build-mac';
+import { checkPaths } from './check-mac-installer';
 import { complete, notices, visualCpp, type Part } from './notices';
 import { contrast } from '../src/lib/theme';
 import layout from '../installer/macos/window.json';
@@ -9,6 +14,34 @@ const part = (over: Partial<Part>): Part => ({
   ...{ name: 'a', version: '1.0.0', license: 'MIT', source: 'https://example.com/a' },
   ...{ authors: [], texts: ['The text of a'] },
   ...over,
+});
+
+describe('candidate identity', () => {
+  test('the app version is numeric and matches both package managers and the lock', async () => {
+    const source = (file: string) => Bun.file(new URL('../' + file, import.meta.url)).text();
+    expect(config.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(JSON.parse(await source('package.json')).version).toBe(config.version);
+    for (const file of ['src-tauri/Cargo.toml', 'Cargo.lock']) {
+      expect((await source(file)).match(/^name = "curado"\r?\nversion = "([^"]+)"/m)?.[1]).toBe(
+        config.version,
+      );
+    }
+  });
+  test('a marked bundle cannot be promoted or reused by the signing step', () => {
+    const local = { CuradoCandidate: '0.3.0-rc.1' };
+    expect(() => checkBuildMetadata(local, true)).toThrow('local candidate');
+    expect(() => checkBuildMetadata({}, true, '1')).toThrow('local candidate');
+    expect(() => checkBuildMetadata(local, false)).toThrow('Stale');
+    expect(() => checkBuildMetadata({ Nu9veBuildID: 'old' }, false)).toThrow('Stale');
+    expect(() => checkBuildMetadata({}, false, '1')).not.toThrow();
+    expect(() => checkBuildMetadata({ Nu9veBuildID: 'current' }, true)).not.toThrow();
+  });
+  test('the local RC label cannot become a path or a platform version', () => {
+    expect(candidateLabel('0.3.0', '1')).toBe('0.3.0-rc.1');
+    expect(() => candidateLabel('0.3.0-rc.1', '2')).toThrow();
+    for (const invalid of ['', '0', '01', '../2', 'release', '-1', '1.2'])
+      expect(() => candidateLabel('0.3.0', invalid)).toThrow();
+  });
 });
 
 describe('third-party notices', () => {
@@ -73,6 +106,35 @@ describe('the disk image window', () => {
   });
 });
 
+describe('Mac distribution paths', () => {
+  const home = '/Users/Example Person';
+  const checkout = home + '/code/curado';
+  test('Rust flags keep spaces and map the more specific checkout last', () => {
+    const flags = macFlags({ RUSTFLAGS: '-C opt-level=3' }, home, checkout).split('\x1f');
+    expect(flags).toEqual([
+      '-C',
+      'opt-level=3',
+      `--remap-path-prefix=${home}=home`,
+      `--remap-path-prefix=${checkout}=curado`,
+      '-Clink-arg=-Wl,-S',
+    ]);
+    const encoded = '-L/extra path\x1f-Copt-level=2';
+    expect(
+      macFlags({ CARGO_ENCODED_RUSTFLAGS: encoded, RUSTFLAGS: '-Dwarnings' }, home, checkout),
+    ).toStartWith(encoded + '\x1f--remap');
+  });
+  test('a home or external checkout path in a binary stops distribution', () => {
+    for (const encoding of ['utf8', 'utf16le'] as const)
+      for (const folder of [home, '/Volumes/Build']) {
+        const bytes = Buffer.from('\0' + folder + '/src/main.rs\0', encoding);
+        expect(() => checkPaths(bytes, 'curado', home, '/Volumes/Build')).toThrow(
+          'Local build path',
+        );
+      }
+    checkPaths(Buffer.from('curado/src/main.rs'), 'curado', home, checkout);
+  });
+});
+
 describe('the Mac installer', () => {
   const source = (path: string) => Bun.file(new URL(`../${path}`, import.meta.url)).text();
   test('it carries only files of this repository and the generated icons', () => {
@@ -90,6 +152,17 @@ describe('the Mac installer', () => {
     expect(words).toContain('install.running() == nil ? nil : open(say)');
     expect(words).not.toMatch(/terminate|kill\(/);
   });
+  test('the two search name lists agree and keep curado as the display name', async () => {
+    const plist = await source('src-tauri/Info.plist');
+    const group = plist.match(
+      /<key>CFBundleAlternateNames<\/key>\s*<array>([\s\S]*?)<\/array>/,
+    )![1];
+    const names = [...group.matchAll(/<string>(.*?)<\/string>/g)].map((match) => match[1]);
+    expect(names).toEqual(['BeatBender', 'Beat Bender', 'BendBeat', 'Bend Beat']);
+    expect(plist.match(/<key>MDItemKeywords<\/key>\s*<string>(.*?)<\/string>/)?.[1]).toBe(
+      names.join(', '),
+    );
+  });
   test('it speaks the languages curado declares, and each text has both', async () => {
     const plist = await source('src-tauri/Info.plist');
     expect(plist).toMatch(
@@ -105,5 +178,9 @@ describe('the Mac installer', () => {
     for (const text of ['--no-install', 'CURADO_INSTALLER'])
       for (const code of [rust, swift]) expect(code).toContain(`"${text}"`);
     expect(rust).toContain('"curado-installer"');
+    const shared = await source('vendor/nu9ve-core/swift/Sources/Nu9veStage/SelfInstall.swift');
+    expect(shared).toContain('how.createsNewApplicationInstance = true');
+    expect(shared).toContain('how.arguments = ["--no-install"]');
+    expect(shared).toContain('openApplication(at: target, configuration: how)');
   });
 });

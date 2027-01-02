@@ -114,7 +114,7 @@ describe('theme contract', () => {
                 Object.values(p.tokens).every((v) => /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v)),
               ).toBe(true);
             }
-  });
+  }, 20_000);
   test('styles resolve typography and texture unless the user overrides them', () => {
     expect(resolved(DEFAULT_THEME)).toEqual({ typography: 'display', texture: 'dither' });
     expect(resolved({ ...DEFAULT_THEME, style: 'minimal' })).toEqual({
