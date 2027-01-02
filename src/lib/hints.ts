@@ -1,5 +1,5 @@
 import type { Action, AppSnapshot, Audio, KeyBinding } from './types';
-import { actionLabel, allowedInMode, bindingLabel } from './keyboard';
+import { isMasterFx, actionLabel, allowedInMode, bindingLabel } from './keyboard';
 import { currentLanguage, tr } from './language';
 
 export interface HintTarget {
@@ -570,7 +570,17 @@ export function parseHintAction(token = ''): Action | undefined {
   const slot = Number(parts[0]);
   const kind = parts[1];
   const value = Number(parts[2]);
-  if (!Number.isInteger(slot) || slot < 0 || slot > 5 || !kind || !Number.isFinite(value)) return;
+  if (
+    !Number.isInteger(slot) ||
+    slot < 0 ||
+    slot > 9 ||
+    (slot > 1 &&
+      !['trigger', 'play', 'pause', 'stop', 'toggle', 'seek', 'gain', 'rate'].includes(kind) &&
+      !isMasterFx({ slot, kind, value })) ||
+    !kind ||
+    !Number.isFinite(value)
+  )
+    return;
   return { slot, kind, value };
 }
 
@@ -595,14 +605,17 @@ export function describeHint(target: HintTarget, keys: KeyBinding[], snapshot: A
       'pauseBoth',
       'cueBoth',
       'sampler',
+      'cueMix',
+      'cueLevel',
+      'masterCue',
       'autoGain',
     ].includes(action.kind) ||
-      (action.kind.startsWith('beatFx') && action.slot === 2));
+      isMasterFx(action));
   const tone = action && !global && action.slot < 2 ? (action.slot ? 'b' : 'a') : 'master';
   const scope =
     action && !global
       ? `${action.slot < 2 ? `Deck ${action.slot ? 'B' : 'A'}` : `Sample ${action.slot - 1}`} · `
-      : action?.kind.startsWith('beatFx')
+      : action && isMasterFx(action)
         ? 'Master · '
         : '';
   const numbered =

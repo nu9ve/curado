@@ -1,3 +1,4 @@
+import { usePadKeys } from '../lib/pad-keys';
 import { cueColor, useCueInfo } from '../lib/cues';
 import { tr } from '../lib/language';
 import { useId, useState } from 'react';
@@ -97,6 +98,7 @@ export function Deck({
   const tag = (kind: string, value = 0, digit = false) => keyFor(keys, index, kind, value, digit);
   const empty = !track || loading;
   const [padMode, setPadMode] = useState<'cue' | 'loop' | 'jump' | 'roll'>('cue');
+  usePadKeys(index, { mode: padMode, empty: !!empty, classic: true });
   return (
     <section
       className={`deck deck-${index} tone-${tone} ${slot.playing ? 'is-playing' : ''}`}

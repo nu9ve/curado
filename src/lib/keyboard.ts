@@ -15,7 +15,7 @@ const key = (
   action: { slot, kind, value },
 });
 /** What each hand reaches, mirrored: the same finger does the same job on either deck. */
-const HANDS = [
+export const HANDS = [
   {
     slot: 0,
     pads: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyQ', 'KeyW', 'KeyE', 'KeyR'],
@@ -235,6 +235,11 @@ export function bindingLabel(binding: KeyBinding, mac = isMacPlatform()) {
         .join('+');
   return `${modifier ? `${modifier} ` : ''}${keyLabel(binding.code)}`;
 }
+/** Unit 2 is the master for effects, but sample 1 for transport. */
+export function isMasterFx({ slot, kind }: KeyBinding['action']) {
+  return slot === 2 && (kind.startsWith('beatFx') || kind.startsWith('fxTouch'));
+}
+
 export function actionLabel(kind: string) {
   if (currentLanguage() === 'en') {
     const english: Record<string, string> = {

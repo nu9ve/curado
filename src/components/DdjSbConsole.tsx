@@ -1,3 +1,4 @@
+import { usePadKeys } from '../lib/pad-keys';
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
@@ -182,6 +183,7 @@ function DdjDeck({
   const empty = !slot.id || busy;
   const [mode, setMode] = useState<DdjPadMode>('cue');
   const [shift, setShift] = useState(false);
+  usePadKeys(index, { mode, ddj: true, empty, shift, samples: { selected, loading, onLoad } });
   const send = (kind: string, value = 0) => control(index, kind, value).catch(onError);
   const outside = Math.abs(slot.tuning.rate - 1) > tempoRange + 0.000001;
   const rangeLabel = `±${Math.round(tempoRange * 100)}%`;

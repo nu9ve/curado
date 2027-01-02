@@ -41,6 +41,7 @@ export function useJog(
 ) {
   const ref = useRef<HTMLButtonElement>(null);
   const drag = useRef<{
+    pointer: number;
     angle: number;
     moved: boolean;
     touching: boolean;
@@ -76,8 +77,8 @@ export function useJog(
       else control(index, 'nudge', amount * 0.05).catch(onError);
     };
     element.addEventListener('wheel', wheel, { passive: false });
-    return () => {
-      element.removeEventListener('wheel', wheel);
+    const cancel = () => {
+      delete element.dataset.touch;
       const state = drag.current;
       drag.current = null;
       cancelAnimationFrame(state?.frame ?? 0);
@@ -85,23 +86,38 @@ export function useJog(
         control(index, state.touching ? 'jogTouch' : 'jogBend', 0).catch(onError);
       }
     };
+    window.addEventListener('blur', cancel);
+    return () => {
+      element.removeEventListener('wheel', wheel);
+      window.removeEventListener('blur', cancel);
+      cancel();
+    };
   }, [index, onError]);
   return {
     ref,
     wasDragged: () => moved.current,
     handlers: {
       onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+        if (drag.current) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         moved.current = false;
         const { angle, reach } = measure(e.currentTarget, e.clientX, e.clientY);
         // The edge of the wheel never scratches. A stopped record just moves under the hand.
         const touching = !playing || (vinyl && reach < 0.8);
-        drag.current = { angle, moved: false, touching, pending: 0, frame: 0, rim: 0 };
+        drag.current = {
+          pointer: e.pointerId,
+          angle,
+          moved: false,
+          touching,
+          pending: 0,
+          frame: 0,
+          rim: 0,
+        };
         e.currentTarget.dataset.touch = String(touching);
       },
       onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
         const state = drag.current;
-        if (!state) return;
+        if (state?.pointer !== e.pointerId) return;
         const { angle } = measure(e.currentTarget, e.clientX, e.clientY);
         const delta = angleDelta(state.angle, angle);
         if (!state.moved && Math.abs(delta) < 0.03) return;
@@ -122,8 +138,8 @@ export function useJog(
       },
       onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
         const state = drag.current;
+        if (state?.pointer !== e.pointerId) return;
         delete e.currentTarget.dataset.touch;
-        if (!state) return;
         cancelAnimationFrame(state.frame);
         drag.current = null;
         if (!state.moved) return;
@@ -140,15 +156,41 @@ export function useJog(
  * For what lasts while held. On the window, since a pad under a moving pointer can lose its
  * capture, and an effect or roll must never stay stuck on because of that.
  */
-function whenLifted(run: () => void) {
-  const lifted = () => {
+function whenLifted(pointer: number, run: () => void) {
+  const lifted = (e: Event) => {
+    if ('pointerId' in e && e.pointerId !== pointer) return;
+    window.removeEventListener('blur', lifted);
     window.removeEventListener('pointerup', lifted);
     window.removeEventListener('pointercancel', lifted);
     run();
   };
+  window.addEventListener('blur', lifted);
   window.addEventListener('pointerup', lifted);
   window.addEventListener('pointercancel', lifted);
 }
+// Enter and Space can end over another control after Tab or a page change.
+function holdFromFocus(
+  e: React.KeyboardEvent<HTMLButtonElement>,
+  down: () => void,
+  up: () => void,
+) {
+  if (!tabbed() || (e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+  e.preventDefault();
+  const button = e.currentTarget;
+  const code = e.code;
+  const finish = (event: Event) => {
+    if ('code' in event && event.code !== code) return;
+    button.removeEventListener('blur', finish);
+    window.removeEventListener('keyup', finish, true);
+    window.removeEventListener('blur', finish);
+    up();
+  };
+  button.addEventListener('blur', finish);
+  window.addEventListener('keyup', finish, true);
+  window.addEventListener('blur', finish);
+  down();
+}
+
 /** How far up a drag reaches the most, for a pointer without pressure. */
 const TRIGGER_DRAG = 90;
 /** A Beat FX while held: harder, or dragging upward, means more. The track never stops. */
@@ -202,26 +244,19 @@ function TriggerPad({
         level.current = 0;
         const startY = e.clientY;
         const move = (event: PointerEvent) => {
+          if (event.pointerId !== e.pointerId) return;
           const up = (startY - event.clientY) / TRIGGER_DRAG;
           setLevel(Math.max(0, Math.min(1, Math.max(up, currentPressure()))));
         };
         const stopPressure = onPressure((next) => setLevel(next));
         window.addEventListener('pointermove', move);
-        whenLifted(() => {
+        whenLifted(e.pointerId, () => {
           window.removeEventListener('pointermove', move);
           stopPressure();
           lift();
         });
       }}
-      onKeyDown={(e) => {
-        if (tabbed() && (e.key === 'Enter' || e.key === ' ') && !e.repeat) {
-          e.preventDefault();
-          trigger.press(kind, false, touching(), send);
-        }
-      }}
-      onKeyUp={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') lift();
-      }}
+      onKeyDown={(e) => holdFromFocus(e, () => trigger.press(kind, false, touching(), send), lift)}
     >
       <span>{label}</span>
     </button>
@@ -310,19 +345,11 @@ export function PerformancePads({
               : tr('Termina la pista con este efecto', 'Ends the track with this effect')
           }
           data-action={act(index, 'releaseFx', kind)}
-          onPointerDown={() => {
+          onPointerDown={(event) => {
             hold();
-            whenLifted(release);
+            whenLifted(event.pointerId, release);
           }}
-          onKeyDown={(e) => {
-            if (tabbed() && (e.key === 'Enter' || e.key === ' ') && !e.repeat) {
-              e.preventDefault();
-              hold();
-            }
-          }}
-          onKeyUp={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') release();
-          }}
+          onKeyDown={(e) => holdFromFocus(e, hold, release)}
         >
           <span>{label}</span>
         </button>
@@ -376,22 +403,11 @@ export function PerformancePads({
               )
         }
         data-action={act(index, 'roll', beats)}
-        onPointerDown={() => {
+        onPointerDown={(event) => {
           hold();
-          whenLifted(release);
+          whenLifted(event.pointerId, release);
         }}
-        onKeyDown={(e) => {
-          if (tabbed() && (e.key === 'Enter' || e.key === ' ') && !e.repeat) {
-            e.preventDefault();
-            hold();
-          }
-        }}
-        onKeyUp={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') release();
-        }}
-        onBlur={() => {
-          if (slot.rolling) release();
-        }}
+        onKeyDown={(e) => holdFromFocus(e, hold, release)}
       >
         <span>{beatLabel(beats)}</span>
       </button>

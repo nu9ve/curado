@@ -32,6 +32,7 @@ pub fn open(dir: &Path, rate: u32) -> (AppState, Renderer) {
             resume: Mutex::new(Store::read(&db)),
             db: Mutex::new(db),
             output: Mutex::new(Some(output)),
+            input: Default::default(),
             visuals: Mutex::new(crate::visuals::Visuals::new()),
             midi: Mutex::new(crate::midi::Midi::new(vec![], None, false)),
             data_dir: dir.into(),

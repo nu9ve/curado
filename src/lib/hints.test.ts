@@ -128,3 +128,16 @@ test('help disclosure stays keyboard accessible and starts with hidden details',
   expect(expanded).toContain('aria-expanded="true"');
   expect(expanded).not.toContain('hidden=""');
 });
+
+test('master touch FX and all eight samples have distinct destinations', () => {
+  const s = snapshot();
+  for (const token of ['2:fxTouch:4', '2:beatFxOn:1', '2:fxTouchBeats:1']) {
+    const hint = describeHint({ label: '', actions: token }, DEFAULT_KEYS, s);
+    expect(hint.label).toStartWith('Master ·');
+    expect(hint.tone).toBe('master');
+  }
+  for (let i = 2; i < 10; i++)
+    expect(
+      describeHint({ label: '', actions: i + ':trigger:0' }, DEFAULT_KEYS, s).label,
+    ).toStartWith('Sample ' + (i - 1) + ' ·');
+});

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Action, KeyBinding } from './types';
-import { actionLabel, bindingLabel } from './keyboard';
+import { isMasterFx, actionLabel, bindingLabel } from './keyboard';
 import { tr } from './language';
 
 /**
@@ -49,8 +49,13 @@ const subscribe = (fn: () => void) => {
 const emit = () => listeners.forEach((fn) => fn());
 export const useHud = () => useSyncExternalStore(subscribe, () => entries);
 
-function describe(a: Action) {
+export function describe(a: Action) {
+  if (isMasterFx(a)) return `Master · ${actionLabel(a.kind)}`;
+  if (['cueMix', 'cueLevel', 'masterCue', 'sampler', 'autoGain'].includes(a.kind))
+    return `Mixer · ${actionLabel(a.kind)}`;
   const target = a.slot < 2 ? (a.slot ? 'B' : 'A') : `S${a.slot - 1}`;
+  if (a.kind === 'crossfader' && ![0, 0.5, 1].includes(a.value))
+    return `Crossfader ${Math.round(a.value * 100)}%`;
   if (a.kind === 'crossfader')
     return `Crossfader ${['A', tr('centro', 'center'), 'B'][Math.round(a.value * 2)]}`;
   if (['panic', 'master', 'playBoth', 'pauseBoth', 'cueBoth'].includes(a.kind))
@@ -64,17 +69,31 @@ function describe(a: Action) {
 export function feedback(binding: KeyBinding, ok = true) {
   flash(`[data-action~="${CSS.escape(actionKey(binding.action))}"]`);
   flash(`[data-key="${CSS.escape(binding.code)}"]`);
+  show(binding.action, bindingLabel(binding), ok);
+}
+
+/** A batch reflects actions already dispatched by the MIDI worker. Never echo them. */
+export function midiFeedback(actions: Action[]) {
+  const recent = actions.slice(-8);
+  for (const action of recent) {
+    if (typeof document !== 'undefined') flash(`[data-action~="${CSS.escape(actionKey(action))}"]`);
+  }
+  const last = recent.at(-1);
+  if (last) show(last, 'MIDI', true);
+}
+function show(action: Action, key: string, ok: boolean) {
   const entry = {
     id: ++counter,
-    key: bindingLabel(binding),
-    label: ok
-      ? describe(binding.action)
-      : `${describe(binding.action)} · ${tr('no disponible', 'unavailable')}`,
-    slot: binding.action.slot,
+    key,
+    label: ok ? describe(action) : `${describe(action)} · ${tr('no disponible', 'unavailable')}`,
+    slot: action.slot,
   };
-  entries = [...entries.slice(-3), entry];
+  // Continuous controllers refresh a single line, leaving keyboard history readable.
+  const prior = key === 'MIDI' ? entries.filter((e) => e.key !== key) : entries;
+  entries = [...prior.slice(-3), entry];
   emit();
   setTimeout(() => {
+    if (!entries.includes(entry)) return;
     entries = entries.filter((e) => e.id !== entry.id);
     emit();
   }, 1100);

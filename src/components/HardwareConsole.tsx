@@ -1,3 +1,4 @@
+import { usePadKeys } from '../lib/pad-keys';
 import { GridDot } from './MidiGuide';
 import {
   createContext,
@@ -484,6 +485,12 @@ function RxDeck({
   const [vinyl, setVinyl] = useState(true);
   const [sensitivity, setSensitivity] = useState(1);
   const [shift, setShift] = useState(false);
+  usePadKeys(index, {
+    mode: padMode,
+    empty,
+    shift,
+    samples: { selected, loading: loadingSlots, onLoad },
+  });
   const jog = useJog(index, slot.playing, vinyl, sensitivity, onError);
   const cueInfo = useCueInfo(slot.id || undefined);
   const send = (kind: string, value = 0) => control(index, kind, value).catch(onError);
@@ -701,6 +708,7 @@ function RxDeck({
         data-help="jog"
         {...jog.handlers}
         onPointerCancel={jog.handlers.onPointerUp}
+        onLostPointerCapture={jog.handlers.onPointerUp}
       >
         <JogDisc index={index} slot={slot} readoutId={readoutId} />
       </button>

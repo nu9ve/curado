@@ -1,5 +1,5 @@
 import { bindingAction, bindingCommand } from './commands';
-import { actionLabel } from './keyboard';
+import { isMasterFx, actionLabel } from './keyboard';
 import { tr } from './language';
 import type {
   Action,
@@ -59,10 +59,12 @@ export const CUE_KINDS = ['cue', 'setCue', 'clearCue'];
 export function targetLabel(action: Action, numbered = true) {
   const { slot, kind, value } = action;
   if (kind === 'trigger') return `Sample ${slot - 1} · ${actionLabel(kind)}`;
-  if (['crossfader', 'master', 'cueMix', 'cueLevel', 'panic', 'listMove'].includes(kind))
+  if (
+    ['crossfader', 'master', 'cueMix', 'cueLevel', 'masterCue', 'panic', 'listMove'].includes(kind)
+  )
     return `Mixer · ${actionLabel(kind)}`;
   if (kind === 'sampler') return `Mixer · ${actionLabel(kind)}`;
-  if (slot === 2 && kind.startsWith('beatFx')) return `Master · ${actionLabel(kind)}`;
+  if (isMasterFx(action)) return `Master · ${actionLabel(kind)}`;
   const deck = `Deck ${DECKS[slot] ?? slot + 1}`;
   if (numbered && CUE_KINDS.includes(kind)) return `${deck} · ${actionLabel(kind)} ${value + 1}`;
   if (numbered && kind === 'loopBeats') return `${deck} · ${actionLabel(kind)} ${value}`;

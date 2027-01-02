@@ -65,6 +65,7 @@ pub struct AppState {
     decode_gate: Mutex<()>,
     midi: Mutex<midi::Midi>,
     visuals: Mutex<visuals::Visuals>,
+    input: midi::Input,
     tracking: Arc<tracking::Tracking>,
     data_dir: PathBuf,
     cache_dir: PathBuf,
@@ -1747,7 +1748,7 @@ fn midi_grid_library(view: grid::LibraryView, state: tauri::State<'_, Arc<AppSta
 async fn midi_grid(enabled: bool, state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
     let s = state.inner().clone();
     work(move || {
-        s.midi.lock().unwrap().grid.set_enabled(enabled);
+        s.midi.lock().unwrap().grid.set_enabled(enabled, &s);
         s.db.lock().unwrap().save("midi-grid", &enabled)
     })
     .await
@@ -1988,6 +1989,7 @@ pub fn run() {
                 output: Mutex::new(output),
                 audio_error: Mutex::new(error),
                 decode_gate: Mutex::new(()),
+                input: Default::default(),
                 midi: Mutex::new(midi::Midi::new(bindings, remembered, grid_enabled)),
                 visuals: Mutex::new(visuals::Visuals::new()),
                 tracking: Arc::default(),
@@ -2057,6 +2059,10 @@ pub fn run() {
                                 o.collect();
                             }
                             let _ = handle.emit("engine:state", snap);
+                            let actions = telemetry.input.take();
+                            if !actions.is_empty() {
+                                let _ = handle.emit_to("main", "input:action", actions);
+                            }
                         } else {
                             let live = telemetry
                                 .output

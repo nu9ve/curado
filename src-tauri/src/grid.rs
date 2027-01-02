@@ -3,7 +3,8 @@
 //! connected, sends actions and draws the lights from the engine's state. See docs/MIDI.md.
 
 use crate::midi::PresetInit;
-use crate::suite::{self, Link, Route};
+use crate::suite;
+use crate::suite::{Link, Route};
 use crate::{session, AppState};
 use crossbeam_queue::ArrayQueue;
 use curado_audio::{Action, Snapshot};
@@ -15,7 +16,11 @@ use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnec
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU8, Ordering::Acquire, Ordering::Release};
+use std::sync::atomic::{
+    AtomicBool,
+    Ordering::{Acquire, Relaxed},
+};
+use std::sync::atomic::{AtomicU8, Ordering::Release};
 use std::sync::{Arc, Mutex};
 
 /// How often curado looks for the grid, or notices it gone.
@@ -602,7 +607,6 @@ impl Ports {
 }
 
 /// The connection to the nu9ve agent (`nu9ve-surface/1`).
-#[cfg(unix)]
 struct Surface {
     client: nu9ve_surface::Client,
     actions: Arc<ArrayQueue<nu9ve_surface::Action>>,
@@ -614,10 +618,7 @@ struct Surface {
 pub fn controllers_dir() -> Option<PathBuf> {
     let root = match std::env::var_os("NU9VE_CONTROLLERS_DIR") {
         Some(over) => Some(PathBuf::from(over)).filter(|p| p.is_absolute())?,
-        #[cfg(unix)]
         None => nu9ve_surface::agent_folder()?.parent()?.join("controllers"),
-        #[cfg(not(unix))]
-        None => return None,
     };
     Some(root.join(PROFILE_FOLDER))
 }
@@ -634,6 +635,8 @@ pub struct Grid {
     source_stamp: Option<std::time::SystemTime>,
     controllers: Option<PathBuf>,
     queue: Arc<ArrayQueue<Raw>>,
+    overflow: Arc<AtomicBool>,
+    pub(crate) lost_input: bool,
     ports: Arc<Mutex<Ports>>,
     enabled: bool,
     page: Option<usize>,
@@ -649,7 +652,6 @@ pub struct Grid {
     error: Option<String>,
     /// The preset's `init` that holds with what is connected, sent to each new engine.
     init: Vec<PresetInit>,
-    #[cfg(unix)]
     surface: Option<Surface>,
     /// The map file last written, and what it routes.
     written: Option<String>,
@@ -693,6 +695,8 @@ impl Grid {
             source_stamp: None,
             controllers: controllers_dir(),
             queue: Arc::new(ArrayQueue::new(256)),
+            overflow: Arc::default(),
+            lost_input: false,
             ports: Arc::default(),
             enabled,
             page: None,
@@ -705,7 +709,6 @@ impl Grid {
             next_paint: 0,
             error: None,
             init: Vec::new(),
-            #[cfg(unix)]
             surface: None,
             written: None,
             routed: Vec::new(),
@@ -728,20 +731,19 @@ impl Grid {
         if !self.enabled {
             return Owner::Off;
         }
-        #[cfg(unix)]
-        if let Some(s) = &self.surface {
-            return match s.mode.load(Acquire) {
-                AGENT => Owner::Agent,
-                WAITING => Owner::Waiting,
-                _ => Owner::Direct,
-            };
+        let mode = self
+            .surface
+            .as_ref()
+            .map_or(DIRECT, |s| s.mode.load(Acquire));
+        match mode {
+            AGENT => Owner::Agent,
+            WAITING => Owner::Waiting,
+            _ => Owner::Direct,
         }
-        Owner::Direct
     }
 
     /// The agent has the Launchpad open for curado, and its version when connected.
     fn agent(&self) -> (bool, Option<String>, bool) {
-        #[cfg(unix)]
         if let Some(s) = &self.surface {
             return s.client.session(|s| {
                 (
@@ -755,7 +757,6 @@ impl Grid {
     }
 
     fn agent_port(&self) -> Option<String> {
-        #[cfg(unix)]
         if let Some(s) = &self.surface {
             return s
                 .client
@@ -861,14 +862,13 @@ impl Grid {
 
     /// curado came to the front: with the agent, its page goes to curado (nu9ve-surface-v1 §5).
     pub fn focus(&self) {
-        #[cfg(unix)]
         if let Some(s) = &self.surface {
             s.client.focus();
         }
     }
 
     /// On by default. Off, curado leaves the Launchpad and the agent alone.
-    pub fn set_enabled(&mut self, enabled: bool) {
+    pub fn set_enabled(&mut self, enabled: bool, app: &AppState) {
         self.enabled = enabled;
         if !enabled {
             // Still linked for the suite page's actions: the map says it is off at the next tick.
@@ -876,7 +876,7 @@ impl Grid {
                 self.leave_agent();
             }
             self.ports.lock().unwrap().close();
-            self.reset_hands();
+            self.reset_hands(app);
         }
         self.map_dirty = true;
         self.next_scan = 0;
@@ -897,11 +897,12 @@ impl Grid {
     }
 
     fn leave_agent(&mut self) {
-        #[cfg(unix)]
-        if let Some(s) = self.surface.take() {
-            s.client.leave(nu9ve_surface::LEAVE_DELAY);
+        {
+            if let Some(s) = self.surface.take() {
+                s.client.leave(nu9ve_surface::LEAVE_DELAY);
+            }
+            self.link = Link::None;
         }
-        self.link = Link::None;
     }
 
     /// `suite.json` sits at the root of `controllers/`, above curado's profile folder (§6).
@@ -928,10 +929,7 @@ impl Grid {
 
     /// The link curado wants now (ADR-056).
     fn wanted_link(&self) -> Link {
-        #[cfg(unix)]
         let reachable = self.controllers.is_some() && nu9ve_surface::agent_folder().is_some();
-        #[cfg(not(unix))]
-        let reachable = false;
         suite::link(
             self.enabled,
             self.preset.is_some(),
@@ -1048,7 +1046,6 @@ impl Grid {
     }
 
     /// Connects to the agent when curado has a grid to offer; the client then says who owns it.
-    #[cfg(unix)]
     fn ensure_surface(&mut self) {
         use nu9ve_surface::{Client, Config, Event, Mode, Notice, Session};
         let wanted = self.wanted_link();
@@ -1077,6 +1074,7 @@ impl Grid {
         let mode = Arc::new(AtomicU8::new(DIRECT));
         let actions = Arc::new(ArrayQueue::new(256));
         let (m, queue) = (mode.clone(), actions.clone());
+        let overflow = self.overflow.clone();
         let mut session = Session::new(suite::APP, None, items);
         // Opened hidden for a suite page action: no page until the window opens (§12.3, §7.1).
         if suite::start_hidden() {
@@ -1092,7 +1090,9 @@ impl Grid {
             Notice::Mode(Mode::Waiting) => m.store(WAITING, Release),
             Notice::Mode(Mode::Direct) => m.store(DIRECT, Release),
             Notice::Event(Event::Action(action)) => {
-                let _ = queue.push(action);
+                if queue.push(action).is_err() {
+                    overflow.store(true, Relaxed);
+                }
             }
             Notice::Event(_) => {}
         });
@@ -1145,7 +1145,7 @@ impl Grid {
         }
     }
 
-    fn scan(&mut self) {
+    fn scan(&mut self, app: &AppState) {
         let Some(profile) = self.preset.as_ref().map(|p| p.profile.clone()) else {
             return;
         };
@@ -1161,7 +1161,7 @@ impl Grid {
         if let Some(port) = open {
             if !names.contains(&port) {
                 self.ports.lock().unwrap().close();
-                self.reset_hands();
+                self.reset_hands(app);
                 self.error = Some(format!("{port} se desconectó."));
             }
             return;
@@ -1192,17 +1192,23 @@ impl Grid {
             .max_by_key(|p| out.port_name(p).ok().as_deref() == Some(name))
             .ok_or("El Launchpad no tiene salida para sus luces")?;
         let queue = self.queue.clone();
+        let overflow = self.overflow.clone();
         let input = input
             .connect(
                 &port,
                 "curado grid input",
                 move |_, data, _| {
-                    if data.len() >= 3 && matches!(data[0] & 0xf0, 0x80 | 0x90 | 0xb0) {
-                        let _ = queue.push(Raw {
-                            status: data[0],
-                            number: data[1],
-                            value: data[2],
-                        });
+                    if data.len() >= 3
+                        && matches!(data[0] & 0xf0, 0x80 | 0x90 | 0xb0)
+                        && queue
+                            .push(Raw {
+                                status: data[0],
+                                number: data[1],
+                                value: data[2],
+                            })
+                            .is_err()
+                    {
+                        overflow.store(true, Relaxed);
                     }
                 },
                 (),
@@ -1216,7 +1222,11 @@ impl Grid {
         for message in board.forget() {
             output.send(&message).map_err(|e| e.to_string())?;
         }
-        while self.queue.pop().is_some() {}
+        for _ in 0..self.queue.capacity() {
+            if self.queue.pop().is_none() {
+                break;
+            }
+        }
         *self.ports.lock().unwrap() = Ports {
             input: Some(input),
             output: Some(output),
@@ -1239,32 +1249,45 @@ impl Grid {
                 self.release_all(app);
                 self.follow_pages();
                 self.reset_init();
-                #[cfg(unix)]
                 if let Some(s) = &self.surface {
                     s.client.set_catalog(catalog(self.preset.as_ref()));
                 }
             }
             self.load_suite();
-            #[cfg(unix)]
             self.ensure_surface();
             if self.enabled && self.owner() == Owner::Direct {
-                self.scan();
+                self.scan(app);
             }
+        }
+        self.lost_input = self.overflow.swap(false, Relaxed);
+        if self.lost_input {
+            self.reset_hands(app);
+            if let Some(surface) = &self.surface {
+                for _ in 0..surface.actions.capacity() {
+                    if surface.actions.pop().is_none() {
+                        break;
+                    }
+                }
+            }
+            self.error = Some("Se perdieron mensajes MIDI. Vuelve a pulsar los pads.".into());
+            return;
         }
         let owner = self.owner();
         if owner != self.owner_seen {
             // The device changed hands: nothing stays held across it.
-            self.release_all(app);
+            if self.owner_seen == Owner::Direct {
+                self.reset_hands(app);
+            } else {
+                self.release_all(app);
+            }
             self.owner_seen = owner;
             self.next_paint = 0;
         }
-        #[cfg(unix)]
         if self.map_dirty && self.surface.is_some() {
             self.write_map();
         }
         // Every action from the agent, read whatever the grid's state: the suite page's go to their
         // commands (§12.3), the grid's wait for it below.
-        #[cfg(unix)]
         let grid_actions: Vec<nu9ve_surface::Action> = {
             let mut grid_actions = Vec::new();
             for _ in 0..64 {
@@ -1314,7 +1337,6 @@ impl Grid {
                 if self.agent().0 {
                     self.apply_init(app);
                 }
-                #[cfg(unix)]
                 for action in grid_actions {
                     let from_grid = self
                         .preset
@@ -1444,20 +1466,22 @@ impl Grid {
                     .unwrap_or(4.)
                     .min(64.);
                 self.error = app
-                    .action(engine(&action, beats * action.value).with_kind("beatJump"))
+                    .midi_action(engine(&action, beats * action.value).with_kind("beatJump"))
                     .err();
                 return;
             }
             grid::TEMPO_RESET => {
-                self.error = app.action(engine(&action, 1.).with_kind("rate")).err();
+                self.error = app.midi_action(engine(&action, 1.).with_kind("rate")).err();
                 return;
             }
             // An older grid file's beat touch plays on the touch unit too, like `fx.touch`.
             grid::BEAT_TOUCH => {
                 self.error = app
-                    .action(engine(&action, action.value).with_kind("fxTouch"))
+                    .midi_action(engine(&action, action.value).with_kind("fxTouch"))
                     .err();
-                self.held.insert(id, action);
+                if self.error.is_none() {
+                    self.held.insert(id, action);
+                }
                 return;
             }
             _ => {}
@@ -1470,7 +1494,6 @@ impl Grid {
             },
             _ => action,
         };
-        self.held.insert(id, action.clone());
         let result = match (action.kind.as_str(), position) {
             (kind, Some(p)) => {
                 let now = app
@@ -1481,7 +1504,7 @@ impl Grid {
                     None => position_value(kind, p, show, now),
                 };
                 match crate::midi::continuous(kind, value, None) {
-                    Some(value) => app.action(engine(&action, value)),
+                    Some(value) => app.midi_action(engine(&action, value)),
                     None => Ok(()),
                 }
             }
@@ -1491,12 +1514,19 @@ impl Grid {
             }
             (kind, _) if crate::midi::is_toggle(kind) => {
                 match app.toggled(&engine(&action, action.value)) {
-                    Some(value) => app.action(engine(&action, value)),
+                    Some(value) => app.midi_action(engine(&action, value)),
                     None => Ok(()),
                 }
             }
-            _ => app.action(engine(&action, action.value)),
+            _ => app.midi_action(engine(&action, action.value)),
         };
+        if result.is_ok() {
+            if action.kind == "roll" {
+                self.held
+                    .retain(|_, a| a.slot != action.slot || a.kind != "roll");
+            }
+            self.held.insert(id, action);
+        }
         self.error = result.err();
     }
 
@@ -1542,12 +1572,14 @@ impl Grid {
         self.mods = Mods::NONE;
     }
 
-    /// Forgets what is held without sending anything: the device is gone.
-    fn reset_hands(&mut self) {
-        self.mods = Mods::NONE;
-        self.held.clear();
-        self.held_with.clear();
-        while self.queue.pop().is_some() {}
+    /// The port is closed, but its held actions still belong to the live engine.
+    fn reset_hands(&mut self, app: &AppState) {
+        self.release_all(app);
+        for _ in 0..self.queue.capacity() {
+            if self.queue.pop().is_none() {
+                break;
+            }
+        }
     }
 
     fn paint(&mut self, app: &AppState, owner: Owner) {
@@ -1580,7 +1612,6 @@ impl Grid {
                     }
                 }
             }
-            #[cfg(unix)]
             Owner::Agent => {
                 if let Some(s) = &self.surface {
                     s.client.update(states(&self.routed, &wanted));
@@ -1620,7 +1651,6 @@ fn off_map(
 /// The class layers come first (controller-map §7, ADR-054): curado's default catalog in its order,
 /// which the agent's default logic walks, with the arguments it hands out. An id the grid shares
 /// with them keeps the class's kind; a continuous one pressed on the grid is read as a tap.
-#[cfg(unix)]
 fn catalog(preset: Option<&GridPreset>) -> Vec<nu9ve_surface::Item> {
     let Some(preset) = preset else {
         return suite::catalog();
@@ -1667,7 +1697,6 @@ fn catalog(preset: Option<&GridPreset>) -> Vec<nu9ve_surface::Item> {
 
 /// The states the agent draws: each routed control's light, as the state of its action and
 /// argument. Two controls with one action and argument share a state, the first one's.
-#[cfg(unix)]
 pub fn states(
     routed: &[grid::Routed],
     lights: &BTreeMap<String, Light>,
@@ -1733,15 +1762,14 @@ fn engine(action: &PresetAction, value: f64) -> Action {
 }
 
 fn release(action: &PresetAction, app: &AppState, error: &mut Option<String>) {
-    // A touch pad ends only its own kind, so other held touches play on.
-    let (end, value) = match action.kind.as_str() {
-        "roll" => ("rollEnd", 0.),
-        "releaseFx" => ("releaseEnd", 0.),
-        grid::BEAT_TOUCH | "fxTouch" => ("fxTouchEnd", action.value + 1.),
-        _ => return,
-    };
-    if let Err(e) = app.action(engine(action, value).with_kind(end)) {
-        *error = Some(e);
+    let mut press = engine(action, action.value);
+    if press.kind == grid::BEAT_TOUCH {
+        press.kind = "fxTouch".into();
+    }
+    if let Some(end) = crate::midi::End::for_press(&press) {
+        if let Err(e) = app.end_midi(end) {
+            *error = Some(e);
+        }
     }
 }
 
@@ -1769,7 +1797,6 @@ mod tests {
             lp.map_file(None, &BTreeSet::new(), &[])["devices"]
         );
         assert_eq!(off_map(None, None, &BTreeSet::new())["enabled"], false);
-        #[cfg(unix)]
         {
             let ids = |items: Vec<nu9ve_surface::Item>| -> Vec<String> {
                 items.into_iter().map(|i| i.id).collect()
@@ -1811,7 +1838,6 @@ mod tests {
         ));
     }
 
-    #[cfg(unix)]
     #[test]
     fn the_catalog_puts_the_class_layers_first_and_keeps_every_grid_action() {
         let lp = launchpad();
@@ -2048,7 +2074,6 @@ mod tests {
         assert_eq!(pad.pressed(Mods::SHIFT).kind, "roll");
     }
 
-    #[cfg(unix)]
     #[test]
     fn through_the_agent_every_routed_control_is_the_state_of_its_action() {
         let lp = launchpad();
@@ -2246,5 +2271,40 @@ mod tests {
         // A level that is not centred stays where it was set.
         assert_eq!(position_value("gain", 1., Show::Bar, Some(1.)), 1.);
         assert_eq!(position_value("gain", 0.5, Show::Bar, None), 0.5);
+    }
+}
+
+#[cfg(test)]
+mod live_grid {
+    use super::*;
+    #[test]
+    fn a_page_change_disable_and_lost_port_end_a_real_roll() {
+        crate::test_player::mixing(|app, r| {
+            let mut g = Grid::new(true);
+            let local = |_: usize, _: &'static str, _: f64| {};
+            for reason in 0..4 {
+                g.enabled = true;
+                g.page = None;
+                g.follow_pages();
+                g.press("pad-6-2", true, app, &local);
+                r.render(&mut [0_f32; 512], 2);
+                assert!(app.snapshot().unwrap().slots[0].rolling);
+                match reason {
+                    0 => g.step_page(1, app),
+                    1 => g.reset_hands(app),
+                    2 => {
+                        g.next_scan = u64::MAX;
+                        g.overflow.store(true, Relaxed);
+                        g.tick(0, app, &local);
+                        assert!(g.lost_input);
+                    }
+                    _ => g.set_enabled(false, app),
+                }
+                r.render(&mut [0_f32; 512], 2);
+                assert!(!app.snapshot().unwrap().slots[0].rolling);
+                assert!(g.held.is_empty());
+                assert_eq!(app.input.take()[0].kind, "roll");
+            }
+        });
     }
 }

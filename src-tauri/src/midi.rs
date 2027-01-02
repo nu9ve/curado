@@ -469,6 +469,112 @@ const BEND_HOLD_MS: u64 = 60;
 const SCAN_MS: u64 = 2000;
 const BASELINE_MS: u64 = 3000;
 
+/// The MIDI worker submits to the engine first. Only telemetry talks to the HUD.
+/// Losing a flash is preferable to delaying a command.
+#[derive(Default)]
+pub(crate) struct Input {
+    flashes: Mutex<Vec<Action>>,
+    // One per held target, only when the audio command queue was full.
+    pending: Mutex<HashMap<End, u64>>,
+}
+
+impl Input {
+    fn record(&self, action: Action) {
+        let Ok(mut batch) = self.flashes.try_lock() else {
+            return;
+        };
+        let same = |other: &Action| {
+            other.slot == action.slot
+                && other.kind == action.kind
+                && (other.value == action.value
+                    || continuous(&action.kind, 0., None).is_some()
+                    || matches!(action.kind.as_str(), "jogMove" | "jogBend"))
+        };
+        if let Some(i) = batch.iter().position(same) {
+            batch.remove(i);
+        } else if batch.len() == 8 {
+            batch.remove(0);
+        }
+        batch.push(action);
+    }
+
+    pub fn take(&self) -> Vec<Action> {
+        std::mem::take(&mut *self.flashes.lock().unwrap())
+    }
+}
+
+impl AppState {
+    /// A lost note-off must never become a permanent roll or scratch. Ends are
+    /// valid even after switching to Player, and never start or load anything.
+    fn try_end(&self, end: End, generation: u64) -> Result<(), String> {
+        let output = self.output.lock().unwrap();
+        let Some(out) = output.as_ref() else {
+            return Ok(());
+        };
+        if out.handle.failed() || self.generation.load(Acquire) != generation {
+            return Ok(());
+        }
+        out.handle.control(end.0, end.action().validate()?)
+    }
+
+    pub(crate) fn end_midi(&self, end: End) -> Result<(), String> {
+        let generation = self.generation.load(Acquire);
+        let result = self.try_end(end, generation);
+        let mut pending = self.input.pending.lock().unwrap();
+        if result.is_err() {
+            pending.insert(end, generation);
+        } else {
+            pending.remove(&end);
+        }
+        result
+    }
+
+    fn retry_midi_ends(&self) {
+        self.input
+            .pending
+            .lock()
+            .unwrap()
+            .retain(|end, generation| self.try_end(*end, *generation).is_err());
+    }
+
+    pub(crate) fn midi_action(&self, action: Action) -> Result<(), String> {
+        self.action(action.clone())?;
+        if let Some(end) = End::for_press(&action) {
+            // A more recent press on this voice supersedes an unsent end.
+            self.input.pending.lock().unwrap().remove(&end);
+        }
+
+        self.input.record(action);
+        Ok(())
+    }
+}
+
+/// Only the last pad to start a roll owns that roll. Touch voices are independent.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct End(usize, &'static str, u8);
+
+impl End {
+    pub(crate) fn for_press(action: &Action) -> Option<Self> {
+        let slot = action.slot;
+        Some(match action.kind.as_str() {
+            "roll" => Self(slot, "rollEnd", 0),
+            "releaseFx" if matches!(action.value, 5. | 7.) => Self(slot, "releaseEnd", 0),
+            "fxTouch" => Self(slot, "fxTouchEnd", (action.value as u8).checked_add(1)?),
+            "jogTouch" if slot < 2 => Self(slot, "jogTouch", 0),
+            "jogBend" => Self(slot, "jogBend", 0),
+            _ => return None,
+        })
+    }
+
+    fn action(self) -> Action {
+        Action {
+            slot: self.0,
+            kind: self.1.into(),
+            value: self.2.into(),
+        }
+    }
+}
+
 pub struct Midi {
     pub state: Arc<Mutex<MidiStatus>>,
     next_grid_status: u64,
@@ -483,6 +589,9 @@ pub struct Midi {
     /// The high half of each 14-bit control, waiting for its low half.
     msb: HashMap<(u8, u8), u16>,
     held_toggles: HashSet<Key>,
+    held: HashMap<End, Key>,
+    bindings_seen: u64,
+    agent_seen: bool,
     tempo_pickups: Pickups<Key, TempoContext>,
     gates: HashMap<(u8, u8, u8), Gate>,
     /// Position of a relative encoder bound to a parameter with ends.
@@ -682,6 +791,9 @@ impl Midi {
             explorer: Explorer::default(),
             msb: HashMap::new(),
             held_toggles: HashSet::new(),
+            held: HashMap::new(),
+            bindings_seen: 0,
+            agent_seen: false,
             tempo_pickups: Pickups::new(),
             gates: HashMap::new(),
             positions: HashMap::new(),
@@ -721,17 +833,17 @@ impl Midi {
     /// and nothing mapped yet gets the preset. Saving is the caller's: `remember`.
     pub fn connect(&mut self, name: Option<String>, app: &AppState) -> Result<(), String> {
         self.connection = None;
+        self.release_controls(app);
+        self.positions.clear();
         self.init.clear();
         while self.queue.pop().is_some() {}
         self.explorer.reset();
-        self.msb.clear();
-        self.held_toggles.clear();
         self.tempo_pickups.clear();
         self.gates.clear();
-        self.touched = [false; 2];
         self.forget_class();
         let mut state = self.state.lock().unwrap();
         state.connected = None;
+        state.learning = None;
         state.preset = None;
         state.tempo_pickup = [false; 2];
         state.changed_bindings();
@@ -842,7 +954,30 @@ impl Midi {
         Ok(())
     }
 
+    fn release_controls(&mut self, app: &AppState) {
+        let mut error = None;
+        for (end, _) in self.held.drain() {
+            if let Err(e) = app.end_midi(end) {
+                error = Some(e);
+            }
+        }
+        for (slot, until) in self.bend_until.iter_mut().enumerate() {
+            if until.take().is_some() {
+                if let Err(e) = app.end_midi(End(slot, "jogBend", 0)) {
+                    error = Some(e);
+                }
+            }
+        }
+        if let Some(e) = error {
+            self.state.lock().unwrap().error = Some(e);
+        }
+        self.touched = [false; 2];
+        self.held_toggles.clear();
+        self.msb.clear();
+    }
+
     pub fn tick(&mut self, app: &AppState) {
+        app.retry_midi_ends();
         let now = self.now();
         self.tick_grid(now, app);
         if now >= self.next_scan {
@@ -852,8 +987,31 @@ impl Midi {
         self.init_output(app);
         let shared = self.state.clone();
         let mut state = shared.lock().unwrap();
-        state.dropped = self.dropped.load(Relaxed);
+        let dropped = self.dropped.load(Relaxed);
+        let agent = self.grid.agent_serves();
         let baseline = self.explorer.baseline_left_ms(now);
+        if dropped != state.dropped
+            || self.bindings_seen != state.bindings_version
+            || self.agent_seen != agent
+            || self.grid.lost_input
+            || ((!self.held.is_empty() || !self.held_toggles.is_empty())
+                && (state.learning.is_some() || baseline.is_some()))
+        {
+            if dropped != state.dropped {
+                // A note-off may have been lost. Discard the corresponding stale presses too.
+                for _ in 0..self.queue.capacity() {
+                    if self.queue.pop().is_none() {
+                        break;
+                    }
+                }
+            }
+            self.bindings_seen = state.bindings_version;
+            self.agent_seen = agent;
+            drop(state);
+            self.release_controls(app);
+            state = shared.lock().unwrap();
+        }
+        state.dropped = dropped;
         state.baseline_left_ms = baseline;
         self.refresh_class(&mut state);
         for _ in 0..64 {
@@ -896,7 +1054,9 @@ impl Midi {
         for slot in 0..2 {
             if self.bend_until[slot].is_some_and(|until| now >= until) {
                 self.bend_until[slot] = None;
-                self.send(app, &mut state, slot, "jogBend", 0.);
+                if let Err(e) = app.end_midi(End(slot, "jogBend", 0)) {
+                    state.error = Some(e);
+                }
             }
         }
     }
@@ -993,14 +1153,9 @@ impl Midi {
         };
         let present = ports.contains(&wanted);
         if connected.is_some() && !present {
-            self.connection = None;
-            self.init.clear();
-            self.forget_class();
+            let _ = self.connect(None, app);
             let mut state = self.state.lock().unwrap();
-            state.connected = None;
-            state.preset = None;
-            state.tempo_pickup = [false; 2];
-            state.changed_bindings();
+
             state.error = Some(format!(
                 "{wanted} se desconectó. curado lo conectará de nuevo al volver."
             ));
@@ -1227,31 +1382,48 @@ impl Midi {
             }
             return;
         }
-        // Held controls: what happens on release matters.
-        let release = match kind {
-            "roll" => Some("rollEnd"),
-            "releaseFx" => Some("releaseEnd"),
-            "fxTouch" => Some("fxTouchEnd"),
-            "jogTouch" => Some("jogTouch"),
-            _ => None,
-        };
-        if kind == "jogTouch" && slot < 2 {
-            self.touched[slot] = pressed;
-            self.bend_until[slot] = None;
-            return self.send(app, state, slot, "jogTouch", if pressed { 1. } else { 0. });
-        }
-        if !pressed {
-            if let Some(release) = release {
-                // A touch ends only its own kind, so other held touches play on.
-                let value = if kind == "fxTouch" {
-                    b.action.value + 1.
-                } else {
-                    0.
-                };
-                self.send(app, state, slot, release, value);
+        let end = End::for_press(&b.action);
+
+        if let Some(end) = end {
+            let Some(key) = b.key() else {
+                return;
+            };
+            if !pressed {
+                if self.held.get(&end) == Some(&key) {
+                    self.held.remove(&end);
+                    if kind == "jogTouch" {
+                        self.touched[slot] = false;
+                    }
+                    if let Err(e) = app.end_midi(end) {
+                        state.error = Some(e);
+                    }
+                }
+                return;
+            }
+            let mut action = b.action.clone();
+            if kind == "jogTouch" {
+                if self.bend_until[slot].take().is_some() {
+                    if let Err(e) = app.end_midi(End(slot, "jogBend", 0)) {
+                        state.error = Some(e);
+                    }
+                }
+                action.value = 1.;
+            }
+            match app.midi_action(action) {
+                Ok(()) => {
+                    self.held.insert(end, key);
+                    if kind == "jogTouch" {
+                        self.touched[slot] = true;
+                    }
+                }
+                Err(e) => state.error = Some(e),
             }
             return;
         }
+        if !pressed {
+            return;
+        }
+
         match kind {
             "listMove" => self.local(slot, "listMove", b.action.value),
             "listLoad" => self.local(slot, "listLoad", 0.),
@@ -1261,7 +1433,7 @@ impl Midi {
                 }
             }
             _ => {
-                if let Err(e) = app.action(b.action.clone()) {
+                if let Err(e) = app.midi_action(b.action.clone()) {
                     state.error = Some(e);
                 }
             }
@@ -1346,8 +1518,9 @@ impl Midi {
                 kind: "rate".into(),
                 value,
             };
-            if let Err(error) = app.action_with_pickup(action, Some((generation, revision))) {
-                state.error = Some(error);
+            match app.action_with_pickup(action.clone(), Some((generation, revision))) {
+                Err(error) => state.error = Some(error),
+                Ok(()) => app.input.record(action),
             }
         }
     }
@@ -1399,7 +1572,7 @@ impl Midi {
             kind: kind.into(),
             value,
         };
-        if let Err(e) = app.action(action) {
+        if let Err(e) = app.midi_action(action) {
             state.error = Some(e);
         }
     }
@@ -2036,5 +2209,138 @@ mod tests {
         assert_eq!(wanted("low"), Want::Continuous);
         assert_eq!(wanted("jog"), Want::Continuous);
         assert_eq!(wanted("listMove"), Want::Continuous);
+    }
+}
+
+#[cfg(test)]
+mod live_controls {
+    use super::*;
+    use crate::test_player::mixing;
+    const DEVICE: &str = "PIONEER DDJ-SB";
+
+    // Exercise the same parsed notes and saved bindings as the dispatch worker.
+    fn prepare(midi: &mut Midi) {
+        let mut state = midi.state.lock().unwrap();
+        state.connected = Some(DEVICE.to_owned());
+        assert!(state.add_defaults(DEVICE, &preset::for_port(DEVICE).unwrap()));
+        let mut custom = state
+            .bindings
+            .iter()
+            .find(|b| b.action.kind == "jogTouch")
+            .unwrap()
+            .clone();
+        custom.channel = 12;
+        for (number, kind, value) in [
+            (1, "roll", 1.),
+            (2, "roll", 2.),
+            (3, "fxTouch", 3.),
+            (4, "fxTouch", 7.),
+            (5, "releaseFx", 5.),
+        ] {
+            custom.action = Action {
+                slot: 0,
+                kind: kind.into(),
+                value,
+            };
+            custom.number = number;
+            state.bindings.push(custom.clone());
+        }
+    }
+    fn wire(midi: &mut Midi, app: &AppState, data: [u8; 3]) {
+        let state = midi.state.clone();
+        midi.dispatch(
+            Message::parse(&data).unwrap(),
+            123,
+            app,
+            &mut state.lock().unwrap(),
+        );
+    }
+
+    #[test]
+    fn port_loss_releases_only_held_actions_and_restores_normal_jog_speed() {
+        mixing(|app, renderer| {
+            let mut m = app.midi.lock().unwrap();
+            prepare(&mut m);
+            for bytes in [
+                [0xb1, 0x21, 67],
+                [0x91, 0x35, 127],
+                [0x9c, 1, 127],
+                [0x9c, 2, 127],
+                [0x8c, 1, 0],
+                [0x9c, 3, 127],
+                [0x9c, 4, 127],
+                [0x9c, 3, 0],
+                [0x9c, 5, 127],
+            ] {
+                wire(&mut m, app, bytes);
+            }
+            renderer.render(&mut [0_f32; 4096], 2);
+            let before = app.snapshot().unwrap();
+            assert!(before.slots[0].rolling);
+            assert_eq!(before.slots[0].loop_beats, 2.);
+            assert_eq!(before.touch_kinds[0], 1 << 7);
+            assert!(m.touched[1]);
+            let feedback = app.input.take();
+            assert!(feedback.iter().any(|a| a.kind == "roll" && a.value == 2.));
+            assert!(feedback.iter().any(|a| a.kind == "jogTouch" && a.slot == 1));
+            m.connect(None, app).unwrap();
+            renderer.render(&mut [0_f32; 4096], 2);
+            let after = app.snapshot().unwrap();
+            assert!(m.held.is_empty() && !m.touched[1]);
+            assert!(!after.slots[0].rolling);
+            assert_eq!(after.touch_kinds[0], 0);
+            assert!(after.slots[0].playing && after.slots[1].playing);
+            renderer.render(&mut [0_f32; 9600], 2);
+            let advance = app.snapshot().unwrap().slots[1].position - after.slots[1].position;
+            assert!((advance - 0.1).abs() < 0.0001, "{advance}");
+            assert!(app.input.take().is_empty());
+        });
+    }
+
+    #[test]
+    fn failed_release_is_retried_when_engine_accepts_commands_again() {
+        mixing(|app, renderer| {
+            let mut m = app.midi.lock().unwrap();
+            prepare(&mut m);
+            wire(&mut m, app, [0x9c, 1, 127]);
+            let handle = app.output.lock().unwrap().as_ref().unwrap().handle.clone();
+            for _ in 0..256 {
+                let _ = handle.control(0, curado_audio::Control::Gain(0.8));
+            }
+            wire(&mut m, app, [0x9c, 1, 0]);
+            assert_eq!(app.input.pending.lock().unwrap().len(), 1);
+            renderer.render(&mut [0_f32; 512], 2);
+            assert!(app.snapshot().unwrap().slots[0].rolling);
+            app.retry_midi_ends();
+            assert!(app.input.pending.lock().unwrap().is_empty());
+            for _ in 0..4 {
+                renderer.render(&mut [0_f32; 512], 2);
+            }
+            assert!(!app.snapshot().unwrap().slots[0].rolling);
+        });
+    }
+
+    #[test]
+    fn fader_feedback_is_bounded_coalesced_and_distinct_from_audio_dispatch() {
+        let input = Input::default();
+        for slot in 0..10 {
+            input.record(Action {
+                slot,
+                kind: "gain".into(),
+                value: 0.,
+            });
+        }
+        for i in 0..1000 {
+            input.record(Action {
+                slot: 9,
+                kind: "gain".into(),
+                value: i as f64 / 1000.,
+            });
+        }
+        let actions = input.take();
+        assert_eq!(actions.len(), 8);
+        assert_eq!(actions[0].slot, 2);
+        assert_eq!(actions[7].value, 0.999);
+        assert!(input.take().is_empty());
     }
 }

@@ -62,7 +62,8 @@ import {
   resolveAction,
   withAutoLoopKeys,
 } from './lib/keyboard';
-import { feedback } from './lib/feedback';
+import { feedback, midiFeedback } from './lib/feedback';
+import { playPadKey, releasePadKeys } from './lib/pad-keys';
 import { refreshWaveform } from './lib/waveform';
 import { invalidateCueInfo } from './lib/cues';
 import {
@@ -262,6 +263,7 @@ export default function App() {
       return true;
     };
     const handleUp = (e: KeyboardEvent) => {
+      releasePadKeys(e.code);
       if (e.key !== 'Alt') return;
       mixerAim = null;
       showMixerKeys(false);
@@ -275,6 +277,7 @@ export default function App() {
       const binding = matchKey(e, keys, 'mix', pressed > 0);
       if (!binding) return;
       e.preventDefault();
+      if (mode === 'mix' && playPadKey(binding, onError)) return;
       trigger(binding);
     };
     /** Pressing anything but a field gives the keyboard back, even where a press takes no focus. */
@@ -288,6 +291,7 @@ export default function App() {
       pressed = Math.max(0, pressed - 1);
     };
     const forget = () => {
+      releasePadKeys();
       pressed = 0;
       mixerAim = null;
       showMixerKeys(false);
@@ -299,6 +303,7 @@ export default function App() {
     window.addEventListener('pointercancel', lift, true);
     window.addEventListener('blur', forget);
     return () => {
+      releasePadKeys();
       window.removeEventListener('keydown', handle);
       window.removeEventListener('keyup', handleUp);
       window.removeEventListener('pointerdown', press, true);
@@ -469,6 +474,9 @@ export default function App() {
     if (!native) return;
     let off: undefined | (() => void);
     let gone = false;
+    const stopFeedback = listen<Parameters<typeof midiFeedback>[0]>('input:action', (event) => {
+      if (!gone) midiFeedback(event.payload);
+    }).catch(onError);
     void listen<{ slot: number; kind: string; value: number }>('midi:local', (event) => {
       const { slot, kind, value } = event.payload;
       if (kind === 'listMove') listKeys.current.move(value);
@@ -482,9 +490,10 @@ export default function App() {
     });
     return () => {
       gone = true;
+      void stopFeedback.then((stop) => stop?.());
       off?.();
     };
-  }, []);
+  }, [onError]);
   const [stemJob, setStemJob] = useState<StemsProgress | null>(null);
   useEffect(() => {
     if (!native) return;
