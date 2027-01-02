@@ -1,159 +1,155 @@
-use curado_audio::{EngineHandle, VISUAL_SAMPLES};
-#[cfg(target_os = "macos")]
-use std::process::{Command, Stdio};
-use std::{io::Write, process::Child};
-pub struct Visuals {
-    child: Option<Child>,
-    spectrum: [f32; 24],
+use curado_audio::{visual::VisualAnalyzer, EngineHandle};
+
+#[derive(serde::Deserialize)]
+#[repr(C)]
+pub struct View {
+    // Fractions of the webview bounds, including the part clipped by scrolling.
+    rect: [f32; 4],
+    clip: [f32; 2],
+    camera: [f32; 2],
+    scene: u32,
+    palette: u32,
+    speed: f32,
+    glow: f32,
+    sensitivity: f32,
+    visible: u32,
+    // 0 follows geometry immediately, 1..4 select an animated anchor.
+    anchor: u32,
 }
-impl Visuals {
-    pub fn new() -> Self {
-        Self {
-            child: None,
-            spectrum: [0.; 24],
-        }
-    }
-    pub fn open(&mut self, cache: &std::path::Path) -> Result<(), String> {
-        if let Some(child) = self.child.as_mut() {
-            if child.try_wait().map_err(|e| e.to_string())?.is_none() {
-                return Ok(());
-            }
-        }
-        #[cfg(target_os = "macos")]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let bytes = include_bytes!(concat!(env!("OUT_DIR"), "/curado-visuals"));
-            let bundle = cache.join("curado visuals.app");
-            let contents = bundle.join("Contents");
-            let executable_dir = contents.join("MacOS");
-            std::fs::create_dir_all(&executable_dir).map_err(|e| e.to_string())?;
-            std::fs::write(contents.join("Info.plist"), r#"<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleExecutable</key><string>curado-visuals</string><key>CFBundleIdentifier</key><string>studio.curado.visuals</string><key>CFBundleName</key><string>curado visuals</string><key>CFBundlePackageType</key><string>APPL</string><key>NSPrincipalClass</key><string>NSApplication</string><key>LSMinimumSystemVersion</key><string>12.0</string></dict></plist>"#).map_err(|e| e.to_string())?;
-            let path = executable_dir.join("curado-visuals");
-            std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))
-                .map_err(|e| e.to_string())?;
-            self.child = Some(
-                Command::new(path)
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::null())
-                    .spawn()
-                    .map_err(|e| e.to_string())?,
-            );
-            Ok(())
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = cache;
-            Err("El renderizador Metal requiere macOS. Usa el visualizador integrado.".into())
-        }
-    }
-    pub fn send(&mut self, handle: &EngineHandle, theme: &crate::preferences::Theme) {
-        if let Some(child) = self.child.as_mut() {
-            if child.try_wait().ok().flatten().is_some() {
-                self.child = None;
-            }
-        }
-        if let Some(child) = self.child.as_mut() {
-            if let Some((samples, rate)) = handle.visual_samples() {
-                let bins = spectrum(&samples, rate);
-                for (current, target) in self.spectrum.iter_mut().zip(bins) {
-                    let smoothing = if target > *current { 0.65 } else { 0.22 };
-                    *current += (target - *current) * smoothing;
-                }
-            }
-            let frame = handle.snapshot();
-            if let Some(stdin) = child.stdin.as_mut() {
-                let data = serde_json::json!({"rms": frame.rms, "peak": frame.peak, "waveform": frame.waveform, "spectrum": self.spectrum, "accent":theme.rgb()});
-                // This runs on a dedicated visual worker; a blocked pipe cannot delay audio or MIDI.
-                if writeln!(stdin, "{data}").is_err() {
-                    let _ = child.kill();
-                    self.child = None;
-                }
-            }
-        } else {
-            handle.stop_visual_capture();
-            self.spectrum = [0.; 24];
-        }
-    }
-}
-impl Drop for Visuals {
-    fn drop(&mut self) {
-        if let Some(child) = self.child.as_mut() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+
+impl View {
+    fn valid(&self) -> bool {
+        let [x, y, w, h] = self.rect;
+        let [top, bottom] = self.clip;
+        self.scene < 10
+            && self.palette < 4
+            && self.visible <= 1
+            && self.anchor <= 4
+            && self.camera.iter().all(|v| (-2.0..=2.0).contains(v))
+            && (0.0..=2.0).contains(&self.speed)
+            && (0.0..=2.0).contains(&self.glow)
+            && (0.0..=3.0).contains(&self.sensitivity)
+            && (0.0..=1.0).contains(&x)
+            && (0.0..=1.0).contains(&w)
+            && x + w <= 1.001
+            && (0.0..=2.0).contains(&h)
+            && top >= 0.
+            && bottom >= 0.
+            && top + bottom <= h
+            && y + top >= -0.001
+            && y + h - bottom <= 1.001
     }
 }
 
-/// Hann-windowed radix-2 FFT, used only by the visual worker. Log bins are
-/// approximate display magnitudes; this is not calibrated audio metering.
-fn spectrum(samples: &[f32; VISUAL_SAMPLES], sample_rate: u32) -> [f32; 24] {
-    let n = VISUAL_SAMPLES;
-    let mut real = [0.0_f32; VISUAL_SAMPLES];
-    let mut imag = [0.0_f32; VISUAL_SAMPLES];
-    let bits = n.trailing_zeros();
-    for (i, sample) in samples.iter().enumerate() {
-        let window = 0.5 - 0.5 * (2. * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos();
-        let reversed = i.reverse_bits() >> (usize::BITS - bits);
-        real[reversed] = sample * window;
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn curado_visual_view(
+        webview: *mut std::ffi::c_void,
+        view: &View,
+        source: *const u8,
+        length: usize,
+    ) -> i32;
+    fn curado_visual_audio(frame: &[f32; 96]);
+    fn curado_visual_requested() -> i32;
+}
+
+pub fn requested() -> bool {
+    #[cfg(target_os = "macos")]
+    // Only the native draw loop renews the capture request.
+    unsafe {
+        curado_visual_requested() != 0
     }
-    let mut size = 2;
-    while size <= n {
-        let angle = -2. * std::f32::consts::PI / size as f32;
-        let (step_i, step_r) = angle.sin_cos();
-        for base in (0..n).step_by(size) {
-            let (mut wr, mut wi) = (1., 0.);
-            for j in 0..size / 2 {
-                let a = base + j;
-                let b = a + size / 2;
-                let tr = wr * real[b] - wi * imag[b];
-                let ti = wr * imag[b] + wi * real[b];
-                real[b] = real[a] - tr;
-                imag[b] = imag[a] - ti;
-                real[a] += tr;
-                imag[a] += ti;
-                (wr, wi) = (wr * step_r - wi * step_i, wr * step_i + wi * step_r);
-            }
-        }
-        size *= 2;
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
     }
-    let high = 16000.0_f32.min(sample_rate as f32 * 0.5);
-    std::array::from_fn(|bin| {
-        let low_hz = 40. * (high / 40.).powf(bin as f32 / 24.);
-        let high_hz = 40. * (high / 40.).powf((bin + 1) as f32 / 24.);
-        let first = ((low_hz * n as f32 / sample_rate as f32).floor() as usize).clamp(1, n / 2 - 1);
-        let last =
-            ((high_hz * n as f32 / sample_rate as f32).ceil() as usize).clamp(first + 1, n / 2);
-        let magnitude = (first..last)
-            .map(|i| real[i].hypot(imag[i]) * 4. / n as f32)
-            .fold(0., f32::max);
-        (magnitude * 2.).sqrt().clamp(0., 1.)
-    })
+}
+
+pub async fn present(webview: tauri::Webview, view: View) -> Result<i32, String> {
+    if webview.label() != "main" || !view.valid() {
+        return Err("Vista de visuales inválida".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        const SOURCE: &[u8] = include_bytes!("../native/CuradoVisuals.metal");
+        let (tx, mut rx) = tauri::async_runtime::channel(1);
+        webview
+            .with_webview(move |platform| {
+                // AppKit only on the main thread. Native copies the settings and shader source.
+                let status = unsafe {
+                    curado_visual_view(platform.inner(), &view, SOURCE.as_ptr(), SOURCE.len())
+                };
+                let _ = tx.try_send(status);
+            })
+            .map_err(|e| e.to_string())?;
+        rx.recv().await.ok_or_else(|| "Vista cerrada".to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(-1)
+    }
+}
+
+pub fn send(
+    analyzer: &mut VisualAnalyzer,
+    handle: Option<&EngineHandle>,
+    theme: &std::sync::Mutex<crate::preferences::Theme>,
+) {
+    let mut data = [0.; 96];
+    let result = analyzer.poll(handle);
+    if let Some(frame) = result.meters {
+        data[95] = u8::from(frame.conserve) as f32;
+        data[..3].copy_from_slice(&[frame.rms, frame.peak, result.pulse]);
+        data[7..71].copy_from_slice(&frame.waveform);
+    }
+    let theme = theme.lock().unwrap();
+    data[3..6].copy_from_slice(&theme.rgb());
+    data[6] = match theme.style.as_str() {
+        "pixel" => 1.,
+        "gothic" => 2.,
+        "y2k" => 3.,
+        "minimal" => 4.,
+        _ => 0.,
+    };
+    drop(theme);
+    data[71..95].copy_from_slice(&result.spectrum);
+    #[cfg(target_os = "macos")]
+    // The mailbox copies this fixed payload synchronously on the visual worker.
+    unsafe {
+        curado_visual_audio(&data);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn spectrum_tracks_bass_mid_and_treble_and_silence() {
-        assert_eq!(spectrum(&[0.; VISUAL_SAMPLES], 48000), [0.; 24]);
-        for frequency in [100., 1000., 8000.] {
-            let samples = std::array::from_fn(|i| {
-                (2. * std::f32::consts::PI * frequency * i as f32 / 48000.).sin() * 0.5
-            });
-            let bins = spectrum(&samples, 48000);
-            let peak = bins
-                .iter()
-                .enumerate()
-                .max_by(|a, b| a.1.total_cmp(b.1))
-                .unwrap()
-                .0;
-            let center = 40. * (16000.0_f32 / 40.).powf((peak as f32 + 0.5) / 24.);
-            assert!(
-                (center / frequency).ln().abs() < 0.45,
-                "{frequency} Hz mapped to {center} Hz"
-            );
-            assert!(bins[peak] > 0.7);
-        }
+    fn view_allows_scroll_clipping_but_rejects_out_of_bounds_or_invalid_settings() {
+        assert_eq!(std::mem::size_of::<View>(), 60);
+        let mut v = View {
+            rect: [0., -0.2, 0.8, 0.9],
+            clip: [0.2, 0.],
+            camera: [0.; 2],
+            scene: 9,
+            palette: 3,
+            speed: 1.,
+            glow: 1.,
+            sensitivity: 1.,
+            visible: 1,
+            anchor: 4,
+        };
+        assert!(v.valid());
+        v.anchor = 5;
+        assert!(!v.valid());
+        v.anchor = 0;
+        v.clip[0] = 0.;
+        assert!(!v.valid());
+        v.rect[1] = 0.;
+        assert!(v.valid());
+        v.scene = 10;
+        assert!(!v.valid());
+        v.scene = 0;
+        v.camera[0] = f32::NAN;
+        assert!(!v.valid());
     }
 }

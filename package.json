@@ -19,6 +19,7 @@
     "desktop:install": "bun scripts/install-local.ts",
     "dmg:art": "bun scripts/dmg-art.ts",
     "installer:mac": "bun scripts/build-installer.ts",
+    "visuals:mac:check": "mkdir -p target && xcrun clang -fobjc-arc -fblocks -Wall -Werror -framework AppKit -framework MetalKit -framework Metal -framework QuartzCore src-tauri/native/CuradoVisualsTests.m -o target/curado-visual-tests && target/curado-visual-tests",
     "media:mac:check": "mkdir -p target && xcrun clang -fobjc-arc -fblocks -Wall -Werror -framework Foundation -framework MediaPlayer src-tauri/native/CuradoMediaTests.m -o target/curado-media-tests && target/curado-media-tests",
     "installer:mac:check": "bun scripts/dmg-art.ts --check && python3 -I vendor/nu9ve-core/scripts/nu9ve_dmg.py --check installer/macos && bun scripts/check-mac-installer.ts",
     "notices": "bun scripts/notices.ts",

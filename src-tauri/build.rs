@@ -9,7 +9,7 @@ fn main() {
         };
         let target = format!("{arch}-apple-macosx12.0");
         // MediaPlayer must see the identity and event loop of the signed player.
-        for name in ["CuradoMedia"] {
+        for name in ["CuradoMedia", "CuradoVisuals"] {
             let object = out.join(format!("{name}.o"));
             let status = std::process::Command::new("xcrun")
                 .args([
@@ -25,40 +25,31 @@ fn main() {
                 ])
                 .arg(&object)
                 .status()
-                .expect("Xcode clang is required for media controls");
-            assert!(status.success(), "macOS media controls compilation failed");
+                .expect("Xcode clang is required for native views and controls");
+            assert!(
+                status.success(),
+                "macOS native views and controls compilation failed"
+            );
             println!("cargo:rerun-if-changed=native/{name}.m");
         }
         let status = std::process::Command::new("xcrun")
             .args(["libtool", "-static", "-o"])
             .arg(out.join("libcurado_media.a"))
             .arg(out.join("CuradoMedia.o"))
+            .arg(out.join("CuradoVisuals.o"))
             .status()
             .expect("Xcode libtool is required");
-        assert!(status.success(), "macOS media controls archive failed");
+        assert!(
+            status.success(),
+            "macOS native views and controls archive failed"
+        );
         println!("cargo:rustc-link-search=native={}", out.display());
         println!("cargo:rustc-link-lib=static=curado_media");
         println!("cargo:rustc-link-lib=framework=MediaPlayer");
         println!("cargo:rustc-link-lib=framework=Foundation");
-        let status = std::process::Command::new("xcrun")
-            .args([
-                "swiftc",
-                "-O",
-                "-framework",
-                "AppKit",
-                "-framework",
-                "MetalKit",
-                "native/CuradoVisuals.swift",
-                "-o",
-            ])
-            .arg(out.join("curado-visuals"))
-            .arg("-module-cache-path")
-            .arg(out.join("swift-module-cache"))
-            .args(["-target", &target])
-            .status()
-            .expect("Xcode Swift compiler is required for Metal visuals");
-        assert!(status.success(), "Metal visualizer compilation failed");
-        println!("cargo:rerun-if-changed=native/CuradoVisuals.swift");
+        for framework in ["AppKit", "MetalKit", "Metal", "QuartzCore"] {
+            println!("cargo:rustc-link-lib=framework={framework}");
+        }
         let status = std::process::Command::new("xcrun")
             .args([
                 "swiftc",

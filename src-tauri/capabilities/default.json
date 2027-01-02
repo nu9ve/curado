@@ -73,7 +73,7 @@
     "allow-midi-grid",
     "allow-midi-grid-copy",
     "allow-midi-grid-library",
-    "allow-open-visuals",
+    "allow-set-visual-view",
     "allow-play-queue",
     "allow-queue-entries",
     "allow-edit-queue",

@@ -87,7 +87,7 @@ import type { ScreenKey } from './components/HardwareConsole';
 import { Library } from './components/Library';
 import { LiveStems } from './components/LiveStems';
 import { DeviceBrowser } from './components/DeviceBrowser';
-import { Visual } from './components/Visual';
+import { VisualPanel, VisualSurface, VisualThumb, useViewer } from './components/Visual';
 import type { Selection as NuunSelection, Addition } from './lib/nuun';
 import { AgentOfferSheet } from './components/AgentOffer';
 import { Settings } from './components/Settings';
@@ -638,6 +638,7 @@ export default function App() {
     }
   };
   const changeMode = async (next: 'player' | 'mix') => {
+    viewer.expand(false);
     if (next === mode) return;
     try {
       await setSessionMode(next);
@@ -646,10 +647,13 @@ export default function App() {
     }
   };
   const toggleMini = async (on: boolean) => {
+    if (on === mini || viewer.changingSize.current) return;
+    viewer.changingSize.current = true;
     try {
       await setMiniWindow(on);
       setMini(on);
     } catch (e) {
+      viewer.changingSize.current = false;
       onError(e);
     }
   };
@@ -670,20 +674,6 @@ export default function App() {
     if (track) load(0, track.id);
   };
   const favorites = library.tracks.filter((t) => t.favorite).length;
-
-  if (mini)
-    return (
-      <div className="app-shell is-mini">
-        <MiniPlayer
-          tracks={library.tracks}
-          onError={onError}
-          onExit={() => toggleMini(false)}
-          onNext={next}
-        />
-        <KeyHud />
-        {notice && <Toast notice={notice} onClose={() => setNotice(null)} />}
-      </div>
-    );
 
   /** The keys above the console's screen drive the side panel, which is where lists live. */
   const screenKey = (key: ScreenKey) => {
@@ -940,10 +930,31 @@ export default function App() {
       )}
     </>
   );
+  const viewer = useViewer(keys, mini || view !== 'web', mini, () => {
+    if (view === 'web') setView('all');
+    void toggleMini(false);
+  });
+  if (mini)
+    return (
+      <div className="app-shell is-mini">
+        <VisualSurface viewer={viewer} />
+        <MiniPlayer
+          visual={<VisualThumb viewer={viewer} mini />}
+          tracks={library.tracks}
+          onError={onError}
+          onExit={() => toggleMini(false)}
+          onNext={next}
+        />
+        <KeyHud />
+        {notice && <Toast notice={notice} onClose={() => setNotice(null)} />}
+      </div>
+    );
+
   return (
     <div
       className={`app-shell view-${mode} ${helpExpanded ? 'help-expanded' : ''} ${rail ? 'sidebar-rail' : ''} ${inWorkspace ? 'is-workspace' : ''}`}
     >
+      <VisualSurface viewer={viewer} />
       <div className="window-drag-region" data-tauri-drag-region aria-hidden="true" />
       <aside className="sidebar">
         <div className="brand" data-tauri-drag-region>
@@ -1176,6 +1187,7 @@ export default function App() {
           </button>
         </div>
         <div className="header-right">
+          {viewer.available && !viewer.expanded && <VisualThumb viewer={viewer} />}
           <ActionChip />
           <ConnectionStatus />
           <button
@@ -1200,6 +1212,7 @@ export default function App() {
       </header>
       <main className="sheet">
         <div
+          inert={viewer.expanded || undefined}
           className={`sheet-scroll ${view === 'web' ? 'is-web' : ''} ${inWorkspace ? 'is-workspace' : ''}`}
         >
           <PersistenceNotice />
@@ -1245,11 +1258,16 @@ export default function App() {
           ) : (
             <div className="listen-stage">
               <NowPlaying tracks={library.tracks} keys={keys} onError={onError} />
-              <Visual onError={onError} />
+              {viewer.expanded ? (
+                <div className="visual-reserve" />
+              ) : (
+                <VisualPanel viewer={viewer} mix={false} onError={onError} />
+              )}
             </div>
           )}
           {!inWorkspace && browser}
         </div>
+        {viewer.expanded && <VisualPanel viewer={viewer} mix={inWorkspace} onError={onError} />}
         <KeyHud />
       </main>
       <BottomBar

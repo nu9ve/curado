@@ -66,7 +66,6 @@ pub struct AppState {
     audio_error: Mutex<Option<String>>,
     decode_gate: Mutex<()>,
     midi: Mutex<midi::Midi>,
-    visuals: Mutex<visuals::Visuals>,
     input: midi::Input,
     tracking: Arc<tracking::Tracking>,
     data_dir: PathBuf,
@@ -1859,9 +1858,8 @@ async fn midi_grid(enabled: bool, state: tauri::State<'_, Arc<AppState>>) -> Res
     .await
 }
 #[tauri::command]
-async fn open_visuals(state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
-    let s = state.inner().clone();
-    work(move || s.visuals.lock().unwrap().open(&s.cache_dir)).await
+async fn set_visual_view(webview: tauri::Webview, view: visuals::View) -> Result<i32, String> {
+    visuals::present(webview, view).await
 }
 
 #[tauri::command]
@@ -2096,7 +2094,6 @@ pub fn run() {
                 decode_gate: Mutex::new(()),
                 input: Default::default(),
                 midi: Mutex::new(midi::Midi::new(bindings, remembered, grid_enabled)),
-                visuals: Mutex::new(visuals::Visuals::new()),
                 tracking: Arc::default(),
                 data_dir,
                 cache_dir,
@@ -2229,20 +2226,26 @@ pub fn run() {
             std::thread::Builder::new()
                 .name("curado-visuals".into())
                 .spawn(move || {
+                    let mut analyzer = curado_audio::visual::VisualAnalyzer::default();
+                    let mut previous: Option<curado_audio::EngineHandle> = None;
                     while state.running.load(Ordering::Relaxed) {
-                        let audio = state
-                            .output
-                            .lock()
-                            .unwrap()
-                            .as_ref()
-                            .map(|o| o.handle.clone());
-                        if let Some(audio) = audio {
-                            let theme = state.theme.lock().unwrap().clone();
-                            state.visuals.lock().unwrap().send(&audio, &theme);
+                        if visuals::requested() {
+                            let audio = state
+                                .output
+                                .lock()
+                                .unwrap()
+                                .as_ref()
+                                .map(|o| o.handle.clone());
+                            visuals::send(&mut analyzer, audio.as_ref(), &state.theme);
+                            previous = audio;
+                        } else if let Some(last) = previous.take() {
+                            last.stop_visual_capture();
+                            analyzer = curado_audio::visual::VisualAnalyzer::default();
                         }
                         std::thread::sleep(Duration::from_millis(50));
                     }
                 })?;
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -2337,7 +2340,7 @@ pub fn run() {
                 midi_grid,
                 midi_grid_copy,
                 midi_grid_library,
-                open_visuals,
+                set_visual_view,
                 play_queue,
                 queue_entries,
                 edit_queue,

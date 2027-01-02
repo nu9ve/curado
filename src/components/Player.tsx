@@ -213,6 +213,7 @@ export function BottomBar({
 
 /** Always-on-top compact view: one line of identity, waveform and transport. */
 export function MiniPlayer({
+  visual,
   tracks,
   onError,
   onExit,
@@ -220,6 +221,7 @@ export function MiniPlayer({
 }: {
   tracks: Track[];
   onError: (e: unknown) => void;
+  visual: import('react').ReactNode;
   onExit: () => void;
   onNext: (direction: number) => void;
 }) {
@@ -228,7 +230,7 @@ export function MiniPlayer({
   const track = tracks.find((t) => t.id === a.id);
   return (
     <div className="mini-player" data-tauri-drag-region>
-      <TrackArt id={track?.id} size="sm" />
+      {visual}
       <div className="mini-info" data-tauri-drag-region>
         <strong>{track?.title ?? 'curado'}</strong>
         <small>
