@@ -22,8 +22,9 @@ pub const MAX_QUEUE: usize = 2000;
 
 /// What a suite action asks curado to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Command {
-    Playlist { name: String, shuffle: bool },
+pub struct Playlist {
+    pub name: String,
+    pub shuffle: bool,
 }
 
 /// Where an action from the agent goes.
@@ -32,7 +33,7 @@ pub enum Route {
     /// A press on curado's own grid page (`via` `page` or `zone`): the grid resolves it by its control.
     Grid,
     /// An action of the suite page, carried out like the tray's items.
-    Suite(Command),
+    Suite(Playlist),
     /// A suite action curado does not know or whose argument does not read: dropped, never sent to the
     /// grid, since its control is a control of the suite page, not of curado's.
     Ignore,
@@ -72,7 +73,7 @@ pub fn route(via: &str, action: &str, argument: Option<&str>) -> Route {
         _ => return Route::Ignore,
     };
     match argument.map(str::trim).filter(|n| !n.is_empty()) {
-        Some(name) => Route::Suite(Command::Playlist {
+        Some(name) => Route::Suite(Playlist {
             name: name.to_string(),
             shuffle,
         }),
@@ -90,7 +91,6 @@ pub fn text(argument: Option<&nu9ve_surface::Argument>) -> Option<&str> {
 
 /// The two actions curado declares for the suite page. Plain triggers (no `momentary`): the suite page
 /// sends a single press without `value` (§12.3). Their argument is free text, the playlist's name.
-#[cfg(unix)]
 pub fn catalog() -> Vec<nu9ve_surface::Item> {
     vec![
         nu9ve_surface::Item::trigger(PLAY, "Reproducir playlist", "playlist"),
@@ -124,17 +124,21 @@ pub fn queue(mut tracks: Vec<u64>, shuffle: bool, seed: u64) -> Result<Vec<u64>,
         return Err(format!("La playlist pasa de {MAX_QUEUE} pistas"));
     }
     if shuffle {
-        // Fisher–Yates with xorshift64*: enough to vary the order; nothing here needs a secure source.
-        let mut state = seed | 1;
-        for i in (1..tracks.len()).rev() {
-            state ^= state >> 12;
-            state ^= state << 25;
-            state ^= state >> 27;
-            let r = state.wrapping_mul(0x2545_f491_4f6c_dd1d);
-            tracks.swap(i, (r % (i as u64 + 1)) as usize);
-        }
+        shuffle_tracks(&mut tracks, seed);
     }
     Ok(tracks)
+}
+
+pub fn shuffle_tracks(tracks: &mut [u64], seed: u64) {
+    // Fisher–Yates with xorshift64*. Only the playback order depends on this.
+    let mut state = seed | 1;
+    for i in (1..tracks.len()).rev() {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        let r = state.wrapping_mul(0x2545_f491_4f6c_dd1d);
+        tracks.swap(i, (r % (i as u64 + 1)) as usize);
+    }
 }
 
 /// A seed that changes from one press to the next.
@@ -157,8 +161,17 @@ pub fn start_hidden() -> bool {
     START_HIDDEN.load(Ordering::Relaxed)
 }
 
-/// Whether macOS launched curado hidden. Read when launching finishes: `NSApp.isHidden` is `true` after
-/// `open -g -j` and `false` after an open to the front (macos-app-v1 §8). Elsewhere, never.
+/// Windows activates the package with exactly this flag for a suite action.
+/// The single-instance plugin includes the executable in argv.
+pub fn background(args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> bool {
+    let mut args = args.into_iter().skip(1);
+    args.next()
+        .is_some_and(|arg| arg.as_ref() == "--background")
+        && args.next().is_none()
+}
+
+/// Whether the suite launched curado hidden. Read when launching finishes: `NSApp.isHidden` is `true` after
+/// `open -g -j` and `false` after an open to the front (macos-app-v1 §8). Windows uses the explicit activation flag.
 pub fn launched_hidden() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -175,7 +188,11 @@ pub fn launched_hidden() -> bool {
             hidden
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        background(std::env::args_os())
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     false
 }
 
@@ -183,6 +200,13 @@ pub fn launched_hidden() -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn only_a_background_activation_stays_hidden() {
+        assert!(background(["curado.exe", "--background"]));
+        assert!(!background(["curado.exe"]));
+        assert!(!background(["curado.exe", "serve"]));
+        assert!(!background(["curado.exe", "--background", "extra"]));
+    }
     #[test]
     fn curado_connects_for_its_grid_or_only_for_the_suite_page() {
         assert_eq!(link(true, true, false, true), Link::Grid);
@@ -216,14 +240,14 @@ mod tests {
     fn suite_actions_go_to_the_queue_and_page_actions_to_the_grid() {
         assert_eq!(
             route("suite", PLAY, Some("Domingo")),
-            Route::Suite(Command::Playlist {
+            Route::Suite(Playlist {
                 name: "Domingo".into(),
                 shuffle: false
             })
         );
         assert_eq!(
             route("suite", SHUFFLE, Some("  Correr ")),
-            Route::Suite(Command::Playlist {
+            Route::Suite(Playlist {
                 name: "Correr".into(),
                 shuffle: true
             })
@@ -248,7 +272,6 @@ mod tests {
         assert_eq!(text(None), None);
     }
 
-    #[cfg(unix)]
     #[test]
     fn the_catalog_has_both_actions_as_plain_triggers() {
         let items = catalog();

@@ -95,6 +95,11 @@ pub enum LibraryEdit {
         playlist: i64,
         track: u64,
     },
+    ReorderPlaylist {
+        playlist: i64,
+        expected: Vec<u64>,
+        tracks: Vec<u64>,
+    },
     RemoveFromPlaylist {
         playlist: i64,
         track: u64,
@@ -743,6 +748,21 @@ impl Database {
         self.setting::<curado_audio::music::MusicAnalysis>(&format!("music:{id}"))
             .filter(|m| m.valid())
     }
+    /// Called under the database lock after a worker releases it for decoding.
+    /// A relink or newer edit takes precedence over the worker's old snapshot.
+    pub fn check_analysis_source(
+        &self,
+        id: u64,
+        path: &Path,
+        previous: Option<curado_audio::music::MusicAnalysis>,
+    ) -> Result<(), String> {
+        if self.path(id)? != path || self.music(id) != previous {
+            return Err(
+                "La pista o su grilla cambió durante el análisis. Vuelve a intentarlo.".into(),
+            );
+        }
+        Ok(())
+    }
     pub fn waveform(&self, id: u64) -> Result<Vec<u8>, String> {
         self.connection
             .query_row("SELECT waveform FROM tracks WHERE id=?", [id], |r| {
@@ -772,6 +792,38 @@ impl Database {
             .map(PathBuf::from)
             .map_err(|_| "Pista no encontrada".into())
     }
+    /// Compare and replace only the order. A stale table cannot restore removed rows or
+    /// drop additions, even if another editor left the same number of tracks.
+    fn reorder_playlist(
+        &self,
+        playlist: i64,
+        expected: &[u64],
+        tracks: &[u64],
+    ) -> Result<(), String> {
+        let tx = self
+            .connection
+            .unchecked_transaction()
+            .map_err(|e| e.to_string())?;
+        if expected.is_empty() || self.playlist_tracks(playlist)? != expected {
+            return Err("La playlist cambió. Vuelve a abrirla antes de reordenar.".into());
+        }
+        let mut remaining: std::collections::HashSet<_> = expected.iter().copied().collect();
+        if tracks.len() != expected.len() || !tracks.iter().all(|id| remaining.remove(id)) {
+            return Err("El orden debe incluir cada pista de la playlist una sola vez.".into());
+        }
+        {
+            let mut update = tx.prepare(
+                "UPDATE playlist_tracks SET position=?1 WHERE playlist=?2 AND track=?3 AND position<>?1",
+            ).map_err(|e|e.to_string())?;
+            for (position, id) in tracks.iter().enumerate() {
+                update
+                    .execute(params![position, playlist, id])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     pub fn edit(&self, edit: LibraryEdit) -> Result<(), String> {
         let name = |v: String| -> Result<String, String> {
             let s = v.trim();
@@ -785,6 +837,7 @@ impl Database {
             LibraryEdit::CreatePlaylist { name: n } => self.connection.execute("INSERT INTO playlists(name) VALUES(?)", [name(n)?]),
             LibraryEdit::RenamePlaylist { id, name: n } => self.connection.execute("UPDATE playlists SET name=? WHERE id=?", params![name(n)?, id]),
             LibraryEdit::DeletePlaylist { id } => self.connection.execute("DELETE FROM playlists WHERE id=?", [id]),
+            LibraryEdit::ReorderPlaylist { playlist, expected, tracks } => return self.reorder_playlist(playlist, &expected, &tracks),
             LibraryEdit::AddToPlaylist { playlist, track } => self.connection.execute("INSERT OR IGNORE INTO playlist_tracks(playlist,track,position) VALUES(?,?,COALESCE((SELECT MAX(position)+1 FROM playlist_tracks WHERE playlist=?),0))", params![playlist, track, playlist]),
             LibraryEdit::RemoveFromPlaylist { playlist, track } => self.connection.execute("DELETE FROM playlist_tracks WHERE playlist=? AND track=?", params![playlist, track]),
             LibraryEdit::Favorite { track, value } => self.connection.execute("UPDATE tracks SET favorite=? WHERE id=?", params![value, track]),
@@ -906,6 +959,32 @@ mod tests {
         assert!(db.library().unwrap().tracks[0].music.is_none());
     }
     #[test]
+    fn analysis_cannot_replace_a_newer_grid_or_a_relinked_source() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        db.connection.execute("INSERT INTO tracks(id,path,title,artist,duration,sample_rate,peaks) VALUES(1,'a.wav','A','B',30,48000,'[]')",[]).unwrap();
+        let path = Path::new("a.wav");
+        assert!(db.check_analysis_source(1, path, None).is_ok());
+        let edited = curado_audio::music::MusicAnalysis {
+            bpm: Some(120.),
+            manual: true,
+            ..Default::default()
+        };
+        db.save("music:1", &edited).unwrap();
+        assert!(db.check_analysis_source(1, path, None).is_err());
+        assert!(db.check_analysis_source(1, path, Some(edited)).is_ok());
+        assert!(db
+            .check_analysis_source(1, Path::new("old.wav"), Some(edited))
+            .is_err());
+        let imported = curado_audio::music::MusicAnalysis {
+            manual: false,
+            imported: true,
+            ..edited
+        };
+        db.save("music:1", &imported).unwrap();
+        assert!(db.check_analysis_source(1, path, Some(edited)).is_err());
+        assert_eq!(db.music(1), Some(imported));
+    }
+    #[test]
     fn analysis_saved_by_older_versions_stays_readable() {
         let db = Database::open(Path::new(":memory:")).unwrap();
         db.connection.execute("INSERT INTO tracks(id,path,title,artist,duration,sample_rate,peaks) VALUES(1,'a.wav','A','B',30,48000,'[]')",[]).unwrap();
@@ -957,6 +1036,45 @@ mod tests {
         assert!(db.library().unwrap().playlists[0].tracks.is_empty());
         db.save("test", &vec![1, 2]).unwrap();
         assert_eq!(db.setting::<Vec<i32>>("test").unwrap(), [1, 2]);
+    }
+    #[test]
+    fn playlist_reorder_survives_reopen_and_rejects_loss_duplicates_and_late_edits() {
+        let path = std::env::temp_dir().join(format!(
+            "curado-order-{}-{}.sqlite",
+            std::process::id(),
+            crate::suite::seed()
+        ));
+        {
+            let db = Database::open(&path).unwrap();
+            db.connection.execute_batch("INSERT INTO playlists(id,name) VALUES(1,'Set'),(2,'Other');
+                INSERT INTO tracks(id,path,title,artist,duration,sample_rate,peaks) VALUES
+                (1,'a','A','',1,48000,'[]'),(2,'b','B','',1,48000,'[]'),(3,'c','C','',1,48000,'[]'),(4,'d','D','',1,48000,'[]');
+                INSERT INTO playlist_tracks VALUES(1,1,0),(1,2,4),(1,3,4),(2,1,0),(2,2,1);").unwrap();
+            for order in [&[1, 2][..], &[1, 1, 2], &[1, 2, 4], &[3, 2, 1, 4]] {
+                assert!(db.reorder_playlist(1, &[1, 2, 3], order).is_err());
+            }
+            db.connection.execute_batch("CREATE TRIGGER reject_position BEFORE UPDATE ON playlist_tracks WHEN NEW.track=2 BEGIN SELECT RAISE(ABORT,'test'); END;").unwrap();
+            assert!(db.reorder_playlist(1, &[1, 2, 3], &[3, 2, 1]).is_err());
+            assert_eq!(db.playlist_tracks(1).unwrap(), [1, 2, 3]);
+            db.connection
+                .execute_batch("DROP TRIGGER reject_position")
+                .unwrap();
+            db.edit(serde_json::from_str(r#"{"kind":"reorderPlaylist","playlist":1,"expected":[1,2,3],"tracks":[3,1,2]}"#).unwrap()).unwrap();
+            assert!(db.reorder_playlist(1, &[1, 2, 3], &[2, 1, 3]).is_err());
+            db.edit(LibraryEdit::AddToPlaylist {
+                playlist: 1,
+                track: 4,
+            })
+            .unwrap();
+        }
+        {
+            let db = Database::open(&path).unwrap();
+            assert_eq!(db.playlist_tracks(1).unwrap(), [3, 1, 2, 4]);
+            assert_eq!(db.library().unwrap().playlists[0].tracks, [3, 1, 2, 4]);
+            assert_eq!(db.playlist_tracks(2).unwrap(), [1, 2]);
+            assert_eq!(db.library().unwrap().tracks.len(), 4);
+        }
+        std::fs::remove_file(path).unwrap();
     }
     #[test]
     fn migration_preserves_playlists_and_never_recycles_track_ids() {

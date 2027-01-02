@@ -23,6 +23,7 @@ import type {
   StemsProgress,
   Track,
 } from '../lib/types';
+import { PlaylistOrder } from './PlaylistOrder';
 import { TrackArt } from './Player';
 import { time } from '../lib/types';
 import { keyLabel } from '../lib/music';
@@ -63,7 +64,7 @@ export const Library = memo(function Library({
   onStemsCancel: () => void;
   onSelect: (id: number) => void;
   onLoad: (slot: number, id: number) => void;
-  onEdit: (edit: LibraryEdit) => void;
+  onEdit: (edit: LibraryEdit) => Promise<boolean>;
   onImport: (folder: boolean) => void;
   onExport: () => void;
   onQueue: (ids: number[], repeat: 'off' | 'one' | 'all') => void;
@@ -107,7 +108,15 @@ export const Library = memo(function Library({
   const usedTags = useMemo(() => tagCounts(data.tracks).slice(0, 12), [data.tracks]);
   const allTags = useMemo(() => tagCounts(data.tracks).map(([tag]) => tag), [data.tracks]);
   const filtering = !!(query || kind || tags.length);
-  listOrder.current = filtered.slice(0, 500).map((t) => t.id);
+  const pageSize = 500;
+  const [paging, setPaging] = useState({ view, page: 0 });
+  const page =
+    active && paging.view === view
+      ? Math.min(paging.page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1))
+      : 0;
+  const start = page * pageSize;
+  const rows = filtered.slice(start, start + pageSize);
+  listOrder.current = rows.map((t) => t.id);
   useEffect(
     () => () => {
       listOrder.current = null;
@@ -314,7 +323,7 @@ export const Library = memo(function Library({
           </button>
         )}
       </div>
-      <div className="library-toolbar">
+      <div className={active ? 'library-toolbar with-order' : 'library-toolbar'}>
         <label className="search">
           <Search size={15} />
           <input
@@ -356,6 +365,20 @@ export const Library = memo(function Library({
           >
             {tr('Eliminar playlist', 'Delete playlist')}{' '}
           </button>
+        )}
+        {active && active.tracks.length > 1 && (
+          <PlaylistOrder
+            key={active.id}
+            playlist={active}
+            matches={filtered.map((t) => t.id)}
+            selected={selected}
+            sorted={!!sort}
+            onReset={() => onSort(null)}
+            onEdit={onEdit}
+            page={page}
+            size={pageSize}
+            onPage={(page) => setPaging({ view, page })}
+          />
         )}
       </div>
       {selection && (
@@ -532,11 +555,11 @@ export const Library = memo(function Library({
             </tr>
           </thead>
           <tbody>
-            {filtered.slice(0, 500).map((track, i) => (
+            {rows.map((track, i) => (
               <TrackRow
                 key={track.id}
                 track={track}
-                index={i}
+                index={start + i}
                 selected={track.id === selected}
                 lost={missing.has(track.id) ? 'missing' : offline.has(track.id) ? 'offline' : null}
                 onSelect={onSelect}
@@ -585,7 +608,7 @@ export const Library = memo(function Library({
           )}{' '}
         </span>
         <span>
-          {filtered.length > 500
+          {!active && filtered.length > pageSize
             ? tr(
                 'Mostrando 500 pistas. Usa la búsqueda.',
                 'Showing 500 tracks. Use search to find more.',
@@ -628,7 +651,7 @@ function TrackRow({
   const row = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
     if (selected) row.current?.scrollIntoView({ block: 'nearest' });
-  }, [selected]);
+  }, [selected, index]);
   return (
     <tr
       ref={row}

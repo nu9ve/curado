@@ -92,6 +92,7 @@ import { connectAgentOffer } from './lib/agent-offer';
 import { ZoomWave } from './components/Waveform';
 import { KeyHud } from './components/KeyboardMap';
 import { MidiGuide } from './components/MidiGuide';
+import { canNavigate } from './lib/queue';
 import { BottomBar, MiniPlayer, NowPlaying } from './components/Player';
 import { Logo, Wordmark } from './components/Logo';
 import { WebExplorer } from './components/WebExplorer';
@@ -592,7 +593,17 @@ export default function App() {
     }
   };
   const next = (direction: number) => {
-    const current = getSnapshot().audio?.slots[0].id;
+    const { audio, queue } = getSnapshot();
+    if (queue.active) {
+      if (canNavigate(queue, direction)) {
+        void call('edit_queue', {
+          revision: queue.revision,
+          edit: { kind: direction > 0 ? 'next' : 'previous' },
+        }).catch(onError);
+      }
+      return;
+    }
+    const current = audio?.slots[0].id;
     const i = library.tracks.findIndex((t) => t.id === current);
     const track = library.tracks[(i + direction + library.tracks.length) % library.tracks.length];
     if (track) load(0, track.id);
@@ -1129,6 +1140,7 @@ export default function App() {
           className={`sheet-scroll ${view === 'web' ? 'is-web' : ''} ${inWorkspace ? 'is-workspace' : ''}`}
         >
           <PersistenceNotice />
+          <ResumeNotice />
           {!native && (
             <div className="notice">
               {tr(
@@ -1807,17 +1819,36 @@ function ConnectionStatus() {
   return (
     <span
       className={`connection ${failed ? 'failed' : ''}`}
-      title={s.error ?? s.output?.device ?? tr('Iniciando motor', 'Starting engine')}
+      title={
+        failed
+          ? tr(
+              'Recupera la salida en Configuración → Audio',
+              'Recover the output in Settings → Audio',
+            )
+          : (s.output?.device ?? tr('Iniciando motor', 'Starting engine'))
+      }
     >
       <span className={`status-dot ${!failed && s.output ? 'active' : ''}`} />
       {failed && !s.output
         ? tr('sin salida de audio', 'no audio output')
         : failed
-          ? tr('revisar audio', 'check audio')
+          ? tr('audio en pausa · Configuración', 'audio paused · Settings')
           : s.output
             ? `${s.output.backend} · ${s.output.sampleRate / 1000} kHz`
             : tr('audio nativo', 'native audio')}
     </span>
+  );
+}
+
+function ResumeNotice() {
+  const { resumeNotice } = useSnapshot();
+  const [dismissed, setDismissed] = useState<string>();
+  if (!resumeNotice || resumeNotice === dismissed) return null;
+  return (
+    <div className="notice" role="status">
+      {tr('Sesión', 'Session')} · {resumeNotice}{' '}
+      <button onClick={() => setDismissed(resumeNotice)}>{tr('Cerrar', 'Dismiss')}</button>
+    </div>
   );
 }
 

@@ -70,6 +70,8 @@
     "allow-midi-grid-library",
     "allow-open-visuals",
     "allow-play-queue",
+    "allow-queue-entries",
+    "allow-edit-queue",
     "allow-stop-queue",
     "allow-get-theme",
     "allow-save-theme",

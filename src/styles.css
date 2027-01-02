@@ -2136,6 +2136,29 @@ input[type='range']::-moz-range-thumb {
   background: transparent;
   box-shadow: none;
 }
+.library-toolbar.with-order {
+  flex-wrap: wrap;
+}
+.playlist-order {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.playlist-order:empty {
+  display: none;
+}
+.playlist-order span {
+  padding-inline: 5px;
+}
+.playlist-order button {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: inherit;
+}
 .library-toolbar > small {
   font-family: var(--font-pixel);
   font-size: 10px;
@@ -4543,4 +4566,48 @@ input[type='color'] {
 }
 .no-badges .grid-dot {
   display: none;
+}
+
+.queue-editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.queue-editor ol {
+  margin: 0;
+  padding: 0;
+}
+.queue-editor li,
+.queue-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.queue-tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.queue-editor li strong {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.queue-editor button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+.queue-editor li:hover,
+.queue-editor .queue-toggle {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.queue-editor .mono {
+  color: var(--text-secondary);
+  padding-inline: 6px;
 }

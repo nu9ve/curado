@@ -10,6 +10,8 @@ import { WaveOverview } from './Waveform';
 import { Meter, Slider } from './Controls';
 import { keyFor } from './Deck';
 import { Logo } from './Logo';
+import { QueueEditor } from './QueueEditor';
+import { canNavigate } from '../lib/queue';
 import { ContextHelp } from './ContextHelp';
 
 /**
@@ -120,6 +122,7 @@ export function NowPlaying({
         {keyFor(keys, 0, 'toggle')}
         <span className="now-time end">{remaining(slot)}</span>
       </div>
+      {s.queue.active && <QueueEditor tracks={tracks} queue={s.queue} onError={onError} />}
     </section>
   );
 }
@@ -158,7 +161,7 @@ export function BottomBar({
         <div className="bottom-transport">
           <button
             aria-label={tr('Pista anterior', 'Previous track')}
-            disabled={!tracks.length}
+            disabled={s.queue.active ? !canNavigate(s.queue, -1) : !tracks.length}
             onClick={() => onNext(-1)}
           >
             <SkipBack size={14} />
@@ -178,7 +181,7 @@ export function BottomBar({
           </button>
           <button
             aria-label={tr('Pista siguiente', 'Next track')}
-            disabled={!tracks.length}
+            disabled={s.queue.active ? !canNavigate(s.queue, 1) : !tracks.length}
             onClick={() => onNext(1)}
           >
             <SkipForward size={14} />
@@ -242,7 +245,7 @@ export function MiniPlayer({
         <button
           aria-label={tr('Pista anterior', 'Previous track')}
           onClick={() => onNext(-1)}
-          disabled={!tracks.length}
+          disabled={s.queue.active ? !canNavigate(s.queue, -1) : !tracks.length}
         >
           <SkipBack size={13} />
         </button>
@@ -262,7 +265,7 @@ export function MiniPlayer({
         <button
           aria-label={tr('Pista siguiente', 'Next track')}
           onClick={() => onNext(1)}
-          disabled={!tracks.length}
+          disabled={s.queue.active ? !canNavigate(s.queue, 1) : !tracks.length}
         >
           <SkipForward size={13} />
         </button>

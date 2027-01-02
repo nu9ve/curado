@@ -35,7 +35,15 @@ const snapshot = (): AppSnapshot => ({
   output: null,
   error: null,
   persistenceError: null,
-  queue: { count: 0, index: 0, active: false, repeat: 'off', error: null },
+  queue: {
+    revision: 0,
+    busy: false,
+    count: 0,
+    index: 0,
+    active: false,
+    repeat: 'off',
+    error: null,
+  },
   midi: EMPTY_MIDI,
 });
 

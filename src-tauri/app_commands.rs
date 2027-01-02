@@ -58,6 +58,8 @@ pub const COMMANDS: &[&str] = &[
     "midi_grid_library",
     "open_visuals",
     "play_queue",
+    "queue_entries",
+    "edit_queue",
     "stop_queue",
     "get_theme",
     "save_theme",

@@ -444,6 +444,8 @@ export interface Output {
   backend: string;
 }
 export interface QueueStatus {
+  revision: number;
+  busy: boolean;
   count: number;
   index: number;
   active: boolean;
@@ -455,6 +457,7 @@ export interface AppSnapshot {
   mode: 'player' | 'mix';
   tempoRanges?: [number, number];
   persistenceError: string | null;
+  resumeNotice?: string | null;
   queue: QueueStatus;
   audio: Audio | null;
   output: Output | null;
@@ -485,6 +488,7 @@ export type LibraryEdit =
   | { kind: 'createPlaylist'; name: string }
   | { kind: 'renamePlaylist'; id: number; name: string }
   | { kind: 'deletePlaylist'; id: number }
+  | { kind: 'reorderPlaylist'; playlist: number; expected: number[]; tracks: number[] }
   | { kind: 'addToPlaylist' | 'removeFromPlaylist'; playlist: number; track: number }
   | { kind: 'favorite'; track: number; value: boolean }
   | { kind: 'removeTrack'; track: number }

@@ -129,7 +129,15 @@
     devices: [{ id: 'SETS', name: 'SETS', rekordbox: true }],
     mode: params.get('mode') || 'mix',
     persistenceError: null,
-    queue: { count: 0, index: 0, active: false, repeat: 'off', error: null },
+    queue: {
+      revision: 0,
+      busy: false,
+      count: 0,
+      index: 0,
+      active: false,
+      repeat: 'off',
+      error: null,
+    },
     audio: {
       beatFx: [
         { kind: 1, on: false, beats: 1, depth: 0.5, bpm: 0 },

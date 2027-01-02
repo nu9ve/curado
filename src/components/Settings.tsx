@@ -20,20 +20,22 @@ export function Settings({
   onError: (e: unknown) => void;
 }) {
   const language = useLanguage();
-  const [tab, setTab] = useState('appearance');
+  const snap = useSnapshot();
+  const [tab, setTab] = useState(snap.audio?.streamError || snap.error ? 'audio' : 'appearance');
   const [devices, setDevices] = useState<string[]>([]);
-  const [device, setDevice] = useState('');
-  const [frames, setFrames] = useState('');
+  const [device, setDevice] = useState(snap.output?.device ?? '');
+  const [frames, setFrames] = useState(String(snap.output?.bufferFrames ?? ''));
   const [busy, setBusy] = useState(false);
   const [capture, setCapture] = useState<number | null>(null);
-  const snap = useSnapshot();
   const refresh = () => {
     if (!native) return;
-    call<string[]>('audio_devices').then(setDevices).catch(onError);
+    call<string[]>('audio_devices')
+      .then((names) => setDevices([...new Set(names)]))
+      .catch(onError);
   };
   useEffect(() => {
-    refresh();
-  }, []);
+    if (tab === 'audio') refresh();
+  }, [tab, snap.audio?.streamError]);
   useEffect(() => {
     if (capture !== null) return;
     const close = (e: KeyboardEvent) => {
@@ -179,8 +181,8 @@ export function Settings({
               <p className="error-text">
                 {snap.error ??
                   tr(
-                    'El dispositivo ha reportado un error. Selecciona una salida y reinicia el motor.',
-                    'The device reported an error. Select an output and restart the engine.',
+                    'Audio detenido. Reconecta y actualiza los dispositivos o elige otra salida. Aplica el cambio y pulsa Play cuando estés listo.',
+                    'Audio stopped. Reconnect and refresh devices or choose another output. Apply the change and press Play when ready.',
                   )}
               </p>
             )}
@@ -188,6 +190,11 @@ export function Settings({
               {tr('Dispositivo de salida', 'Output device')}{' '}
               <select value={device} onChange={(e) => setDevice(e.target.value)}>
                 <option value="">{tr('Predeterminado del sistema', 'System default')}</option>
+                {device && !devices.includes(device) && (
+                  <option value={device}>
+                    {device} · {tr('sin detectar', 'not detected')}
+                  </option>
+                )}
                 {devices.map((d) => (
                   <option key={d}>{d}</option>
                 ))}
@@ -203,16 +210,22 @@ export function Settings({
                   <option key={n} value={n}>
                     {n} frames
                     {snap.output
-                      ? ` · ${((n / snap.output.sampleRate) * 1000).toFixed(1)} ms por buffer`
+                      ? ` · ${((n / snap.output.sampleRate) * 1000).toFixed(1)} ms ` +
+                        tr('por buffer', 'per buffer')
                       : ''}
                   </option>
                 ))}
               </select>
             </label>
             <p className="notice">
+              {(frames === '128' || frames === '256') &&
+                tr(
+                  'Si escuchas cortes al activar key lock en ambos decks, prueba un buffer mayor antes de tocar en vivo. ',
+                  'If audio breaks up when engaging key lock on both decks, try a larger buffer before playing live. ',
+                )}
               {tr(
-                'Al aplicar se descargan los decks y samples. Vuelve a cargar las pistas. Un buffer menor exige más al sistema; la cifra no representa la latencia total.',
-                'Applying unloads decks and samples. Reload your tracks. A smaller buffer requires more from the system; the figure is not total latency.',
+                'Al cambiar de salida, los decks y samples confirmados quedan en pausa. Se conservan la cola y los loops normales. Se reinician los efectos y la sincronización. El tiempo por buffer es solo parte de la latencia.',
+                'Changing outputs pauses confirmed decks and samples. The queue and regular loops carry over. Effects and sync reset. Buffer time is only part of total latency.',
               )}{' '}
             </p>
             <div className="button-row">

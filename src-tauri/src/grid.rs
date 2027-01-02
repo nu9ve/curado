@@ -663,7 +663,7 @@ pub struct Grid {
     /// How curado is connected to the agent now.
     link: Link,
     /// Suite page actions read from the agent, for the MIDI thread to carry out off this one.
-    suite_commands: Vec<suite::Command>,
+    suite_commands: Vec<suite::Playlist>,
     /// The port curado's own MIDI has open and the controls it reads there: kept from the class
     /// layers in the map the agent reads (ADR-054).
     claimed: Option<curado_midi::DeviceMap>,
@@ -941,7 +941,7 @@ impl Grid {
     }
 
     /// Suite page actions read since the last call, oldest first.
-    pub fn take_suite_commands(&mut self) -> Vec<suite::Command> {
+    pub fn take_suite_commands(&mut self) -> Vec<suite::Playlist> {
         std::mem::take(&mut self.suite_commands)
     }
 

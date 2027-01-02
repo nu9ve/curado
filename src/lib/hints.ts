@@ -501,7 +501,7 @@ const sections: Record<string, [string, string]> = {
   ],
   settings: [
     'Configura audio, teclado, MIDI y apariencia.',
-    'Cambiar dispositivo de audio descarga los slots. Escape cierra Configuración.',
+    'Al cambiar la salida de audio, pulsa Play para continuar. Escape cierra Configuración.',
   ],
   mini: [
     'Abre la vista mini siempre encima.',
@@ -548,7 +548,7 @@ const englishSections: Record<string, [string, string]> = {
   ],
   settings: [
     'Configure audio, keyboard, MIDI and appearance.',
-    'Changing audio devices unloads slots. Escape closes settings.',
+    'After changing outputs, press Play to continue. Escape closes settings.',
   ],
   mini: [
     'Open the always-on-top mini view.',

@@ -8,6 +8,38 @@ fn main() {
             "x86_64"
         };
         let target = format!("{arch}-apple-macosx12.0");
+        // MediaPlayer must see the identity and event loop of the signed player.
+        for name in ["CuradoMedia"] {
+            let object = out.join(format!("{name}.o"));
+            let status = std::process::Command::new("xcrun")
+                .args([
+                    "clang",
+                    "-target",
+                    &target,
+                    "-fobjc-arc",
+                    "-fblocks",
+                    "-O2",
+                    "-c",
+                    &format!("native/{name}.m"),
+                    "-o",
+                ])
+                .arg(&object)
+                .status()
+                .expect("Xcode clang is required for media controls");
+            assert!(status.success(), "macOS media controls compilation failed");
+            println!("cargo:rerun-if-changed=native/{name}.m");
+        }
+        let status = std::process::Command::new("xcrun")
+            .args(["libtool", "-static", "-o"])
+            .arg(out.join("libcurado_media.a"))
+            .arg(out.join("CuradoMedia.o"))
+            .status()
+            .expect("Xcode libtool is required");
+        assert!(status.success(), "macOS media controls archive failed");
+        println!("cargo:rustc-link-search=native={}", out.display());
+        println!("cargo:rustc-link-lib=static=curado_media");
+        println!("cargo:rustc-link-lib=framework=MediaPlayer");
+        println!("cargo:rustc-link-lib=framework=Foundation");
         let status = std::process::Command::new("xcrun")
             .args([
                 "swiftc",

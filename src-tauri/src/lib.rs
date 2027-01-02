@@ -13,6 +13,8 @@ mod haptics;
 mod identity;
 mod installed;
 mod library;
+#[cfg(target_os = "macos")]
+mod media;
 mod memory;
 mod midi;
 mod notify;
@@ -21,11 +23,14 @@ mod preferences;
 mod rekordbox;
 mod rekordbox_xml;
 mod relink;
+mod resume;
 #[cfg(target_os = "macos")]
 pub mod self_install;
 mod session;
 mod stems;
 mod suite;
+#[cfg(test)]
+mod test_player;
 mod tracking;
 mod visuals;
 mod web;
@@ -64,6 +69,8 @@ pub struct AppState {
     data_dir: PathBuf,
     cache_dir: PathBuf,
     queue: Mutex<playback::Queue>,
+    resume: Mutex<resume::Store>,
+    resume_notice: Mutex<Option<String>>,
     theme: Mutex<preferences::Theme>,
     mode: Mutex<session::Mode>,
     tempo_ranges: session::TempoRanges,
@@ -92,13 +99,12 @@ impl AppState {
         id: u64,
         replaced: &dyn Fn() -> bool,
     ) -> Result<Arc<curado_audio::decode::Clip>, String> {
-        let (path, (cues, ends), music, range) = {
+        let (path, (cues, ends), stored, range) = {
             let db = self.db.lock().unwrap();
             (
                 db.path(id)?,
                 db.saved_cues(id),
-                // Estimates from an older analysis are recalculated; manual ones are kept.
-                db.music(id).filter(|music| music.is_current()),
+                db.music(id),
                 db.clip_range(id),
             )
         };
@@ -114,6 +120,8 @@ impl AppState {
             );
         }
         let room = self.pcm.available();
+        // Keep current estimates, imported grids and manual corrections.
+        let music = stored.filter(|value| value.is_current());
         let mut clip = curado_audio::decode::decode_bounded(
             &path,
             id,
@@ -127,10 +135,17 @@ impl AppState {
         }
         {
             let db = self.db.lock().unwrap();
-            db.mark_used(id);
-            if music.is_none() {
+            if db.path(id)? != path {
+                return Err("La pista se reubicó durante la carga. Vuelve a intentarlo.".into());
+            }
+            let latest = db.music(id);
+            if latest != stored {
+                // Keep playback available on a concurrent edit without overwriting it.
+                clip.music = latest.ok_or("La grilla cambió durante la carga")?;
+            } else if music.is_none() {
                 db.save(&format!("music:{id}"), &clip.music)?;
             }
+            db.mark_used(id);
             clip.beats = db.beats(id).map(Into::into);
         }
         clip.cues = self.annotations.lock().unwrap().state(id, cues, ends);
@@ -153,10 +168,31 @@ impl AppState {
         *self.persistence_error.lock().unwrap() = result.err();
     }
 
+    fn require_output(&self) -> Result<(), String> {
+        if self
+            .output
+            .lock()
+            .unwrap()
+            .as_ref()
+            .ok_or(NO_ENGINE)?
+            .handle
+            .failed()
+        {
+            return Err("Recupera la salida de audio antes de cargar una pista".into());
+        }
+        Ok(())
+    }
+
     /// Loads the first track on deck A, plays it and hands the rest to the queue: the library's queue
     /// button and the suite page's playlists (ADR-056). Player mode only.
     fn start_queue(&self, ids: Vec<u64>, repeat: String) -> Result<(), String> {
+        let generation = self.generation.load(Ordering::Acquire);
+        let cancellations = self.queue.lock().unwrap().cancellations;
         let _guard = self.decode_gate.lock().unwrap();
+        if generation != self.generation.load(Ordering::Acquire) {
+            return Err("La salida cambió. Inicia la cola de nuevo.".into());
+        }
+        self.require_output()?;
         let id = *ids.first().ok_or("Cola inválida")?;
         let clip = self.decode_track(id)?;
         let mode = self.mode.lock().unwrap();
@@ -164,18 +200,21 @@ impl AppState {
             return Err("Cambia al modo Reproductor para iniciar una cola".into());
         }
         let mut q = self.queue.lock().unwrap();
-        let output = self.output.lock().unwrap();
-        let handle = &output.as_ref().ok_or(NO_ENGINE)?.handle;
+        let mut output = self.output.lock().unwrap();
+        if q.cancellations != cancellations || !self.running.load(Ordering::Acquire) {
+            return Err("Inicio de cola cancelado".into());
+        }
         // Player mode already owns crossfader=0. Loading and playing must be indivisible.
-        handle.load_and_play(0, clip)?;
+        let ticket = output.as_mut().ok_or(NO_ENGINE)?.load(0, clip, true)?;
         q.set(ids, repeat);
+        q.submitted(ticket, 0);
         Ok(())
     }
 
     /// A suite page action (nu9ve-surface-v1 §12.3), carried out like the tray's items: no dialog. A
     /// failure is the queue's error, which the interface shows, and the log's.
-    fn suite(&self, command: suite::Command) {
-        let suite::Command::Playlist { name, shuffle } = command;
+    fn suite(&self, playlist: suite::Playlist) {
+        let suite::Playlist { name, shuffle } = playlist;
         let result = (|| {
             let tracks = {
                 let db = self.db.lock().unwrap();
@@ -221,7 +260,7 @@ impl AppState {
         }
 
         if action.kind == "panic" {
-            self.queue.lock().unwrap().enabled = false;
+            self.queue.lock().unwrap().cancel();
         }
         let output = self.output.lock().unwrap();
         let handle = &output.as_ref().ok_or(NO_ENGINE)?.handle;
@@ -267,6 +306,7 @@ impl AppState {
             midi,
             queue,
             persistence_error,
+            resume_notice: self.resume_notice.lock().unwrap().clone(),
             tempo_ranges: [self.tempo_ranges.get(0), self.tempo_ranges.get(1)],
             mode,
             devices,
@@ -282,6 +322,8 @@ struct AppSnapshot {
     queue: playback::Status,
     #[serde(rename = "persistenceError")]
     persistence_error: Option<String>,
+    #[serde(rename = "resumeNotice")]
+    resume_notice: Option<String>,
     mode: session::Mode,
     #[serde(rename = "tempoRanges")]
     tempo_ranges: [f64; 2],
@@ -311,26 +353,27 @@ async fn set_mode(
     state: tauri::State<'_, Arc<AppState>>,
 ) -> Result<(), String> {
     let s = state.inner().clone();
-    work(move || {
-        let mut current = s.mode.lock().unwrap();
-        if *current == mode {
-            return Ok(());
-        }
-        let mut queue = s.queue.lock().unwrap();
-        let output = s.output.lock().unwrap();
-        if let Some(output) = output.as_ref() {
-            output
-                .handle
-                .control(0, Control::SetMode(mode == session::Mode::Mix))?;
-        }
-        queue.enabled = false;
-        *current = mode;
-        drop(output);
-        drop(queue);
-        drop(current);
-        s.db.lock().unwrap().save("mode", &mode)
-    })
-    .await
+    work(move || change_mode(&s, mode)).await
+}
+
+fn change_mode(s: &AppState, mode: session::Mode) -> Result<(), String> {
+    let mut current = s.mode.lock().unwrap();
+    if *current == mode {
+        return Ok(());
+    }
+    let mut queue = s.queue.lock().unwrap();
+    let output = s.output.lock().unwrap();
+    if let Some(output) = output.as_ref() {
+        output
+            .handle
+            .control(0, Control::SetMode(mode == session::Mode::Mix))?;
+    }
+    queue.cancel();
+    *current = mode;
+    drop(output);
+    drop(queue);
+    drop(current);
+    s.db.lock().unwrap().save("mode", &mode)
 }
 #[tauri::command]
 async fn get_theme(state: tauri::State<'_, Arc<AppState>>) -> Result<preferences::Theme, String> {
@@ -428,8 +471,11 @@ async fn analyze_track(
             meter.stage("analyzing");
         }
         let analyzed = (|| {
+            let (path, previous) = {
+                let db = s.db.lock().unwrap();
+                (db.path(id)?, db.music(id))
+            };
             let _decode = s.decode_gate.lock().unwrap();
-            let path = s.db.lock().unwrap().path(id)?;
             if let Some(meter) = &meter {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
                 meter.current(name.as_deref(), Some("analyze"));
@@ -446,6 +492,7 @@ async fn analyze_track(
                 meter.stage("writing");
             }
             let db = s.db.lock().unwrap();
+            db.check_analysis_source(id, &path, previous)?;
             db.save(&format!("music:{id}"), &clip.music)?;
             let library = db.library()?;
             drop(db);
@@ -1209,16 +1256,15 @@ fn load_into_slot(
         return Ok(None);
     }
     // Before decoding: a whole track would be read only to be refused.
-    if s.output.lock().unwrap().is_none() {
-        return Err(NO_ENGINE.into());
-    }
+    s.require_output()?;
     let generation = s.generation.load(Ordering::Acquire);
     let id = resolve()?;
     let clip = match s.decode_track_unless(id, &replaced) {
         Err(error) if error == curado_audio::decode::CANCELLED => return Ok(None),
         other => other?,
     };
-    let output = s.output.lock().unwrap();
+    let mut queue = s.queue.lock().unwrap();
+    let mut output = s.output.lock().unwrap();
     if s.generation.load(Ordering::Acquire) != generation {
         return Err("El dispositivo cambió durante la carga; vuelve a cargar la pista".into());
     }
@@ -1226,11 +1272,15 @@ fn load_into_slot(
         return Ok(None);
     }
     let handle = output.as_ref().ok_or(NO_ENGINE)?.handle.clone();
-    let ticket = handle.load(slot, clip)?;
+    let ticket = output.as_mut().ok_or(NO_ENGINE)?.load(slot, clip, false)?;
+    if slot == 0 {
+        queue.cancel();
+    }
     drop(output);
+    drop(queue);
     let started = std::time::Instant::now();
     while !handle.is_loaded(slot, ticket) {
-        if started.elapsed() > Duration::from_secs(2) {
+        if handle.failed() || started.elapsed() > Duration::from_secs(2) {
             return Err("El dispositivo no confirmó la carga. Recupera la salida de audio y vuelve a intentar.".into());
         }
         std::thread::sleep(Duration::from_millis(2));
@@ -1240,9 +1290,6 @@ fn load_into_slot(
 fn start_load(s: &AppState, slot: usize) -> Result<u64, String> {
     if slot >= curado_audio::SLOTS {
         return Err("Slot inválido".into());
-    }
-    if slot == 0 {
-        s.queue.lock().unwrap().enabled = false;
     }
     Ok(s.load_requests[slot].fetch_add(1, Ordering::SeqCst) + 1)
 }
@@ -1336,9 +1383,10 @@ async fn track_follow_tempo(
             (db.path(id)?, db.music(id))
         };
         let music = music.ok_or("Analiza la pista primero")?;
-        let clip = curado_audio::decode::decode(&path, id)?;
+        let clip = curado_audio::decode::decode_with_music(&path, id, Some(music))?;
         let beats = curado_audio::music::follow_tempo(&clip.samples, clip.sample_rate, &music);
         let db = s.db.lock().unwrap();
+        db.check_analysis_source(id, &path, Some(music))?;
         match beats {
             Some(beats) => {
                 db.save(&format!("beats:{id}"), &beats)?;
@@ -1485,34 +1533,96 @@ fn open_output(
     only_if_silent: bool,
 ) -> Result<bool, String> {
     let _decode = s.decode_gate.lock().unwrap();
-    if only_if_silent && s.output.lock().unwrap().is_some() {
-        return Ok(false);
+    let switch = OutputSwitch {
+        current: &s.output,
+        queue: &s.queue,
+        mode: &s.mode,
+        generation: &s.generation,
+        running: &s.running,
+    };
+    let result = switch.replace(only_if_silent, |source| {
+        output::start_from(device, frames, source)
+    });
+    match &result {
+        Ok(true) => *s.audio_error.lock().unwrap() = None,
+        Err(error) if only_if_silent => *s.audio_error.lock().unwrap() = Some(error.clone()),
+        _ => {}
     }
-    s.queue.lock().unwrap().enabled = false;
-    // Create first: a failed configuration leaves the previous output alive.
-    let output = output::start(device, frames)?;
-    let mode = s.mode.lock().unwrap();
-    output
-        .handle
-        .control(0, Control::SetMode(*mode == session::Mode::Mix))?;
-    let mut current = s.output.lock().unwrap();
-    *current = Some(output);
-    s.generation.fetch_add(1, Ordering::Release);
-    *s.audio_error.lock().unwrap() = None;
-    Ok(true)
+    result
 }
+
+struct OutputSwitch<'a> {
+    current: &'a Mutex<Option<Output>>,
+    queue: &'a Mutex<playback::Queue>,
+    mode: &'a Mutex<session::Mode>,
+    generation: &'a AtomicU64,
+    running: &'a AtomicBool,
+}
+
+impl OutputSwitch<'_> {
+    fn replace(
+        &self,
+        only_if_silent: bool,
+        start: impl FnOnce(Option<output::Recovery>) -> Result<Output, String>,
+    ) -> Result<bool, String> {
+        let (previous, revision) = {
+            let active = self.current.lock().unwrap();
+            if !self.running.load(Ordering::Acquire) || (only_if_silent && active.is_some()) {
+                return Ok(false);
+            }
+            (
+                active.as_ref().map(Output::recovery),
+                active.as_ref().map(|o| o.handle.command_revision()),
+            )
+        };
+        let candidate = start(previous)?;
+        // Prepare off the live stream. Commit in the same order as mode and queue commands.
+        let old = {
+            let mode = self.mode.lock().unwrap();
+            let mut queue = self.queue.lock().unwrap();
+            let mut active = self.current.lock().unwrap();
+            if !self.running.load(Ordering::Acquire) {
+                return Ok(false);
+            }
+            if revision != active.as_ref().map(|o| o.handle.command_revision()) {
+                return Err("Cambió la reproducción. Vuelve a aplicar la salida de audio.".into());
+            }
+            let snapshot = candidate.handle.snapshot();
+            if snapshot.stream_error || snapshot.callbacks == 0 {
+                return Err("La nueva salida de audio no está disponible".into());
+            }
+            if active.is_none() {
+                candidate
+                    .handle
+                    .control(0, Control::SetMode(*mode == session::Mode::Mix))?;
+            }
+            queue.handoff(&snapshot);
+            if let Some(old) = active.as_ref() {
+                old.handle.fail();
+            }
+            let old = active.replace(candidate);
+            self.generation.fetch_add(1, Ordering::Release);
+            old
+        };
+        if let Some(old) = old {
+            if !old.close() {
+                eprintln!("curado: previous output did not stop in time");
+            }
+        }
+        Ok(true)
+    }
+}
+
 /// With no engine at all, for example when the system had no output at launch, keeps trying the
 /// default output so plugging in headphones is enough. It never replaces a running engine: a
-/// device lost during a set stays a manual recovery, since reconfiguring unloads the decks.
+/// failed stream stays silent until a person chooses a replacement and starts playback.
 fn start_when_output_appears(s: &AppState) {
     while s.running.load(Ordering::Relaxed) {
         std::thread::sleep(OUTPUT_RETRY);
         if s.output.lock().unwrap().is_some() {
             continue;
         }
-        if let Err(error) = open_output(s, None, None, true) {
-            *s.audio_error.lock().unwrap() = Some(error);
-        }
+        let _ = open_output(s, None, None, true);
     }
 }
 #[tauri::command]
@@ -1654,15 +1764,31 @@ async fn play_queue(
     repeat: String,
     state: tauri::State<'_, Arc<AppState>>,
 ) -> Result<(), String> {
-    if ids.is_empty() || ids.len() > 2000 || !["off", "one", "all"].contains(&repeat.as_str()) {
+    if ids.is_empty() || ids.len() > suite::MAX_QUEUE || !playback::valid_repeat(&repeat) {
         return Err("Cola inválida".into());
     }
     let s = state.inner().clone();
     work(move || s.start_queue(ids, repeat)).await
 }
 #[tauri::command]
+fn queue_entries(
+    revision: u64,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<Vec<u64>, String> {
+    state.queue.lock().unwrap().entries(revision)
+}
+#[tauri::command]
+async fn edit_queue(
+    revision: u64,
+    edit: playback::Edit,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    let app = state.inner().clone();
+    work(move || playback::edit_queue(&app, revision, edit)).await
+}
+#[tauri::command]
 fn stop_queue(state: tauri::State<'_, Arc<AppState>>) {
-    state.queue.lock().unwrap().enabled = false;
+    state.queue.lock().unwrap().cancel();
 }
 
 fn tray(app: &tauri::App) -> tauri::Result<()> {
@@ -1702,7 +1828,7 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
                     }
                 }
                 "stop" => {
-                    s.queue.lock().unwrap().enabled = false;
+                    s.queue.lock().unwrap().cancel();
                     if let Some(o) = s.output.lock().unwrap().as_ref() {
                         let _ = o.handle.control(0, Control::Panic);
                     }
@@ -1776,14 +1902,17 @@ fn stop_signalled() -> bool {
 
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if cfg!(windows) && suite::background(&args) {
+                return;
+            }
             if let Some(w) = app.get_window("main") {
                 let _ = w.show();
                 let _ = w.set_focus();
             }
         }))
         .setup(|app| {
-            // Launching has finished: `open -g -j` from the suite page left curado hidden (ADR-056).
+            // A suite action starts hidden via macOS activation or Windows --background.
             // Read before the grid connects, so its `hello` says so; the window opens on `Ready` otherwise.
             suite::set_start_hidden(suite::launched_hidden());
             installed::publish(app.package_info().version.to_string());
@@ -1851,7 +1980,10 @@ pub fn run() {
                     .handle
                     .control(0, Control::SetMode(mode == session::Mode::Mix));
             }
+            let resume = resume::Store::read(&db);
             let state = Arc::new(AppState {
+                resume: Mutex::new(resume),
+                resume_notice: Mutex::default(),
                 db: Mutex::new(db),
                 output: Mutex::new(output),
                 audio_error: Mutex::new(error),
@@ -1878,6 +2010,8 @@ pub fn run() {
                 load_requests: Default::default(),
             });
             app.manage(state.clone());
+            #[cfg(target_os = "macos")]
+            media::start(state.clone())?;
             std::thread::Builder::new()
                 .name("curado-agent-offer".into())
                 .spawn(move || agent.launch())?;
@@ -1919,8 +2053,8 @@ pub fn run() {
                     while telemetry.running.load(Ordering::Relaxed) {
                         if tick.is_multiple_of(3) {
                             let snap = telemetry.status();
-                            if let Some(o) = telemetry.output.lock().unwrap().as_ref() {
-                                o.handle.collect();
+                            if let Some(o) = telemetry.output.lock().unwrap().as_mut() {
+                                o.collect();
                             }
                             let _ = handle.emit("engine:state", snap);
                         } else {
@@ -1942,8 +2076,13 @@ pub fn run() {
             std::thread::Builder::new()
                 .name("curado-autosave".into())
                 .spawn(move || {
+                    let mut last = std::time::Instant::now();
                     while autosave.running.load(Ordering::Relaxed) {
                         autosave.flush_cues();
+                        if last.elapsed() >= Duration::from_secs(2) {
+                            resume::save(&autosave, false);
+                            last = std::time::Instant::now();
+                        }
                         std::thread::sleep(Duration::from_millis(50));
                     }
                 })?;
@@ -1951,6 +2090,7 @@ pub fn run() {
             std::thread::Builder::new()
                 .name("curado-playback".into())
                 .spawn(move || {
+                    resume::restore(&playback);
                     while playback.running.load(Ordering::Relaxed) {
                         playback::tick(&playback);
                         std::thread::sleep(Duration::from_millis(50));
@@ -2080,6 +2220,8 @@ pub fn run() {
                 midi_grid_library,
                 open_visuals,
                 play_queue,
+                queue_entries,
+                edit_queue,
                 stop_queue,
                 get_theme,
                 save_theme,
@@ -2127,6 +2269,15 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<Arc<AppState>>();
                 state.running.store(false, Ordering::Relaxed);
+                #[cfg(target_os = "macos")]
+                media::shutdown();
+                resume::save(&state, true);
+                let output = state.output.lock().unwrap().take();
+                if let Some(output) = output {
+                    if !output.close() {
+                        eprintln!("curado: output did not stop in time");
+                    }
+                }
                 state.midi.lock().unwrap().grid.shutdown();
                 state.notifier.stop();
                 state.stems.cancel();
