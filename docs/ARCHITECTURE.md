@@ -298,6 +298,10 @@ A quick fingerprint narrows candidates. A second live path requires a full hash 
 
 On Windows the installed MSIX supplies `nu9ve.exe` and the publisher used in `installed/curado.json` (ADR-070). `--background` suppresses foreground activation for a suite start. The pinned surface client chooses the platform transport. Both platforms retry failed automatic checks with delays of 10, 60 and 300 seconds, recording UTC and a reason in `agent-auto.log` in the app data folder. The next write truncates logs larger than 64 KiB. The agent decides eligibility and first installation requires explicit activation.
 
+## Newer versions
+
+[updates.rs](../src-tauri/src/updates.rs) holds the `Checker` and `GitHubFeed` of `nu9ve-updates` (ADR-079). Launch and the window's focus call `look`, which starts `curado-updates` at most once a day. The menu and Settings call `check`, which always ends in words. The thread holds no lock while it waits for the network, one request serves everyone who asks meanwhile, and the interface is told through `app:updates` only when something it shows changed. `app_updates` carries the buttons; it takes no address, and the page it opens is a constant.
+
 ## Isolated web services
 
 `web.rs` creates a child WebView in main via Tauri's unstable `Window::add_child`, using fixed fractos/SoundCloud URLs. React reserves its area and syncs logical bounds through ResizeObserver/resize/scroll; Rust rejects negative/nonfinite/empty/oversized rectangles. Serialized React operations and an independent native gate do not touch audio. Switching service or unmounting (library/mini) closes it. Settings/playlist dialogs only hide it temporarily while playback continues. Web audio bypasses engine/panic.

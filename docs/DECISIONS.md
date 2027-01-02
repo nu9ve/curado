@@ -1,5 +1,15 @@
 # Technical decisions
 
+## ADR-079 · Say when there is a newer version, and nothing else — accepted (2027-01-02)
+
+Adopt [nu9ve-updates-v1](../vendor/nu9ve-core/contracts/nu9ve-updates-v1.md) with the pinned `nu9ve-updates` crate. curado reads the public releases of `nu9ve/curado` at launch and when its window comes back to the front, once a day at most. The request carries no version, account, machine or language. [updates.rs](../src-tauri/src/updates.rs) runs it on its own thread, away from the audio and the interface. A failure is silent unless the person asked. The state is `updates.json` beside the library.
+
+The notice opens the fixed [releases page](https://github.com/nu9ve/curado/releases). It never downloads or installs. Downloading counts as «Después», so a version left uninstalled is mentioned again in three days. A notice that comes by itself waits until no deck plays, because it moves the layout. Once shown it stays. A development run never asks alone.
+
+The installed Windows package has four figures and its manifest is named with them, while the app calls itself by three. Windows compares the version in the package's folder name; without it, curado would announce the version already installed. That path is tested with names, not yet on a PC.
+
+This adds rustls 0.23.46 with `ring` and `rustls-native-certs` 0.8.5, the versions the core pins. They use the system's trust roots. Rejected: fetching from the interface, which would open the CSP, and Tauri's updater, which installs.
+
 ## ADR-078 · Set a damaged library aside and restore the last daily copy — accepted (2027-01-02)
 
 Until 0.3.0, a library SQLite could not read returned an error from Tauri's setup and curado ended as a crash on every launch, with nothing on screen. [store.rs](../src-tauri/src/store.rs) now runs `PRAGMA quick_check` before opening. Only what SQLite reports as corrupt or as another kind of file counts as damage. The file and its journal move to `damaged-<time>/`, never deleted, and the newest copy that passes the same check takes their place. Without one, the library starts empty. The window says which of the two happened.

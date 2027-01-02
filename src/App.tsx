@@ -90,8 +90,10 @@ import { DeviceBrowser } from './components/DeviceBrowser';
 import { VisualPanel, VisualSurface, VisualThumb, useViewer } from './components/Visual';
 import type { Selection as NuunSelection, Addition } from './lib/nuun';
 import { AgentOfferSheet } from './components/AgentOffer';
+import { UpdatesNotice } from './components/Updates';
 import { Settings } from './components/Settings';
 import { connectAgentOffer } from './lib/agent-offer';
+import { connectUpdates } from './lib/updates';
 import { ZoomWave } from './components/Waveform';
 import { KeyHud } from './components/KeyboardMap';
 import { MidiGuide } from './components/MidiGuide';
@@ -155,6 +157,7 @@ export default function App() {
   useEffect(() => connectNotificationClicks(), []);
   // The suite's agent, offered once at first use (nu9ve-agent-v1 §3.2).
   useEffect(() => connectAgentOffer(), []);
+  useEffect(() => connectUpdates(), []);
   const [loading, setLoading] = useState<number[]>([]);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [newPlaylist, setNewPlaylist] = useState(false);
@@ -1218,6 +1221,7 @@ export default function App() {
           <PersistenceNotice />
           <ResumeNotice />
           <RecoveredNotice />
+          <UpdatesNotice onError={onError} />
           {!native && (
             <div className="notice">
               {tr(

@@ -1,5 +1,10 @@
 # Change history
 
+## 2027-01-02 · curado says when there is a newer version
+
+- Once a day at most, curado checks its public releases and shows a notice with «Descargar…», «Después» and «Omitir esta versión». It never downloads or installs by itself. [Details](DECISIONS.md#adr-079--say-when-there-is-a-newer-version-and-nothing-else--accepted-2027-01-02).
+- «Buscar actualizaciones…» in the app menu and Settings → Avisos always says what it found. The same page turns the automatic check off.
+
 ## 2027-01-02 · The library survives damage and a full disk
 
 - A damaged library no longer stops curado from opening. curado restores the last daily copy, keeps the damaged file and says so. It now keeps a copy for each of the last three days used. [Details](DECISIONS.md#adr-078--set-a-damaged-library-aside-and-restore-the-last-daily-copy--accepted-2027-01-02).

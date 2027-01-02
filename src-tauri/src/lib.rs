@@ -35,6 +35,7 @@ mod suite;
 #[cfg(test)]
 mod test_player;
 mod tracking;
+mod updates;
 mod visuals;
 mod web;
 use curado_audio::{
@@ -48,7 +49,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     time::Duration,
 };
@@ -91,6 +92,10 @@ pub struct AppState {
     notifier: Arc<notify::Notifier>,
     /// The suite's agent, offered at first use (nu9ve-agent-v1 §3.2, ADR-057).
     agent: agent::Shared,
+    /// Whether there is a newer curado (nu9ve-updates-v1, ADR-079).
+    updates: Arc<updates::Updates>,
+    /// «Buscar actualizaciones…», to follow the interface language.
+    updates_item: OnceLock<tauri::menu::MenuItem<tauri::Wry>>,
     /// Latest load per slot: an older one still decoding stops and lets the newer one run.
     load_requests: [AtomicU64; curado_audio::SLOTS],
 }
@@ -1150,6 +1155,9 @@ async fn notifications_set(
 #[tauri::command]
 fn notifications_language(language: String, state: tauri::State<'_, Arc<AppState>>) {
     if matches!(language.as_str(), "es" | "en") {
+        if let Some(item) = state.updates_item.get() {
+            let _ = item.set_text(updates_label(&language));
+        }
         let mut settings = state.notifier.settings();
         if settings.language != language {
             settings.language = language;
@@ -1214,6 +1222,14 @@ async fn agent_offer(
 ) -> Result<agent::View, String> {
     let offer = state.agent.clone();
     work(move || Ok(offer.step(step))).await
+}
+/// One button of the notice of a newer version or of Settings. Opening the page is all it does outside curado.
+#[tauri::command]
+fn app_updates(
+    step: updates::Step,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<updates::View, String> {
+    state.updates.step(step)
 }
 /// Asks a running action to stop, the way its own work stops (engine §6.2).
 #[tauri::command]
@@ -1899,6 +1915,38 @@ fn stop_queue(state: tauri::State<'_, Arc<AppState>>) {
     state.queue.lock().unwrap().cancel();
 }
 
+fn updates_label(language: &str) -> &'static str {
+    if language == "en" {
+        "Check for Updates…"
+    } else {
+        "Buscar actualizaciones…"
+    }
+}
+/// «Buscar actualizaciones…», in the app's menu on macOS and in the tray's elsewhere.
+fn updates_item(app: &tauri::App) -> tauri::Result<tauri::menu::MenuItem<tauri::Wry>> {
+    let state = app.state::<Arc<AppState>>();
+    let item = tauri::menu::MenuItem::with_id(
+        app,
+        "updates",
+        updates_label(&state.notifier.settings().language),
+        true,
+        None::<&str>,
+    )?;
+    let _ = state.updates_item.set(item.clone());
+    Ok(item)
+}
+#[cfg(target_os = "macos")]
+fn app_menu(app: &tauri::App) -> tauri::Result<()> {
+    // Tauri's own menu, with About first.
+    let first = app.menu().map(|menu| menu.items()).transpose()?;
+    if let Some(tauri::menu::MenuItemKind::Submenu(menu)) =
+        first.as_ref().and_then(|items| items.first())
+    {
+        menu.insert(&updates_item(app)?, 1)?;
+    }
+    Ok(())
+}
+
 fn tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::{
         menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -1918,6 +1966,8 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
             &quit,
         ],
     )?;
+    #[cfg(not(target_os = "macos"))]
+    menu.insert(&updates_item(app)?, 3)?;
     let mut builder = TrayIconBuilder::with_id("curado")
         .tooltip("curado · música en tus manos")
         .menu(&menu)
@@ -2099,6 +2149,16 @@ pub fn run() {
                     .control(0, Control::SetMode(mode == session::Mode::Mix));
             }
             let resume = resume::Store::read(&db);
+            let updates = {
+                let shown = app.handle().clone();
+                updates::Updates::new(
+                    &app.package_info().version.to_string(),
+                    &data_dir,
+                    Box::new(move |view| {
+                        let _ = shown.emit("app:updates", view);
+                    }),
+                )
+            };
             let state = Arc::new(AppState {
                 resume: Mutex::new(resume),
                 resume_notice: Mutex::default(),
@@ -2126,6 +2186,8 @@ pub fn run() {
                 actions,
                 notifier,
                 agent: agent.clone(),
+                updates,
+                updates_item: OnceLock::new(),
                 load_requests: Default::default(),
             });
             app.manage(state.clone());
@@ -2165,6 +2227,17 @@ pub fn run() {
             std::thread::Builder::new()
                 .name("curado-output-watch".into())
                 .spawn(move || start_when_output_appears(&silent))?;
+            app.on_menu_event(|app, event| {
+                if event.id == "updates" {
+                    show_main(app);
+                    app.state::<Arc<AppState>>().updates.check();
+                }
+            });
+            #[cfg(target_os = "macos")]
+            if let Err(error) = app_menu(app) {
+                eprintln!("curado menu unavailable: {error}");
+            }
+            state.updates.look();
             if let Err(error) = tray(app) {
                 eprintln!("curado tray unavailable: {error}");
             }
@@ -2276,6 +2349,7 @@ pub fn run() {
                     suite::set_start_hidden(false);
                     if let Some(state) = window.try_state::<Arc<AppState>>() {
                         state.midi.lock().unwrap().grid.focus();
+                        state.updates.look();
                     }
                 }
                 if let tauri::WindowEvent::Focused(false)
@@ -2326,6 +2400,7 @@ pub fn run() {
                 notifications_test,
                 notifications_system_settings,
                 agent_offer,
+                app_updates,
                 stems_choose_python,
                 stems_choose_folder,
                 stems_set_limit,

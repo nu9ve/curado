@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X, Radio, Keyboard, SlidersHorizontal, Trash2, Palette, Bell } from 'lucide-react';
 import { MidiSettings } from './MidiSettings';
 import { NotificationsSettings } from './NotificationsSettings';
+import { UpdatesSettings } from './Updates';
 import { StemsSettings } from './StemsSettings';
 import { ThemePanel } from './ThemePanel';
 import { call, native, useSnapshot } from '../lib/bridge';
@@ -298,7 +299,12 @@ export function Settings({
           </div>
         )}
         {tab === 'midi' && <MidiSettings onError={onError} />}
-        {tab === 'notifications' && <NotificationsSettings onError={onError} />}
+        {tab === 'notifications' && (
+          <>
+            <NotificationsSettings onError={onError} />
+            <UpdatesSettings onError={onError} />
+          </>
+        )}
       </section>
     </div>
   );

@@ -28,6 +28,7 @@ pub const COMMANDS: &[&str] = &[
     "notifications_test",
     "notifications_system_settings",
     "agent_offer",
+    "app_updates",
     "stems_choose_python",
     "stems_choose_folder",
     "stems_set_limit",

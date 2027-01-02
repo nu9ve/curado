@@ -38,6 +38,8 @@ pub fn open(dir: &Path, rate: u32) -> (AppState, Renderer) {
             cache_dir: dir.into(),
             mode: Mutex::new(mode),
             running: true.into(),
+            updates: crate::updates::Updates::silent(),
+            updates_item: Default::default(),
             agent: Arc::new(crate::agent::Offer::new(
                 None,
                 None,

@@ -40,6 +40,7 @@
     "allow-notifications-test",
     "allow-notifications-system-settings",
     "allow-agent-offer",
+    "allow-app-updates",
     "allow-stems-choose-python",
     "allow-stems-choose-folder",
     "allow-stems-set-limit",

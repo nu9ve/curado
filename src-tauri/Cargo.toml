@@ -34,6 +34,8 @@ nu9ve-ipc = { path = "../vendor/nu9ve-core/rust/nu9ve-ipc" }
 # `curado serve`, the engine the record names: engine_info only (nu9ve-engine-v1). Its serde and serde_json
 # pins are the ones already in Cargo.lock.
 nu9ve-engine = { path = "../vendor/nu9ve-core/rust/nu9ve-engine" }
+# Newer versions from the public releases (nu9ve-updates-v1, ADR-079). Brings rustls with the system's trust roots.
+nu9ve-updates = { path = "../vendor/nu9ve-core/rust/nu9ve-updates" }
 tauri = { version = "2", features = ["tray-icon", "unstable"] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
