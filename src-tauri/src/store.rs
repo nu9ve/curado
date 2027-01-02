@@ -193,6 +193,7 @@ mod tests {
     use super::*;
     use std::os::raw::c_int;
 
+    /// Windows deletes no folder with a library open in it: each test closes its own first.
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "curado-store-{name}-{}-{}",
@@ -254,6 +255,7 @@ mod tests {
         let (db, again) = open(&dir).unwrap();
         assert!(again.is_none());
         assert_eq!(tracks(&db), 2);
+        drop(db);
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -274,6 +276,7 @@ mod tests {
                 std::fs::read(dir.join(recovered.kept).join(FILE)).unwrap(),
                 bytes
             );
+            drop(db);
             std::fs::remove_dir_all(dir).unwrap();
         }
     }
@@ -294,6 +297,7 @@ mod tests {
         let (db, recovered) = open(&dir).unwrap();
         assert!(recovered.is_some());
         assert_eq!(tracks(&db), 1);
+        drop(db);
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -328,6 +332,7 @@ mod tests {
                 .unwrap(),
         );
         assert_eq!((version, id), (1, 7));
+        drop((db, copy));
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -346,6 +351,7 @@ mod tests {
         assert_eq!(days, ["2027-01-02", "2027-01-01", "2026-12-31"]);
         assert_eq!(std::fs::read_dir(dir.join(COPIES)).unwrap().count(), 5);
         assert!(!back_up(&dir, "garbage").unwrap());
+        drop(db);
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -372,10 +378,11 @@ mod tests {
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
             .unwrap();
         // Reopening a current library writes nothing, so a full disk cannot stop curado from opening.
-        let (_again, recovered) = open(&dir).unwrap();
+        let (again, recovered) = open(&dir).unwrap();
         assert!(recovered.is_none());
         let journal = dir.join(format!("{FILE}-wal")).metadata().unwrap().len();
         assert_eq!(journal, 0);
+        drop((db, again));
         std::fs::remove_dir_all(dir).unwrap();
     }
     /// A real full volume, when one is given: `CURADO_SMALL_VOLUME=/Volumes/X cargo test … -- --ignored`.

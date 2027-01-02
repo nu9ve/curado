@@ -7,9 +7,7 @@
 
 #[cfg(any(target_os = "macos", test))]
 use std::path::Component;
-#[cfg(any(not(windows), test))]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const APP: &str = "curado";
 /// The app's own color among the suite's (§10.1), the one the suite gave it: left-1, orange.
@@ -53,7 +51,6 @@ fn serve(input: impl std::io::BufRead, output: impl std::io::Write) -> std::io::
 
 /// The `.app` bundle an executable runs from (`<bundle>.app/Contents/MacOS/<exe>`), and the executable's
 /// path inside it, `/`-separated.
-#[cfg(any(not(windows), test))]
 pub fn bundle_of(exe: &Path) -> Option<(PathBuf, String)> {
     let macos = exe.parent()?;
     let contents = macos.parent()?;
