@@ -88,6 +88,7 @@ import { Library } from './components/Library';
 import { LiveStems } from './components/LiveStems';
 import { DeviceBrowser } from './components/DeviceBrowser';
 import { Visual } from './components/Visual';
+import type { Selection as NuunSelection, Addition } from './lib/nuun';
 import { AgentOfferSheet } from './components/AgentOffer';
 import { Settings } from './components/Settings';
 import { connectAgentOffer } from './lib/agent-offer';
@@ -537,6 +538,27 @@ export default function App() {
     },
     [onError],
   );
+  const addNuun = useCallback(
+    async (value: NuunSelection) => {
+      setBusy(tr('Verificando audio de nüün…', 'Verifying nüün audio…'));
+      try {
+        const result = await call<Addition>('nuun_add', value);
+        setLibrary(await call<LibraryData>('get_library'));
+        setSelected(result.id);
+        void refreshHealth();
+        notify(
+          result.outcome === 'relinked'
+            ? tr('Pista reubicada', 'Track relinked')
+            : result.outcome === 'existing'
+              ? tr('La pista ya está en tu biblioteca', 'Track already in your library')
+              : tr('Pista añadida', 'Track added'),
+        );
+      } finally {
+        setBusy(null);
+      }
+    },
+    [notify, refreshHealth],
+  );
   const importMedia = useCallback(
     async (folder: boolean) => {
       setBusy(tr('Importando y analizando música…', 'Importing and analyzing music…'));
@@ -884,6 +906,7 @@ export default function App() {
           listOrder={listOrder}
           health={health}
           stemJob={stemJob}
+          onNuun={addNuun}
           onRelinkSearch={() => void relinkSearch()}
           onRelinkTrack={(id) => void relinkTrack(id)}
           onStems={startStems}

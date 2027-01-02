@@ -30,6 +30,8 @@ import type {
   StemsProgress,
   Track,
 } from '../lib/types';
+import { Nuun } from './Nuun';
+import type { Selection } from '../lib/nuun';
 import { native } from '../lib/bridge';
 import { PlaylistOrder } from './PlaylistOrder';
 import { TrackArt } from './Player';
@@ -44,6 +46,7 @@ export const Library = memo(function Library({
   listOrder,
   health,
   stemJob,
+  onNuun,
   onRelinkSearch,
   onRelinkTrack,
   onStems,
@@ -67,6 +70,7 @@ export const Library = memo(function Library({
   listOrder: { current: number[] | null };
   health: LibraryHealth;
   stemJob: StemsProgress | null;
+  onNuun: (selection: Selection) => Promise<void>;
   onRelinkSearch: () => void;
   onRelinkTrack: (id: number) => void;
   onStems: (id: number, model: string) => void;
@@ -82,6 +86,7 @@ export const Library = memo(function Library({
   mode: 'player' | 'mix';
 }) {
   useLanguage();
+  const [catalog, setCatalog] = useState(false);
   const [query, setQuery] = useState('');
   const [repeat, setRepeat] = useState<'off' | 'one' | 'all'>('off');
   const [playlist, setPlaylist] = useState('');
@@ -185,6 +190,15 @@ export const Library = memo(function Library({
               {tr('Escuchar selección', 'Play selection')}{' '}
             </button>
           )}
+          {native && mode === 'player' && (
+            <button
+              aria-expanded={catalog}
+              aria-controls={catalog ? 'nuun-picker' : undefined}
+              onClick={() => setCatalog((open) => !open)}
+            >
+              nüün
+            </button>
+          )}
           {native && (
             <button
               disabled={!!busy}
@@ -231,6 +245,7 @@ export const Library = memo(function Library({
           </button>
         </div>
       </div>
+      {catalog && mode === 'player' && <Nuun busy={!!busy} add={onNuun} />}
       {stemJob && !['done', 'cancelled', 'error'].includes(stemJob.stage) && (
         <div className="stems-job" role="status">
           <span>

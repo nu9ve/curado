@@ -18,6 +18,7 @@ mod media;
 mod memory;
 mod midi;
 mod notify;
+mod nuun;
 mod playback;
 mod preferences;
 mod rekordbox;
@@ -736,6 +737,24 @@ async fn import_media(
     .await
 }
 /// Which files are where they should be. Heals a drive mounted elsewhere by itself.
+#[tauri::command]
+async fn nuun_projects() -> Result<Vec<nuun::Project>, String> {
+    work(|| nuun::projects(&mut nuun::catalog())).await
+}
+#[tauri::command]
+async fn nuun_sources(project: nuun::Project) -> Result<Vec<nuun::Source>, String> {
+    work(move || nuun::sources(&mut nuun::catalog(), &project)).await
+}
+#[tauri::command]
+async fn nuun_add(
+    project: nuun::Project,
+    asset: String,
+    revision: String,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<nuun::Added, String> {
+    let app = state.inner().clone();
+    work(move || nuun::add(&app, &mut nuun::catalog(), project, asset, revision)).await
+}
 #[tauri::command]
 async fn library_health(state: tauri::State<'_, Arc<AppState>>) -> Result<relink::Health, String> {
     let s = state.inner().clone();
@@ -2102,7 +2121,10 @@ pub fn run() {
             media::start(state.clone())?;
             std::thread::Builder::new()
                 .name("curado-agent-offer".into())
-                .spawn(move || agent.launch())?;
+                .spawn({
+                    let dir = state.data_dir.clone();
+                    move || agent.launch_logged(&dir)
+                })?;
             {
                 // Housekeeping that can wait, away from startup and from the audio.
                 let state = state.clone();
@@ -2265,6 +2287,9 @@ pub fn run() {
                 export_rekordbox_xml,
                 track_beats,
                 library_health,
+                nuun_projects,
+                nuun_sources,
+                nuun_add,
                 relink_search,
                 relink_track,
                 save_loop,

@@ -5,10 +5,15 @@
 //! its own executable answers `curado serve` before Tauri starts: a lines engine (nu9ve-engine-v1 §1) that
 //! answers `engine_info` and nothing else, and never opens a window.
 
-use std::path::{Component, Path, PathBuf};
+#[cfg(any(target_os = "macos", test))]
+use std::path::Component;
+#[cfg(any(not(windows), test))]
+use std::path::Path;
+use std::path::PathBuf;
 
 pub const APP: &str = "curado";
 /// The app's own color among the suite's (§10.1), the one the suite gave it: left-1, orange.
+#[cfg(any(target_os = "macos", windows, test))]
 pub const COLOR: &str = "orange";
 pub const SERVE_ARG: &str = "serve";
 const PROTOCOL: &str = "curado-engine/1";
@@ -48,6 +53,7 @@ fn serve(input: impl std::io::BufRead, output: impl std::io::Write) -> std::io::
 
 /// The `.app` bundle an executable runs from (`<bundle>.app/Contents/MacOS/<exe>`), and the executable's
 /// path inside it, `/`-separated.
+#[cfg(any(not(windows), test))]
 pub fn bundle_of(exe: &Path) -> Option<(PathBuf, String)> {
     let macos = exe.parent()?;
     let contents = macos.parent()?;
@@ -60,6 +66,7 @@ pub fn bundle_of(exe: &Path) -> Option<(PathBuf, String)> {
 
 /// §10.2: an app counts as installed when its `.app` sits right inside `/Applications` or `~/Applications`,
 /// or one folder below.
+#[cfg(any(target_os = "macos", test))]
 fn is_installed_location(bundle: &Path, home: Option<&Path>) -> bool {
     if bundle
         .components()
@@ -80,6 +87,7 @@ fn is_installed_location(bundle: &Path, home: Option<&Path>) -> bool {
 
 /// What curado writes, or `None` when it must not write: §10.2 lets a development build or a copy outside
 /// the Applications folders write only to an explicit `NU9VE_INSTALLED_DIR`.
+#[cfg(any(target_os = "macos", test))]
 fn record_for(
     exe: &Path,
     home: Option<&Path>,
@@ -125,8 +133,39 @@ fn team_id(bundle: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Only the package installed by Windows can provide the agent and the registry
+/// entry. An unpacked directory or an NSIS install must never run a sibling EXE.
+#[cfg(windows)]
+pub fn package() -> Option<(PathBuf, String)> {
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let root = exe.parent()?;
+    if exe.file_name()? != "curado.exe" || !root.join("AppxManifest.xml").is_file() {
+        return None;
+    }
+    let publisher = nu9ve_ipc::installed::publisher_of_package(root)?.ok()?;
+    Some((root.to_owned(), publisher))
+}
+
+#[cfg(any(windows, test))]
+fn windows_record(
+    bundle: PathBuf,
+    publisher: String,
+    version: String,
+) -> nu9ve_ipc::installed::Installed {
+    nu9ve_ipc::installed::Installed {
+        app: APP.into(),
+        app_version: version,
+        bundle,
+        engine: "curado.exe".into(),
+        serve: nu9ve_ipc::installed::Serve::Lines,
+        profile_arg: false,
+        team_id: Some(publisher),
+        written_at: nu9ve_progress::now_utc(),
+    }
+}
+
 /// §10.2: at every start from the installed bundle, rewrite the record if something changed. On a thread
-/// of its own, since reading the signature runs `codesign`. Only on macOS: Windows is still open (§10.6).
+/// of its own, since reading the signature runs `codesign`. On Windows use the package publisher (§10.6).
 pub fn publish(version: String) {
     #[cfg(target_os = "macos")]
     std::thread::Builder::new()
@@ -160,7 +199,26 @@ pub fn publish(version: String) {
         })
         .map(|_| ())
         .unwrap_or_else(|error| eprintln!("curado installed record thread: {error}"));
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    if let Err(e) = std::thread::Builder::new()
+        .name("curado-installed".into())
+        .spawn(move || {
+            let Some((bundle, publisher)) = package() else {
+                return;
+            };
+            let Some(dir) = nu9ve_ipc::installed::default_dir() else {
+                return;
+            };
+            let record = windows_record(bundle, publisher, version);
+            if let Err(error) = nu9ve_ipc::installed::publish_with_color(&dir, &record, Some(COLOR))
+            {
+                eprintln!("curado could not publish its installed record: {error}");
+            }
+        })
+    {
+        eprintln!("curado installed record thread: {e}");
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     let _ = version;
 }
 
@@ -179,6 +237,19 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn packaged_engine_uses_the_package_publisher_and_lines() {
+        let record = windows_record(std::env::temp_dir(), "8b124fd5admty".into(), "0.2.0".into());
+        let parsed = nu9ve_ipc::installed::parse(
+            "curado.json",
+            &serde_json::to_vec(&record.to_json()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(parsed.team_id, record.team_id);
+        assert_eq!(parsed.engine, "curado.exe");
+        assert_eq!(parsed.serve, nu9ve_ipc::installed::Serve::Lines);
+        assert!(!parsed.profile_arg);
+    }
     #[test]
     fn the_engine_answers_engine_info_and_refuses_the_rest() {
         let replies = lines(
@@ -221,16 +292,24 @@ mod tests {
             )
         };
         assert!(at("/Applications/curado.app/Contents/MacOS/curado", false).is_some());
-        assert!(at(
+        // A drive-less /Users/a is rooted but not absolute on Windows. Only an
+        // absolute home may contribute a second Applications folder.
+        for exe in [
             "/Users/a/Applications/curado.app/Contents/MacOS/curado",
+            "/Users/a/Applications/Music/curado.app/Contents/MacOS/curado",
+        ] {
+            assert_eq!(at(exe, false).is_some(), cfg!(unix));
+        }
+        assert!(at(
+            "/Applications/Music/curado.app/Contents/MacOS/curado",
             false
         )
         .is_some());
         assert!(at(
-            "/Users/a/Applications/Music/curado.app/Contents/MacOS/curado",
+            "/Applications/Music/Sub/curado.app/Contents/MacOS/curado",
             false
         )
-        .is_some());
+        .is_none());
         let build =
             "/Users/a/code/curado/target/release/bundle/macos/curado.app/Contents/MacOS/curado";
         assert!(

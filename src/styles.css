@@ -4611,6 +4611,11 @@ input[type='color'] {
   color: var(--text-secondary);
   padding-inline: 6px;
 }
+
+.nuun-picker select {
+  max-width: min(100%, 32ch);
+  text-overflow: ellipsis;
+}
 .live-stems,
 .live-stems > div {
   display: flex;

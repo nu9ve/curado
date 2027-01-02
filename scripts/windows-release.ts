@@ -16,6 +16,7 @@ import { cpSync, createReadStream, existsSync, mkdirSync, rmSync } from 'node:fs
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import base from '../src-tauri/tauri.conf.json';
+import { agentBinary } from './build-agent';
 
 if (process.platform !== 'win32') {
   console.error('windows:release runs on Windows. See docs/PLATFORMS.md for other systems.');
@@ -50,6 +51,7 @@ const run = (command: string[]) => {
 
 if (!process.argv.includes('--package')) {
   run(['bun', 'scripts/brand-icons.ts']);
+  run(['bun', 'scripts/build-agent.ts']);
   run(['bun', 'scripts/notices.ts']);
   const overlays = [join(icons, 'tauri.json'), notices].flatMap((path) => ['--config', path]);
   run(['bun', 'tauri', 'build', '--no-bundle', ...overlays]);
@@ -59,6 +61,7 @@ if (!process.argv.includes('--package')) {
 rmSync(app, { recursive: true, force: true });
 mkdirSync(app, { recursive: true });
 cpSync(join(root, 'target', 'release', 'curado.exe'), join(app, 'curado.exe'));
+cpSync(agentBinary, join(app, 'nu9ve.exe'));
 const overlay = await Bun.file(notices).json();
 const resources: Record<string, string> = { ...base.bundle.resources, ...overlay.bundle.resources };
 for (const [from, to] of Object.entries(resources)) {

@@ -15,6 +15,7 @@ use std::{
 };
 
 /// Where the binary sits inside `curado.app` (scripts/sign-local.ts puts it there).
+#[cfg(not(windows))]
 const HELPER: &str = "Contents/Helpers/nu9ve";
 /// An installer waits up to 60 s for another one and then stops the old agent (§4). Past this curado stops
 /// waiting, and the installer is left to finish: stopping it halfway would be worse.
@@ -106,7 +107,7 @@ struct State {
 }
 
 pub struct Offer {
-    /// `None` when this build carries no agent (`tauri dev`, Windows, Linux): nothing is ever offered.
+    /// `None` when this build carries no agent (`tauri dev`, unpackaged Windows builds, Linux): nothing is ever offered.
     runner: Option<Runner>,
     save: Save,
     changed: Changed,
@@ -142,15 +143,67 @@ impl Offer {
         self.state.lock().unwrap().view.clone()
     }
 
-    /// Once per launch, on a thread of its own: updates an older agent and, with none, asks for the sheet if
-    /// the person has not answered. A failure is silent: nobody asked for anything yet.
-    pub fn launch(&self) {
-        if self.runner.is_none() || self.check().is_err() {
+    /// The binary decides whether an update or a first-use offer is allowed.
+    /// Never log arguments, paths, stderr or the answer from the person.
+    pub fn launch_logged(&self, dir: &std::path::Path) {
+        use std::io::Write;
+        self.startup(&[0, 10, 60, 300], std::thread::sleep, |reason| {
+            let path = dir.join("agent-auto.log");
+            let truncate = std::fs::metadata(&path).is_ok_and(|f| f.len() > 64 * 1024);
+            if let Ok(mut log) = std::fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .append(!truncate)
+                .truncate(truncate)
+                .open(path)
+            {
+                let _ = writeln!(log, "{} {reason}", nu9ve_progress::now_utc());
+            }
+        });
+    }
+
+    fn startup(&self, delays: &[u64], wait: impl Fn(Duration), log: impl Fn(&str)) {
+        if self.runner.is_none() {
             return;
         }
-        self.change(|s| {
-            s.view.presented = s.view.phase == Phase::Offered && s.may_install && s.answer.is_none()
-        });
+        for &delay in delays {
+            if delay > 0 {
+                wait(Duration::from_secs(delay));
+                if matches!(
+                    self.view().phase,
+                    Phase::Installing | Phase::Activated | Phase::Offered
+                ) {
+                    break;
+                }
+            }
+            match self.check() {
+                Err(_) => log("no_reply"),
+                Ok(reason)
+                    if matches!(
+                        reason.as_str(),
+                        "not_in_app"
+                            | "app_elsewhere"
+                            | "unsigned"
+                            | "team_not_suite"
+                            | "team_mismatch"
+                    ) =>
+                {
+                    log(&reason)
+                }
+                Ok(_) => {
+                    self.change(|s| {
+                        s.view.presented =
+                            s.view.phase == Phase::Offered && s.may_install && s.answer.is_none()
+                    });
+                    break;
+                }
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn launch(&self) {
+        self.startup(&[0], |_| {}, |_| {});
     }
 
     /// Carries out one step. It may block for as long as the binary does.
@@ -294,7 +347,7 @@ impl Offer {
     }
 
     /// `--auto`: updates an older agent, installs none, and says what it did or why not.
-    fn check(&self) -> Result<(), Failure> {
+    fn check(&self) -> Result<String, Failure> {
         let reply = self.run(&["agent", "install", "--by", crate::installed::APP, "--auto"])?;
         let auto = reply["auto"].as_str().ok_or(Failure::BadReply)?;
         let installed = !reply["installed"].is_null();
@@ -304,6 +357,7 @@ impl Offer {
             _ if installed => Phase::Present,
             // `qa` offers it in Settings, never by itself: `launch` asks for `ask_install`.
             "ask_install" | "qa" => Phase::Offered,
+            "unsupported" if cfg!(windows) => Phase::Offered,
             reason => Phase::Unavailable(reason.into()),
         };
         self.settle(phase);
@@ -317,7 +371,7 @@ impl Offer {
                 s.view.updated = reply["version"].as_str().map(str::to_owned);
             }
         });
-        Ok(())
+        Ok(auto.to_owned())
     }
 
     fn installing(&self) -> bool {
@@ -353,11 +407,20 @@ impl Offer {
     }
 }
 
-/// The agent inside the running `curado.app`, or `None` in a build that carries none.
+/// The agent inside the running app bundle or installed MSIX, or `None` in a build that carries none.
 pub fn bundled() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-    let (bundle, _) = crate::installed::bundle_of(&exe)?;
-    Some(bundle.join(HELPER)).filter(|binary| binary.is_file())
+    #[cfg(windows)]
+    let binary = crate::installed::package()?.0.join("nu9ve.exe");
+    #[cfg(not(windows))]
+    let binary = {
+        let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+        let (bundle, _) = crate::installed::bundle_of(&exe)?;
+        bundle.join(HELPER)
+    };
+    std::fs::symlink_metadata(&binary)
+        .ok()?
+        .is_file()
+        .then_some(binary)
 }
 
 /// Runs the binary with curado's own environment plus `extra`. In QA that environment names the agent's four
@@ -365,6 +428,11 @@ pub fn bundled() -> Option<PathBuf> {
 pub fn runner(binary: PathBuf, extra: Vec<(&'static str, PathBuf)>) -> Runner {
     Box::new(move |arguments| {
         let mut command = std::process::Command::new(&binary);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
         command
             .args(arguments)
             .envs(extra.iter().map(|(name, value)| (name, value)))
@@ -436,6 +504,48 @@ mod tests {
     }
     fn state(state: &str) -> Result<Value, Failure> {
         Ok(json!({ "state": state }))
+    }
+
+    #[test]
+    fn startup_retries_are_limited_and_never_install_without_an_answer() {
+        let w = world(
+            None,
+            vec![
+                (AUTO, Err(Failure::BadReply)),
+                (AUTO, auto("unsigned")),
+                (AUTO, auto("not_in_app")),
+                (AUTO, auto("ask_install")),
+            ],
+        );
+        let delays = Mutex::new(Vec::new());
+        let log = Mutex::new(Vec::new());
+        w.offer.startup(
+            &[0, 10, 60, 300],
+            |d| delays.lock().unwrap().push(d.as_secs()),
+            |r| log.lock().unwrap().push(r.to_owned()),
+        );
+        assert_eq!(*delays.lock().unwrap(), [10, 60, 300]);
+        assert_eq!(*log.lock().unwrap(), ["no_reply", "unsigned", "not_in_app"]);
+        assert!(w.offer.view().presented);
+        assert!(w.saved.lock().unwrap().is_empty());
+    }
+    #[test]
+    fn verification_retries_even_when_an_older_agent_exists() {
+        let w = world(
+            None,
+            vec![
+                (
+                    AUTO,
+                    Ok(json!({"auto":"unsigned","installed":{"version":"0.18.0"}})),
+                ),
+                (AUTO, Ok(json!({"auto":"update","version":"0.26.1"}))),
+            ],
+        );
+        w.offer
+            .startup(&[0, 10], |_| {}, |r| assert_eq!(r, "unsigned"));
+        let view = w.offer.view();
+        assert_eq!(view.updated.as_deref(), Some("0.26.1"));
+        assert!(!view.presented);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { AGENT_WORDS, agentList, agentStatus } from './agent-offer';
+import { AGENT_WORDS, agentList, agentStatus, agentText } from './agent-offer';
 import { setLanguage } from './language';
 
 afterEach(() => setLanguage('es'));
@@ -46,4 +46,13 @@ test('every ending says what happened in words, never a bare code', () => {
   expect(agentStatus({ is: 'failed', detail: { why: 'refused', words: '' } })?.text).toContain(
     'no dijo por qué',
   );
+});
+
+test('a Windows offer describes the login task and the official package', () => {
+  expect(agentText('installs', {}, true)).toContain('Programador de tareas');
+  expect(agentText('elsewhere', {}, true)).toContain('paquete oficial');
+  setLanguage('en');
+  expect(agentText('installs', {}, true)).toContain('Task Scheduler');
+  expect(agentText('done', {}, true)).toContain('PC');
+  expect(agentText('installs', {}, false)).toContain('System Settings');
 });

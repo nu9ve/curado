@@ -211,8 +211,8 @@ if (import.meta.main) {
   const host = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
   const target = `${host}-${process.platform === 'darwin' ? 'apple-darwin' : 'pc-windows-msvc'}`;
   const parts = [...crates('Cargo.toml', 'curado', target), ...modules()];
-  // The suite's agent travels only in the macOS bundle.
-  if (process.platform === 'darwin') parts.push(...crates('agent/Cargo.toml', 'nu9ve-mcp', target));
+  // The same public agent travels in the Mac bundle and the Windows MSIX.
+  parts.push(...crates('agent/Cargo.toml', 'nu9ve-mcp', target));
   if (process.platform === 'win32') parts.push(visualCpp());
   await mkdir(out, { recursive: true });
   await Bun.write(join(out, 'THIRD-PARTY.txt'), notices(complete(parts)));

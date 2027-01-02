@@ -93,12 +93,42 @@ export const AGENT_WORDS = {
   failed: ['No se pudieron activar: {why}.', 'They could not be activated: {why}.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
+const windowsWords: Partial<Record<keyof typeof AGENT_WORDS, readonly [string, string]>> = {
+  machines: [
+    'Que tus otros equipos sepan qué tiene este.',
+    'Let your other computers know what is on this one.',
+  ],
+  installs: [
+    'Un servicio compartido por las apps de la suite. Se inicia con tu sesión de Windows y no sube nada sin que entres con tu cuenta. Puedes desactivar la tarea «nu9ve agent» en el Programador de tareas.',
+    'One service shared by the suite starts when you sign in to Windows. It uploads nothing until you sign in to your account. You can disable “nu9ve agent” in Task Scheduler.',
+  ],
+  permissions: [
+    'Windows registra una tarea para tu usuario. El agente se ejecuta sin permisos de administrador.',
+    'Windows registers a task for your user. The agent runs without administrator privileges.',
+  ],
+  done: [
+    'Las funciones de la suite están activas en esta PC.',
+    'Suite features are active on this PC.',
+  ],
+  elsewhere: [
+    'Instala el paquete oficial de {app} y abre la aplicación desde Inicio.',
+    'Install the official {app} package and open it from Start.',
+  ],
+  cannot: [
+    '{app} no puede activarlas en esta PC ({reason}).',
+    '{app} cannot activate them on this PC ({reason}).',
+  ],
+};
+
 /** One of the shared words in the interface's language, with its blanks filled. */
 export function agentText(
   key: keyof typeof AGENT_WORDS,
   blanks: Record<string, string> = {},
+  windows = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent),
 ): string {
-  const words = AGENT_WORDS[key][currentLanguage() === 'en' ? 1 : 0];
+  const words = ((windows && windowsWords[key]) || AGENT_WORDS[key])[
+    currentLanguage() === 'en' ? 1 : 0
+  ];
   return words.replace(/\{(\w+)\}/g, (_, name: string) =>
     name === 'app' ? 'curado' : (blanks[name] ?? ''),
   );

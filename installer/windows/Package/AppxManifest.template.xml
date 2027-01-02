@@ -3,14 +3,15 @@
      goes up, and {{PUBLISHER}} the subject of the signing certificate; the core's scripts/windows/package-msix.ps1
      fills both and refuses to pack with one left.
      File and registry writes are not virtualized: the library stays in the real %APPDATA%\studio.curado.player, the
-     folder the earlier NSIS installer used, and outlives an uninstall. Nothing else is declared: no background task, no
+     folder the earlier NSIS installer used, and outlives an uninstall. The engine has one execution alias. No background task, no
      start with Windows, no file types. The logos are generated while packaging and are not in git. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
-  IgnorableNamespaces="uap rescap desktop6">
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  IgnorableNamespaces="uap rescap desktop6 uap5">
 
   <Identity Name="studio.curado.player" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" />
 
@@ -43,6 +44,13 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
+      <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="curado.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="curado-engine.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
     </Application>
   </Applications>
 
