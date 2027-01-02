@@ -8,7 +8,7 @@
 //!     --music ~/Music --split dev --limit 300 [--anlz DIR] [--threads 6] [--json out.json]
 //!
 //! `--split` hashes each file name, so `dev` (used for tuning) and `holdout` never overlap.
-use curado_audio::{decode, music};
+use curado_audio::{decode, dj_grid, music};
 use std::{
     collections::HashMap,
     fs,
@@ -135,7 +135,7 @@ fn fnv(text: &str) -> u64 {
     })
 }
 
-fn evaluate(reference: &Reference, path: &Path) -> Result<Option<Row>, String> {
+fn evaluate(reference: &Reference, path: &Path) -> Result<Option<(Row, Row)>, String> {
     let clip = decode::decode_with_limit(path, 1, Some(Default::default()), usize::MAX / 2)?;
     let beats = &reference.beats;
     let last = beats.last().unwrap().2 as f64 / 1000.;
@@ -149,6 +149,25 @@ fn evaluate(reference: &Reference, path: &Path) -> Result<Option<Row>, String> {
     let started = Instant::now();
     let analysis = music::analyze(&clip.samples, clip.sample_rate);
     let analysis_ms = started.elapsed().as_secs_f64() * 1000.;
+    let baseline = score(reference, path, clip.duration(), analysis, analysis_ms);
+    let refinement = Instant::now();
+    let refined = dj_grid::refine(&clip.samples, clip.sample_rate, analysis);
+    let elapsed = analysis_ms + refinement.elapsed().as_secs_f64() * 1000.;
+    Ok(Some((
+        baseline,
+        score(reference, path, clip.duration(), refined, elapsed),
+    )))
+}
+
+fn score(
+    reference: &Reference,
+    path: &Path,
+    duration: f64,
+    analysis: music::MusicAnalysis,
+    analysis_ms: f64,
+) -> Row {
+    let beats = &reference.beats;
+    let last = beats.last().unwrap().2 as f64 / 1000.;
     let first = beats[0].2 as f64 / 1000.;
     let reference_period = (last - first) / (beats.len() - 1) as f64;
     let reference_bpm = beats[0].1 as f64 / 100.;
@@ -161,12 +180,12 @@ fn evaluate(reference: &Reference, path: &Path) -> Result<Option<Row>, String> {
         reference_bpm,
         confidence: analysis.bpm_confidence as f64,
         analysis_ms,
-        audio_seconds: clip.duration(),
+        audio_seconds: duration,
         tempo_family: Family::Unknown,
         ..Default::default()
     };
     let Some(bpm) = analysis.bpm else {
-        return Ok(Some(row));
+        return row;
     };
     row.bpm = bpm;
     let close = |ratio: f64| (bpm * ratio - reference_bpm).abs() <= 0.5;
@@ -182,11 +201,12 @@ fn evaluate(reference: &Reference, path: &Path) -> Result<Option<Row>, String> {
         Family::Other
     };
     let period = 60. / bpm;
-    let wrap = period.min(reference_period);
+    // The nearest predicted beat depends only on our own grid.
+
     let error_at = |time: f64| {
-        let difference = (analysis.beat_offset - time).rem_euclid(wrap);
-        (if difference > wrap / 2. {
-            difference - wrap
+        let difference = (analysis.beat_offset - time).rem_euclid(period);
+        (if difference > period / 2. {
+            difference - period
         } else {
             difference
         }) * 1000.
@@ -200,7 +220,7 @@ fn evaluate(reference: &Reference, path: &Path) -> Result<Option<Row>, String> {
             row.bar_match = Some(beats_apart.rem_euclid(4) == 0);
         }
     }
-    Ok(Some(row))
+    row
 }
 
 fn percent(part: usize, whole: usize) -> f64 {
@@ -318,6 +338,33 @@ fn summary(rows: &[Row]) -> String {
     )
 }
 
+// Compare the same recordings even when eligibility for a conditional metric changes.
+fn paired(before: &[Row], after: &[Row]) -> String {
+    let tight = |r: &Row| r.tempo_family == Family::Same && (r.reference_bpm - r.bpm).abs() <= 0.1;
+    let phase = |r: &Row| tight(r) && r.error_start_ms.abs() < 20.;
+    let bar = |r: &Row| r.bar_match == Some(true);
+    let compare = |eligible: &dyn Fn(&Row) -> bool, passes: &dyn Fn(&Row) -> bool| {
+        let (mut n, mut old, mut new, mut lost) = (0, 0, 0, 0);
+        for (a, b) in before.iter().zip(after) {
+            if eligible(a) && eligible(b) {
+                n += 1;
+                old += usize::from(passes(a));
+                new += usize::from(passes(b));
+                lost += usize::from(passes(a) && !passes(b));
+            }
+        }
+        format!(r#"{{"n":{n},"core":{old},"curado":{new},"lost":{lost}}}"#)
+    };
+    let all = |_: &Row| true;
+    format!(
+        r#"{{"tempo":{},"phaseCommon":{},"barsCommon":{},"tempoPhaseBar":{}}}"#,
+        compare(&all, &tight),
+        compare(&tight, &phase),
+        compare(&|r| r.bar_match.is_some(), &bar),
+        compare(&all, &|r| phase(r) && bar(r))
+    )
+}
+
 fn main() {
     let mut anlz = dirs_home().join("Library/Pioneer/rekordbox/share/PIONEER/USBANLZ");
     let mut music_roots: Vec<PathBuf> = Vec::new();
@@ -340,6 +387,7 @@ fn main() {
             other => panic!("unknown flag {other}"),
         }
     }
+    assert!(matches!(split.as_str(), "dev" | "holdout" | "all") && threads > 0);
     if music_roots.is_empty() {
         music_roots.push(dirs_home().join("Music"));
     }
@@ -399,7 +447,7 @@ fn main() {
                     break;
                 };
                 match evaluate(&newest[name], path) {
-                    Ok(Some(row)) => rows.lock().unwrap().push(row),
+                    Ok(Some(row)) => rows.lock().unwrap().push((index, row)),
                     Ok(None) => {
                         skipped.fetch_add(1, Ordering::Relaxed);
                     }
@@ -410,13 +458,17 @@ fn main() {
             });
         }
     });
-    let rows = rows.into_inner().unwrap();
+    let mut rows = rows.into_inner().unwrap();
+    rows.sort_by_key(|(index, _)| *index);
+    let (base, rows): (Vec<_>, Vec<_>) = rows.into_iter().map(|(_, pair)| pair).unzip();
     let report = format!(
-        "{{\"kind\":\"agreement with stored rekordbox grids, not ground truth\",\"split\":\"{split}\",\"located\":{available},\"differentVersionSkipped\":{},\"decodeFailed\":{},\"result\":{}}}",
+        "{{\"kind\":\"agreement with stored rekordbox grids, not ground truth\",\"split\":\"{split}\",\"located\":{available},\"differentVersionSkipped\":{},\"decodeFailed\":{},\"core\":{},\"paired\":{},\"result\":{}}}",
         skipped.load(Ordering::Relaxed),
         failed.load(Ordering::Relaxed),
-        summary(&rows)
+        summary(&base), paired(&base,&rows), summary(&rows)
     );
+    // Empty groups (e.g. no wrong tempos) have no quantile.
+    let report = report.replace(":NaN", ":null");
     println!("{report}");
     if let Some(path) = json {
         fs::write(path, &report).expect("write report");
@@ -444,4 +496,42 @@ fn dirs_home() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn slower_prediction_does_not_borrow_reference_period() {
+        let reference = Reference {
+            name: String::new(),
+            modified: std::time::UNIX_EPOCH,
+            beats: (0u32..200)
+                .map(|i| ((i % 4 + 1) as u16, 12000, i * 500))
+                .collect(),
+        };
+        let analysis = music::MusicAnalysis {
+            bpm: Some(60. / 0.501),
+            ..Default::default()
+        };
+        let row = score(&reference, Path::new("test.wav"), 100., analysis, 0.);
+        assert!((row.error_start_ms - 7.).abs() < 0.001);
+        assert!((row.error_end_ms - 192.).abs() < 0.001);
+    }
+
+    #[test]
+    fn conditional_agreement_excludes_tracks_only_one_detector_resolves() {
+        let good = Row {
+            reference_bpm: 120.,
+            bpm: 120.,
+            tempo_family: Family::Same,
+            bar_match: Some(true),
+            ..Default::default()
+        };
+        let mut wrong = good.clone();
+        wrong.bar_match = Some(false);
+        let report = paired(&[Row::default(), good.clone()], &[good, wrong]);
+        assert!(report.contains(r#""barsCommon":{"n":1,"core":1,"curado":0,"lost":1}"#));
+        assert!(report.contains(r#""tempoPhaseBar":{"n":2,"core":1,"curado":1,"lost":1}"#));
+    }
 }

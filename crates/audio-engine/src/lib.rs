@@ -3,6 +3,7 @@ pub mod annotations;
 // Beat grid, tempo map, first sound and key: the suite's nu9ve-music, which started as these modules.
 use nu9ve_music::beat;
 pub mod decode;
+pub mod dj_grid;
 mod dsp;
 pub mod fx;
 pub mod limiter;

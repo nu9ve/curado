@@ -291,7 +291,7 @@ fn decode_inner(
     let waveform = analysis.map(WaveformBuilder::finish).unwrap_or_default();
     let mut music = cached
         .filter(|m| m.valid())
-        .unwrap_or_else(|| crate::music::analyze(&samples, sample_rate));
+        .unwrap_or_else(|| crate::dj_grid::analyze(&samples, sample_rate));
     // Exports have a grid but no first sound, which comes from the audio.
     if music.imported && music.first_sound == 0. {
         music.first_sound = crate::beat::first_sound(&samples, sample_rate);

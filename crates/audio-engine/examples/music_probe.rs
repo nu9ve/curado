@@ -1,5 +1,5 @@
 //! Synthetic analysis and real-time key lock probe. Does not measure DAC latency or quality.
-use curado_audio::{decode::Clip, engine, music, Control};
+use curado_audio::{decode::Clip, dj_grid, engine, Control};
 use std::{sync::Arc, time::Instant};
 fn main() {
     let sr = 48000;
@@ -16,7 +16,7 @@ fn main() {
         })
         .collect();
     let started = Instant::now();
-    let analysis = music::analyze(&samples, sr as u32);
+    let analysis = dj_grid::analyze(&samples, sr as u32);
     let analysis_ms = started.elapsed().as_secs_f64() * 1000.;
     let source = Arc::new(Clip {
         stems: None,
